@@ -1622,7 +1622,9 @@ namespace Vesper
     public static class LyricsService
     {
         private static readonly Dictionary<string, LyricsResult> Cache = new Dictionary<string, LyricsResult>();
-        private static readonly Regex LrcRegex = new Regex(@"\[(\d+):(\d+(?:\.\d+)?)\]\s*(.*)", RegexOptions.Compiled);
+        private static readonly Queue<string> CacheOrder = new Queue<string>();
+        private const int MaxCachedLyrics = 500;
+        private static readonly Regex LrcTimestampRegex = new Regex(@"\[(\d+):(\d+(?:\.\d+)?)\]", RegexOptions.Compiled);
 
         public static void FetchLyricsAsync(Track track, Action<LyricsResult> onLoaded)
         {
@@ -1641,7 +1643,24 @@ namespace Vesper
             ThreadPool.QueueUserWorkItem(_ =>
             {
                 LyricsResult result = FetchByArtistAndTitle(track.Artist, track.Title);
-                lock (Cache) { Cache[key] = result; }
+                // Cache successful results only. A temporary network failure must not
+                // make a track appear to have no lyrics for the rest of this session.
+                if (result != null)
+                {
+                    lock (Cache)
+                    {
+                        if (!Cache.ContainsKey(key))
+                        {
+                            Cache[key] = result;
+                            CacheOrder.Enqueue(key);
+                        }
+                        while (CacheOrder.Count > MaxCachedLyrics)
+                        {
+                            string expired = CacheOrder.Dequeue();
+                            Cache.Remove(expired);
+                        }
+                    }
+                }
                 onLoaded(result);
             });
         }
@@ -1777,18 +1796,21 @@ namespace Vesper
             {
                 foreach (string rawLine in item.SyncedLyrics.Split('\n'))
                 {
-                    var m = LrcRegex.Match(rawLine.Trim());
-                    if (m.Success)
+                    string line = rawLine.Trim().TrimEnd('\r');
+                    MatchCollection timestamps = LrcTimestampRegex.Matches(line);
+                    if (timestamps.Count == 0) continue;
+                    // LRC can assign multiple timestamps to the same lyric line.
+                    string text = line.Substring(timestamps[timestamps.Count - 1].Index +
+                        timestamps[timestamps.Count - 1].Length).Trim();
+                    if (string.IsNullOrEmpty(text)) continue;
+                    foreach (Match stamp in timestamps)
                     {
-                        double mins = double.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture);
-                        double secs = double.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture);
-                        string text = m.Groups[3].Value.Trim();
-                        if (!string.IsNullOrEmpty(text))
-                        {
-                            res.Lines.Add(new LyricLine { TimeSeconds = mins * 60.0 + secs, Text = text });
-                        }
+                        double mins = double.Parse(stamp.Groups[1].Value, CultureInfo.InvariantCulture);
+                        double secs = double.Parse(stamp.Groups[2].Value, CultureInfo.InvariantCulture);
+                        res.Lines.Add(new LyricLine { TimeSeconds = mins * 60.0 + secs, Text = text });
                     }
                 }
+                res.Lines = res.Lines.OrderBy(line => line.TimeSeconds).ToList();
                 res.HasSynced = res.Lines.Count > 0;
             }
             return res;
