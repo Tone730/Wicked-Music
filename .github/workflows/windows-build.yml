@@ -1,0 +1,21 @@
+name: Windows build
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build Wicked Music
+        shell: pwsh
+        run: msbuild WickedMusic.csproj /m /p:Configuration=Release /p:Platform=x64
+      - name: Publish executable artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: WickedMusic-Windows-x64
+          path: bin/Release/WickedMusic.exe
+          if-no-files-found: error
