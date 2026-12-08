@@ -345,6 +345,7 @@ namespace Vesper
                 _toastTimer.Stop();
                 if (_settingsSaveTimer != null) _settingsSaveTimer.Stop();
                 DisposeTrayIcon();
+                DiscordRichPresenceService.Clear();
                 UnregisterGlobalHotkeys();
                 if (_hwndSource != null) _hwndSource.RemoveHook(WndProc);
                 _settings.Volume = _audio.Volume;
@@ -958,6 +959,7 @@ namespace Vesper
             {
                 _consecutiveStreamFailures = 0;
                 _playerSignalPath.Text = FormatSignalLabel();
+                DiscordRichPresenceService.Update(_currentTrack, true);
                 SyncPlayPauseVisuals(true);
                 EnsureActiveTimers(true);
                 UpdateActiveRowVisuals();
@@ -974,6 +976,7 @@ namespace Vesper
                     return;
                 }
                 _consecutiveStreamFailures = 0;
+                DiscordRichPresenceService.Update(_currentTrack, false);
                 SyncPlayPauseVisuals(false);
                 _playbackTimer.Stop();
                 UpdateActiveRowVisuals();
@@ -983,6 +986,7 @@ namespace Vesper
                 if (_settings.AutoPlayNext) PlayNext(false);
                 else
                 {
+                    DiscordRichPresenceService.Update(_currentTrack, false);
                     SyncPlayPauseVisuals(false);
                     _playbackTimer.Stop();
                     UpdateActiveRowVisuals();
@@ -7040,6 +7044,7 @@ namespace Vesper
             _currentTrack = track;
             _queueIndex = queueIndex;
             _activeLyricIndex = -1;
+            DiscordRichPresenceService.Update(track, false);
 
             var art = WpfArtGenerator.GetHdTrackArt(track);
             _playerArtImage.Source = art;
