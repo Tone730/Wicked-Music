@@ -25,7 +25,7 @@ Or:
 msbuild WickedMusic.csproj /p:Configuration=Release /p:Platform=x64
 ```
 
-GitHub Actions builds on a Windows runner and publishes the executable as a workflow artifact.
+GitHub Actions installs the MSBuild toolchain, builds on a Windows runner, and publishes the executable as a workflow artifact.
 
 ## Baseline and follow-up
 
