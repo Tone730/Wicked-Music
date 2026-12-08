@@ -37,7 +37,7 @@ namespace Vesper
                 _lastState = stateKey;
                 generation = ++_generation;
             }
-            ThreadPool.QueueUserWorkItem(_ => Publish(appId, track, generation));
+            ThreadPool.QueueUserWorkItem(_ => Publish(appId, track, isPlaying, generation));
         }
 
         public static void Clear()
@@ -46,7 +46,7 @@ namespace Vesper
             if (string.IsNullOrEmpty(appId)) return;
             int generation;
             lock (Gate) { _lastState = string.Empty; generation = ++_generation; }
-            ThreadPool.QueueUserWorkItem(_ => Publish(appId, null, generation));
+            ThreadPool.QueueUserWorkItem(_ => Publish(appId, null, false, generation));
         }
 
         private static string ReadApplicationId()
@@ -67,13 +67,13 @@ namespace Vesper
             return true;
         }
 
-        private static void Publish(string appId, Track track, int generation)
+        private static void Publish(string appId, Track track, bool isPlaying, int generation)
         {
             string activity = "null";
             if (track != null)
             {
                 activity = "{\"details\":\"" + Escape(track.Title ?? "Unknown track") +
-                    "\",\"state\":\"" + Escape(track.Artist ?? "Unknown artist") +
+                    "\",\"state\":\"" + Escape((track.Artist ?? "Unknown artist") + (isPlaying ? " • Playing" : " • Paused")) +
                     "\",\"instance\":false}";
             }
             string payload = "{\"cmd\":\"SET_ACTIVITY\",\"args\":{\"pid\":" +
