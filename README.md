@@ -32,3 +32,8 @@ GitHub Actions installs the MSBuild toolchain, builds on a Windows runner, and p
 This initial commit establishes the branded source baseline and reproducible Windows CI build. It does not claim that optional integrations such as synchronized music video, external lyrics providers, or Discord Rich Presence are already implemented. Those will be added as separately tested feature work.
 
 Review and add the appropriate license before redistributing the upstream Vesper-derived source.
+
+
+## Optional Discord Rich Presence
+
+Wicked Music includes a dependency-free Discord Rich Presence bridge. When Discord desktop is running, it can publish the current track title and artist and update the playback state. It is opt-in: create a Discord application in the Discord Developer Portal, then put its Application ID in `%AppData%\Vesper\discord-app-id.txt`. Restart Wicked Music after adding the ID. Remove the file to disable presence. No Discord credentials or bot token are requested or stored. The existing Vesper settings/library folder is retained so the original library and preferences remain available.
