@@ -10,6 +10,9 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Generate application icon
+        shell: pwsh
+        run: [IO.File]::WriteAllBytes("WickedMusic.ico", [Convert]::FromBase64String((Get-Content "WickedMusic.ico.base64" -Raw)))
       - name: Build Wicked Music
         shell: pwsh
         run: msbuild WickedMusic.csproj /m /p:Configuration=Release /p:Platform=x64
