@@ -29,7 +29,7 @@ GitHub Actions installs the MSBuild toolchain, builds on a Windows runner, and p
 
 ## Baseline and follow-up
 
-This initial commit establishes the branded source baseline and reproducible Windows CI build. It does not claim that optional integrations such as synchronized music video, external lyrics providers, or Discord Rich Presence are already implemented. Those will be added as separately tested feature work.
+The source retains Vesper's existing LRCLIB lyrics lookup, synchronized lyric display, playback engine, and MiniHUD. Discord Rich Presence is now included as an optional integration. Embedded, playback-synchronized music video remains in development and is not represented as complete.
 
 Review and add the appropriate license before redistributing the upstream Vesper-derived source.
 
