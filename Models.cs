@@ -1,0 +1,1871 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Net;
+using System.Runtime.Serialization;
+using System.Runtime.Serialization.Json;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Threading;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+
+namespace Vesper
+{
+    [DataContract]
+    public class Track
+    {
+        [DataMember] public string Id { get; set; }
+        [DataMember] public string Title { get; set; }
+        [DataMember] public string Artist { get; set; }
+        [DataMember] public string Album { get; set; }
+        [DataMember] public int DurationSeconds { get; set; }
+        [DataMember] public string FilePath { get; set; }
+        [DataMember] public string PreviewUrl { get; set; }
+        [DataMember] public string YouTubeId { get; set; }
+        [DataMember] public string ArtworkUrl { get; set; }
+        [DataMember] public bool IsOnline { get; set; }
+        [DataMember] public bool IsLiked { get; set; }
+        public long PlayCount { get; set; }
+
+        public string FormattedDuration
+        {
+            get
+            {
+                int mins = Math.Max(0, DurationSeconds) / 60;
+                int secs = Math.Max(0, DurationSeconds) % 60;
+                return string.Format("{0}:{1:D2}", mins, secs);
+            }
+        }
+
+        public string FormattedPlays
+        {
+            get
+            {
+                if (!IsOnline) return "LOCAL";
+                if (!string.IsNullOrEmpty(YouTubeId)) return "YT MUSIC";
+                if (PlayCount >= 1000000) return string.Format("{0:F1}M", PlayCount / 1000000.0);
+                if (PlayCount >= 1000) return string.Format("{0:F1}K", PlayCount / 1000.0);
+                return PlayCount > 0 ? PlayCount.ToString("N0") : "ONLINE";
+            }
+        }
+    }
+
+    [DataContract]
+    public class AppSettings
+    {
+        [DataMember] public double WindowOpacity { get; set; }
+        [DataMember] public bool AutoFetchVocals { get; set; }
+        [DataMember] public bool AutoPlayNext { get; set; }
+        [DataMember] public bool MiniPlayerAlwaysOnTop { get; set; }
+        [DataMember] public double PlaybackSpeed { get; set; }
+        [DataMember] public int Volume { get; set; }
+        [DataMember] public string ProfileName { get; set; }
+        [DataMember] public string ProfileBio { get; set; }
+        [DataMember] public string ThemeAccent { get; set; }
+        [DataMember] public long TotalTracksPlayed { get; set; }
+        [DataMember] public long TotalSecondsListened { get; set; }
+        [DataMember] public bool DisableCinematicEffects { get; set; }
+        [DataMember] public int StemMode { get; set; }
+        [DataMember] public string ProfilePhotoPath { get; set; }
+        [DataMember] public string AccountTag { get; set; }
+        [DataMember] public List<string> SearchHistory { get; set; }
+        [DataMember] public List<string> FollowedCreators { get; set; }
+        [DataMember] public bool GameSafeMode { get; set; }
+        [DataMember] public double MiniHudWidth { get; set; }
+        [DataMember] public double MiniHudHeight { get; set; }
+        [DataMember] public bool MiniHudResizable { get; set; }
+        [DataMember] public int MaxCacheMb { get; set; }
+        [DataMember] public bool MinimizeToTray { get; set; }
+
+        public AppSettings()
+        {
+            WindowOpacity = 1.0;
+            AutoFetchVocals = true;
+            AutoPlayNext = true;
+            MiniPlayerAlwaysOnTop = true;
+            PlaybackSpeed = 1.0;
+            Volume = 80;
+            ProfileName = string.IsNullOrWhiteSpace(Environment.UserName) ? "Listener" : Environment.UserName;
+            ProfileBio = "Full-length audio listener";
+            ThemeAccent = "Cupertino";
+            AccountTag = "DEV";
+            SearchHistory = new List<string>();
+            FollowedCreators = new List<string>();
+            MiniHudWidth = 344;
+            MiniHudHeight = 132;
+            MaxCacheMb = 500;
+        }
+    }
+
+    public static class SettingsStore
+    {
+        private static readonly string AppDir = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+            "Vesper");
+        private static readonly string SettingsFile = Path.Combine(AppDir, "settings_v2.json");
+
+        public static AppSettings Load()
+        {
+            try
+            {
+                if (File.Exists(SettingsFile))
+                {
+                    using (var fs = File.OpenRead(SettingsFile))
+                    {
+                        var ser = new DataContractJsonSerializer(typeof(AppSettings));
+                        var s = ser.ReadObject(fs) as AppSettings;
+                        if (s != null)
+                        {
+                            if (s.WindowOpacity < 0.35 || s.WindowOpacity > 1.0) s.WindowOpacity = 1.0;
+                            if (s.PlaybackSpeed < 0.5 || s.PlaybackSpeed > 2.0) s.PlaybackSpeed = 1.0;
+                            if (s.Volume < 0 || s.Volume > 100) s.Volume = 80;
+                            if (s.StemMode < 0 || s.StemMode > 2) s.StemMode = 0;
+                            if (string.IsNullOrWhiteSpace(s.ProfileName)) s.ProfileName = string.IsNullOrWhiteSpace(Environment.UserName) ? "Listener" : Environment.UserName;
+                            if (string.IsNullOrWhiteSpace(s.ProfileBio)) s.ProfileBio = "Full-length audio listener";
+                            if (string.IsNullOrWhiteSpace(s.ThemeAccent)) s.ThemeAccent = "Cupertino";
+                            if (s.AccountTag == null) s.AccountTag = "DEV";
+                            if (s.SearchHistory == null) s.SearchHistory = new List<string>();
+                            if (s.FollowedCreators == null) s.FollowedCreators = new List<string>();
+                            if (s.MiniHudWidth < 310 || s.MiniHudWidth > 680) s.MiniHudWidth = 344;
+                            if (s.MiniHudHeight < 124 || s.MiniHudHeight > 240) s.MiniHudHeight = 132;
+                            if (s.MaxCacheMb == 0) s.MaxCacheMb = 500;
+                            return s;
+                        }
+                    }
+                }
+            }
+            catch { }
+            return new AppSettings();
+        }
+
+        public static void Save(AppSettings settings)
+        {
+            try
+            {
+                if (!Directory.Exists(AppDir)) Directory.CreateDirectory(AppDir);
+                using (var fs = File.Create(SettingsFile))
+                {
+                    var ser = new DataContractJsonSerializer(typeof(AppSettings));
+                    ser.WriteObject(fs, settings);
+                }
+            }
+            catch { }
+        }
+
+        public static void AddSearchHistory(AppSettings settings, string query)
+        {
+            if (settings == null || string.IsNullOrWhiteSpace(query)) return;
+            if (settings.SearchHistory == null) settings.SearchHistory = new List<string>();
+            string clean = query.Trim();
+            settings.SearchHistory.RemoveAll(q => string.Equals(q, clean, StringComparison.OrdinalIgnoreCase));
+            settings.SearchHistory.Insert(0, clean);
+            if (settings.SearchHistory.Count > 12)
+            {
+                settings.SearchHistory.RemoveRange(12, settings.SearchHistory.Count - 12);
+            }
+            Save(settings);
+        }
+
+        public static void RemoveSearchHistory(AppSettings settings, string query)
+        {
+            if (settings == null || settings.SearchHistory == null || string.IsNullOrWhiteSpace(query)) return;
+            settings.SearchHistory.RemoveAll(q => string.Equals(q, query.Trim(), StringComparison.OrdinalIgnoreCase));
+            Save(settings);
+        }
+
+        public static void ClearSearchHistory(AppSettings settings)
+        {
+            if (settings == null || settings.SearchHistory == null) return;
+            settings.SearchHistory.Clear();
+            Save(settings);
+        }
+
+        public static string CopyProfileAvatarToAppData(string sourcePath)
+        {
+            if (string.IsNullOrWhiteSpace(sourcePath) || !File.Exists(sourcePath)) return sourcePath;
+            try
+            {
+                string avDir = Path.Combine(AppDir, "avatars");
+                if (!Directory.Exists(avDir)) Directory.CreateDirectory(avDir);
+                string ext = Path.GetExtension(sourcePath);
+                if (string.IsNullOrEmpty(ext)) ext = ".png";
+                string dest = Path.Combine(avDir, "profile_avatar" + ext.ToLowerInvariant());
+                if (!string.Equals(Path.GetFullPath(sourcePath), Path.GetFullPath(dest), StringComparison.OrdinalIgnoreCase))
+                {
+                    File.Copy(sourcePath, dest, true);
+                }
+                return dest;
+            }
+            catch
+            {
+                return sourcePath;
+            }
+        }
+
+        public static void ExportBackup(string destJsonPath, AppSettings settings, LibraryData library)
+        {
+            var bundle = new VesperBackupBundle
+            {
+                Settings = settings ?? new AppSettings(),
+                Library = library ?? new LibraryData(),
+                ExportedUtc = DateTime.UtcNow.ToString("o")
+            };
+            using (var fs = File.Create(destJsonPath))
+            {
+                var ser = new DataContractJsonSerializer(typeof(VesperBackupBundle));
+                ser.WriteObject(fs, bundle);
+            }
+        }
+
+        public static bool ImportBackup(string srcJsonPath, out AppSettings importedSettings, out LibraryData importedLibrary)
+        {
+            importedSettings = null;
+            importedLibrary = null;
+            try
+            {
+                if (!File.Exists(srcJsonPath)) return false;
+                using (var fs = File.OpenRead(srcJsonPath))
+                {
+                    var ser = new DataContractJsonSerializer(typeof(VesperBackupBundle));
+                    var bundle = ser.ReadObject(fs) as VesperBackupBundle;
+                    if (bundle == null || bundle.Settings == null || bundle.Library == null) return false;
+                    if (bundle.Library.Tracks == null) bundle.Library.Tracks = new List<Track>();
+                    if (bundle.Library.Playlists == null) bundle.Library.Playlists = new List<Playlist>();
+                    if (bundle.Library.RecentlyPlayed == null) bundle.Library.RecentlyPlayed = new List<Track>();
+                    if (bundle.Settings.SearchHistory == null) bundle.Settings.SearchHistory = new List<string>();
+                    if (bundle.Settings.FollowedCreators == null) bundle.Settings.FollowedCreators = new List<string>();
+                    if (bundle.Settings.MaxCacheMb == 0) bundle.Settings.MaxCacheMb = 500;
+                    importedSettings = bundle.Settings;
+                    importedLibrary = bundle.Library;
+                    Save(importedSettings);
+                    LibraryStore.Save(importedLibrary);
+                    return true;
+                }
+            }
+            catch { return false; }
+        }
+    }
+
+    [DataContract]
+    public class VesperBackupBundle
+    {
+        [DataMember] public string ExportedUtc { get; set; }
+        [DataMember] public AppSettings Settings { get; set; }
+        [DataMember] public LibraryData Library { get; set; }
+    }
+
+    public class LyricLine
+    {
+        public double TimeSeconds { get; set; }
+        public string Text { get; set; }
+    }
+
+    public class LyricsResult
+    {
+        public bool HasSynced { get; set; }
+        public List<LyricLine> Lines { get; set; }
+        public string PlainText { get; set; }
+
+        public LyricsResult()
+        {
+            Lines = new List<LyricLine>();
+        }
+    }
+
+    [DataContract]
+    public class Playlist
+    {
+        [DataMember] public string Id { get; set; }
+        [DataMember] public string Name { get; set; }
+        [DataMember] public string Description { get; set; }
+        [DataMember] public List<string> TrackIds { get; set; }
+        [DataMember] public bool IsSystem { get; set; }
+        [DataMember] public bool IsFavorite { get; set; }
+
+        public Playlist()
+        {
+            TrackIds = new List<string>();
+        }
+    }
+
+    [DataContract]
+    public class LibraryData
+    {
+        [DataMember] public List<Track> Tracks { get; set; }
+        [DataMember] public List<Playlist> Playlists { get; set; }
+        [DataMember] public List<Track> RecentlyPlayed { get; set; }
+
+        public LibraryData()
+        {
+            Tracks = new List<Track>();
+            Playlists = new List<Playlist>();
+            RecentlyPlayed = new List<Track>();
+        }
+    }
+
+    [DataContract]
+    internal class PipedSearchResponse
+    {
+        [DataMember(Name = "items")] public List<PipedItem> Items { get; set; }
+    }
+
+    [DataContract]
+    internal class PipedItem
+    {
+        [DataMember(Name = "url")] public string Url { get; set; }
+        [DataMember(Name = "title")] public string Title { get; set; }
+        [DataMember(Name = "type")] public string Type { get; set; }
+        [DataMember(Name = "thumbnail")] public string Thumbnail { get; set; }
+        [DataMember(Name = "uploaderName")] public string UploaderName { get; set; }
+        [DataMember(Name = "duration")] public int Duration { get; set; }
+        [DataMember(Name = "views")] public long Views { get; set; }
+    }
+
+    [DataContract]
+    internal class YtDlpSearchResponse
+    {
+        [DataMember(Name = "entries")] public List<YtDlpEntry> Entries { get; set; }
+    }
+
+    [DataContract]
+    internal class YtDlpEntry
+    {
+        [DataMember(Name = "id")] public string Id { get; set; }
+        [DataMember(Name = "title")] public string Title { get; set; }
+        [DataMember(Name = "uploader")] public string Uploader { get; set; }
+        [DataMember(Name = "channel")] public string Channel { get; set; }
+        [DataMember(Name = "duration")] public double Duration { get; set; }
+        [DataMember(Name = "view_count")] public long ViewCount { get; set; }
+    }
+
+    [DataContract]
+    internal class DeezerSearchResponse
+    {
+        [DataMember(Name = "data")] public List<DeezerTrack> Data { get; set; }
+    }
+
+    [DataContract]
+    internal class DeezerTrack
+    {
+        [DataMember(Name = "id")] public long Id { get; set; }
+        [DataMember(Name = "title")] public string Title { get; set; }
+        [DataMember(Name = "duration")] public int Duration { get; set; }
+        [DataMember(Name = "rank")] public long Rank { get; set; }
+        [DataMember(Name = "artist")] public DeezerArtist Artist { get; set; }
+        [DataMember(Name = "album")] public DeezerAlbum Album { get; set; }
+    }
+
+    [DataContract]
+    internal class DeezerArtist
+    {
+        [DataMember(Name = "name")] public string Name { get; set; }
+    }
+
+    [DataContract]
+    internal class DeezerAlbum
+    {
+        [DataMember(Name = "title")] public string Title { get; set; }
+        [DataMember(Name = "cover_xl")] public string CoverXl { get; set; }
+        [DataMember(Name = "cover_big")] public string CoverBig { get; set; }
+    }
+
+    [DataContract]
+    internal class ItunesSearchResponse
+    {
+        [DataMember(Name = "results")] public List<ItunesItem> Results { get; set; }
+    }
+
+    [DataContract]
+    internal class ItunesItem
+    {
+        [DataMember(Name = "trackId")] public long TrackId { get; set; }
+        [DataMember(Name = "trackName")] public string TrackName { get; set; }
+        [DataMember(Name = "artistName")] public string ArtistName { get; set; }
+        [DataMember(Name = "collectionName")] public string CollectionName { get; set; }
+        [DataMember(Name = "artworkUrl100")] public string ArtworkUrl100 { get; set; }
+        [DataMember(Name = "trackTimeMillis")] public int TrackTimeMillis { get; set; }
+    }
+
+    [DataContract]
+    internal class InvidiousItem
+    {
+        [DataMember(Name = "videoId")] public string VideoId { get; set; }
+        [DataMember(Name = "title")] public string Title { get; set; }
+        [DataMember(Name = "author")] public string Author { get; set; }
+        [DataMember(Name = "lengthSeconds")] public int LengthSeconds { get; set; }
+        [DataMember(Name = "viewCount")] public long ViewCount { get; set; }
+    }
+
+    [DataContract]
+    internal class AudiusSearchResponse
+    {
+        [DataMember(Name = "data")] public List<AudiusTrack> Data { get; set; }
+    }
+
+    [DataContract]
+    internal class AudiusTrack
+    {
+        [DataMember(Name = "id")] public string Id { get; set; }
+        [DataMember(Name = "title")] public string Title { get; set; }
+        [DataMember(Name = "duration")] public int Duration { get; set; }
+        [DataMember(Name = "play_count")] public long PlayCount { get; set; }
+        [DataMember(Name = "genre")] public string Genre { get; set; }
+        [DataMember(Name = "is_streamable")] public bool IsStreamable { get; set; }
+        [DataMember(Name = "user")] public AudiusUser User { get; set; }
+        [DataMember(Name = "artwork")] public AudiusArtwork Artwork { get; set; }
+    }
+
+    [DataContract]
+    internal class AudiusUser
+    {
+        [DataMember(Name = "id")] public string Id { get; set; }
+        [DataMember(Name = "name")] public string Name { get; set; }
+        [DataMember(Name = "handle")] public string Handle { get; set; }
+        [DataMember(Name = "bio")] public string Bio { get; set; }
+        [DataMember(Name = "follower_count")] public long FollowerCount { get; set; }
+        [DataMember(Name = "track_count")] public int TrackCount { get; set; }
+        [DataMember(Name = "is_verified")] public bool IsVerified { get; set; }
+        [DataMember(Name = "profile_picture")] public AudiusArtwork ProfilePicture { get; set; }
+    }
+
+    [DataContract]
+    internal class AudiusUsersSearchResponse
+    {
+        [DataMember(Name = "data")] public List<AudiusUser> Data { get; set; }
+    }
+
+    public class CreatorProfile
+    {
+        public string Name { get; set; }
+        public string Handle { get; set; }
+        public string Platform { get; set; }
+        public string Bio { get; set; }
+        public string AvatarUrl { get; set; }
+        public bool IsVerified { get; set; }
+        public long FollowerCount { get; set; }
+        public List<Track> Tracks { get; set; }
+
+        public CreatorProfile()
+        {
+            Tracks = new List<Track>();
+        }
+    }
+
+    [DataContract]
+    internal class AudiusArtwork
+    {
+        [DataMember(Name = "150x150")] public string Size150 { get; set; }
+        [DataMember(Name = "480x480")] public string Size480 { get; set; }
+        [DataMember(Name = "1000x1000")] public string Size1000 { get; set; }
+    }
+
+    [DataContract]
+    internal class LrcLibItem
+    {
+        [DataMember(Name = "trackName")] public string TrackName { get; set; }
+        [DataMember(Name = "artistName")] public string ArtistName { get; set; }
+        [DataMember(Name = "plainLyrics")] public string PlainLyrics { get; set; }
+        [DataMember(Name = "syncedLyrics")] public string SyncedLyrics { get; set; }
+    }
+
+    public static class OnlineSearchService
+    {
+        private static readonly Dictionary<string, ImageSource> ArtCache = new Dictionary<string, ImageSource>();
+        private static readonly Queue<string> ArtCacheOrder = new Queue<string>();
+        private static readonly Dictionary<string, ImageSource> HdArtCache = new Dictionary<string, ImageSource>();
+        private static readonly Queue<string> HdArtCacheOrder = new Queue<string>();
+        private static readonly Dictionary<string, Tuple<DateTime, List<Track>>> SearchQueryCache = new Dictionary<string, Tuple<DateTime, List<Track>>>();
+        private static readonly Queue<string> SearchQueryCacheOrder = new Queue<string>();
+        private static readonly SemaphoreSlim ArtFetchThrottle = new SemaphoreSlim(4, 4);
+        private static readonly Dictionary<string, List<Action<ImageSource>>> PendingCallbacks = new Dictionary<string, List<Action<ImageSource>>>();
+        private static readonly Dictionary<string, List<Action<ImageSource>>> PendingHdCallbacks = new Dictionary<string, List<Action<ImageSource>>>();
+
+        private static void SafeSignal(CountdownEvent ev)
+        {
+            if (ev == null) return;
+            try { ev.Signal(); } catch { }
+        }
+
+        private static HttpWebRequest CreateFastRequest(string url, int timeoutMs = 7000)
+        {
+            var req = (HttpWebRequest)WebRequest.Create(url);
+            req.UserAgent = "WickedMusic/2.1";
+            req.Timeout = timeoutMs;
+            req.AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate;
+            return req;
+        }
+
+        static OnlineSearchService()
+        {
+            try
+            {
+                ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072 | SecurityProtocolType.Tls;
+                ServicePointManager.DefaultConnectionLimit = 12;
+                ServicePointManager.UseNagleAlgorithm = false;
+            }
+            catch { }
+        }
+
+        public static void FetchFeedAsync(string genre, Action<List<Track>, string> onComplete)
+        {
+            ThreadPool.QueueUserWorkItem(_ =>
+            {
+                try
+                {
+                    if (genre == "All")
+                    {
+                        var ytHits = SearchYouTubeMusic("top music hits 2026");
+                        if (ytHits.Count > 0)
+                        {
+                            onComplete(ytHits, null);
+                            return;
+                        }
+                    }
+
+                    string url = string.IsNullOrEmpty(genre) || genre == "All"
+                        ? "https://api.audius.co/v1/tracks/trending?app_name=WickedMusic&limit=25"
+                        : string.Format("https://api.audius.co/v1/tracks/trending?genre={0}&app_name=WickedMusic&limit=25", Uri.EscapeDataString(genre));
+                    var tracks = FetchAudiusUrl(url);
+                    onComplete(tracks, null);
+                }
+                catch (Exception ex)
+                {
+                    onComplete(new List<Track>(), ex.Message);
+                }
+            });
+        }
+
+        public static void SearchAsync(string query, Action<List<Track>, string> onComplete)
+        {
+            ThreadPool.QueueUserWorkItem(_ =>
+            {
+                string q = (query ?? string.Empty).Trim();
+                if (string.IsNullOrEmpty(q))
+                {
+                    onComplete(new List<Track>(), null);
+                    return;
+                }
+
+                string cacheKey = q.ToLowerInvariant();
+                lock (SearchQueryCache)
+                {
+                    Tuple<DateTime, List<Track>> hit;
+                    if (SearchQueryCache.TryGetValue(cacheKey, out hit) && (DateTime.UtcNow - hit.Item1).TotalMinutes < 4.0)
+                    {
+                        onComplete(new List<Track>(hit.Item2), null);
+                        return;
+                    }
+                }
+
+                var rawPool = new List<Track>();
+                var errs = new List<string>();
+                object poolLock = new object();
+
+                // Query 7 fast providers in parallel (Deezer, iTunes, YouTube Music, YouTube Audio, Invidious, Audius, yt-dlp)
+                var done = new CountdownEvent(7);
+                ThreadPool.QueueUserWorkItem(__ =>
+                {
+                    try
+                    {
+                        var hits = SearchDeezer(q);
+                        lock (poolLock) { rawPool.AddRange(hits); }
+                    }
+                    catch (Exception ex) { lock (poolLock) { errs.Add(ex.Message); } }
+                    finally { SafeSignal(done); }
+                });
+
+                ThreadPool.QueueUserWorkItem(__ =>
+                {
+                    try
+                    {
+                        var hits = SearchItunes(q);
+                        lock (poolLock) { rawPool.AddRange(hits); }
+                    }
+                    catch (Exception ex) { lock (poolLock) { errs.Add(ex.Message); } }
+                    finally { SafeSignal(done); }
+                });
+
+                ThreadPool.QueueUserWorkItem(__ =>
+                {
+                    try
+                    {
+                        var hits = SearchPiped(q, "music_songs", "YouTube Music");
+                        lock (poolLock) { rawPool.AddRange(hits); }
+                    }
+                    catch (Exception ex) { lock (poolLock) { errs.Add(ex.Message); } }
+                    finally { SafeSignal(done); }
+                });
+
+                ThreadPool.QueueUserWorkItem(__ =>
+                {
+                    try
+                    {
+                        var hits = SearchPiped(q, "all", "YouTube Audio");
+                        lock (poolLock) { rawPool.AddRange(hits); }
+                    }
+                    catch (Exception ex) { lock (poolLock) { errs.Add(ex.Message); } }
+                    finally { SafeSignal(done); }
+                });
+
+                ThreadPool.QueueUserWorkItem(__ =>
+                {
+                    try
+                    {
+                        var hits = SearchInvidious(q);
+                        lock (poolLock) { rawPool.AddRange(hits); }
+                    }
+                    catch (Exception ex) { lock (poolLock) { errs.Add(ex.Message); } }
+                    finally { SafeSignal(done); }
+                });
+
+                ThreadPool.QueueUserWorkItem(__ =>
+                {
+                    try
+                    {
+                        string url = string.Format("https://api.audius.co/v1/tracks/search?query={0}&app_name=WickedMusic&limit=50", Uri.EscapeDataString(q));
+                        var hits = FetchAudiusUrl(url);
+                        lock (poolLock) { rawPool.AddRange(hits); }
+                    }
+                    catch (Exception ex) { lock (poolLock) { errs.Add(ex.Message); } }
+                    finally { SafeSignal(done); }
+                });
+
+                ThreadPool.QueueUserWorkItem(__ =>
+                {
+                    try
+                    {
+                        var dlpHits = SearchViaYtDlp(q);
+                        lock (poolLock) { rawPool.AddRange(dlpHits); }
+                    }
+                    catch (Exception ex) { lock (poolLock) { errs.Add(ex.Message); } }
+                    finally { SafeSignal(done); }
+                });
+
+                done.Wait(5500);
+
+                List<Track> ranked;
+                lock (poolLock)
+                {
+                    ranked = FilterAndRankByQuery(rawPool, q);
+                    if (ranked.Count > 250)
+                    {
+                        ranked = ranked.Take(250).ToList();
+                    }
+                }
+
+                if (ranked.Count > 0)
+                {
+                    lock (SearchQueryCache)
+                    {
+                        if (!SearchQueryCache.ContainsKey(cacheKey))
+                        {
+                            SearchQueryCacheOrder.Enqueue(cacheKey);
+                            while (SearchQueryCacheOrder.Count > 14)
+                            {
+                                string old = SearchQueryCacheOrder.Dequeue();
+                                SearchQueryCache.Remove(old);
+                            }
+                        }
+                        SearchQueryCache[cacheKey] = Tuple.Create(DateTime.UtcNow, ranked);
+                    }
+                }
+
+                string errOut = ranked.Count > 0 ? null : (errs.Count > 0 ? errs[0] : null);
+                onComplete(ranked, errOut);
+            });
+        }
+
+        public static void SearchCreatorAsync(string creatorName, Action<CreatorProfile> onComplete)
+        {
+            ThreadPool.QueueUserWorkItem(_ =>
+            {
+                string name = (creatorName ?? string.Empty).Trim();
+                var profile = new CreatorProfile
+                {
+                    Name = string.IsNullOrEmpty(name) ? "Content Creator" : name,
+                    Platform = "YouTube & Audius Creator",
+                    Bio = "Streaming tracks, remixes, and releases matching this creator."
+                };
+                if (string.IsNullOrEmpty(name)) { onComplete(profile); return; }
+
+                var ev = new CountdownEvent(2);
+                ThreadPool.QueueUserWorkItem(__ =>
+                {
+                    try
+                    {
+                        string uUrl = string.Format("https://api.audius.co/v1/users/search?query={0}&app_name=WickedMusic&limit=4", Uri.EscapeDataString(name));
+                        var req = CreateFastRequest(uUrl, 5500);
+                        using (var resp = (HttpWebResponse)req.GetResponse())
+                        using (var stream = resp.GetResponseStream())
+                        {
+                            var ser = new DataContractJsonSerializer(typeof(AudiusUsersSearchResponse));
+                            var parsed = ser.ReadObject(stream) as AudiusUsersSearchResponse;
+                            if (parsed != null && parsed.Data != null && parsed.Data.Count > 0)
+                            {
+                                AudiusUser best = parsed.Data.FirstOrDefault(u => string.Equals(u.Name, name, StringComparison.OrdinalIgnoreCase)) ?? parsed.Data[0];
+                                if (!string.IsNullOrEmpty(best.Handle)) profile.Handle = "@" + best.Handle;
+                                if (!string.IsNullOrWhiteSpace(best.Bio)) profile.Bio = best.Bio.Trim();
+                                profile.FollowerCount = best.FollowerCount;
+                                profile.IsVerified = best.IsVerified;
+                                profile.Platform = best.IsVerified ? "Verified Audius & YouTube Creator" : "Audius & YouTube Creator";
+                                if (best.ProfilePicture != null)
+                                {
+                                    profile.AvatarUrl = !string.IsNullOrEmpty(best.ProfilePicture.Size480)
+                                        ? best.ProfilePicture.Size480
+                                        : (!string.IsNullOrEmpty(best.ProfilePicture.Size1000) ? best.ProfilePicture.Size1000 : best.ProfilePicture.Size150);
+                                }
+                            }
+                        }
+                    }
+                    catch { }
+                    finally { SafeSignal(ev); }
+                });
+
+                ThreadPool.QueueUserWorkItem(__ =>
+                {
+                    try
+                    {
+                        SearchAsync(name, (list, err) =>
+                        {
+                            if (list != null)
+                            {
+                                profile.Tracks = list;
+                                if (string.IsNullOrEmpty(profile.AvatarUrl))
+                                {
+                                    var withArt = list.FirstOrDefault(t => !string.IsNullOrEmpty(t.ArtworkUrl));
+                                    if (withArt != null) profile.AvatarUrl = withArt.ArtworkUrl;
+                                }
+                            }
+                            SafeSignal(ev);
+                        });
+                    }
+                    catch { SafeSignal(ev); }
+                });
+
+                ev.Wait(8500);
+                onComplete(profile);
+            });
+        }
+
+        private static readonly Dictionary<string, string> ResolvedYtCache = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+        public static string ResolveFullYouTubeId(string title, string artist)
+        {
+            string query = ((artist ?? "") + " " + (title ?? "")).Trim();
+            if (string.IsNullOrWhiteSpace(query)) return null;
+            lock (ResolvedYtCache)
+            {
+                string cached;
+                if (ResolvedYtCache.TryGetValue(query, out cached)) return cached;
+            }
+            try
+            {
+                var hits = SearchPiped(query, "music_songs", "YouTube Music");
+                if (hits.Count == 0) hits = SearchInvidious(query);
+                if (hits.Count == 0) hits = SearchViaYtDlp(query);
+                string vid = hits.Count > 0 ? hits[0].YouTubeId : null;
+                if (!string.IsNullOrEmpty(vid))
+                {
+                    lock (ResolvedYtCache) { ResolvedYtCache[query] = vid; }
+                }
+                return vid;
+            }
+            catch { return null; }
+        }
+
+        private static List<Track> SearchDeezer(string query)
+        {
+            var tracks = new List<Track>();
+            string url = string.Format("https://api.deezer.com/search?q={0}&limit=50", Uri.EscapeDataString(query));
+            var req = CreateFastRequest(url, 4500);
+            using (var resp = (HttpWebResponse)req.GetResponse())
+            using (var stream = resp.GetResponseStream())
+            {
+                var ser = new DataContractJsonSerializer(typeof(DeezerSearchResponse));
+                var parsed = ser.ReadObject(stream) as DeezerSearchResponse;
+                if (parsed != null && parsed.Data != null)
+                {
+                    foreach (var item in parsed.Data)
+                    {
+                        if (string.IsNullOrEmpty(item.Title) || item.Duration <= 0) continue;
+                        string artist = item.Artist != null && !string.IsNullOrEmpty(item.Artist.Name) ? item.Artist.Name : "Artist";
+                        string art = item.Album != null ? (item.Album.CoverXl ?? item.Album.CoverBig ?? "") : "";
+                        tracks.Add(new Track
+                        {
+                            Id = "dz_" + item.Id,
+                            Title = item.Title,
+                            Artist = artist,
+                            Album = item.Album != null && !string.IsNullOrEmpty(item.Album.Title) ? item.Album.Title : "Wicked Music",
+                            DurationSeconds = item.Duration,
+                            PlayCount = item.Rank > 0 ? item.Rank * 100 : 10000,
+                            ArtworkUrl = art,
+                            IsOnline = true
+                        });
+                    }
+                }
+            }
+            return tracks;
+        }
+
+        private static List<Track> SearchItunes(string query)
+        {
+            var tracks = new List<Track>();
+            string url = string.Format("https://itunes.apple.com/search?term={0}&media=music&entity=song&limit=50", Uri.EscapeDataString(query));
+            var req = CreateFastRequest(url, 4500);
+            using (var resp = (HttpWebResponse)req.GetResponse())
+            using (var stream = resp.GetResponseStream())
+            {
+                var ser = new DataContractJsonSerializer(typeof(ItunesSearchResponse));
+                var parsed = ser.ReadObject(stream) as ItunesSearchResponse;
+                if (parsed != null && parsed.Results != null)
+                {
+                    int rankIdx = 0;
+                    foreach (var item in parsed.Results)
+                    {
+                        if (string.IsNullOrEmpty(item.TrackName) || item.TrackTimeMillis <= 0) continue;
+                        string art = !string.IsNullOrEmpty(item.ArtworkUrl100) ? item.ArtworkUrl100.Replace("100x100bb", "600x600bb") : "";
+                        tracks.Add(new Track
+                        {
+                            Id = "it_" + item.TrackId,
+                            Title = item.TrackName,
+                            Artist = item.ArtistName ?? "Artist",
+                            Album = item.CollectionName ?? "Wicked Music",
+                            DurationSeconds = Math.Max(1, item.TrackTimeMillis / 1000),
+                            PlayCount = Math.Max(50000, (55 - rankIdx) * 150000L),
+                            ArtworkUrl = art,
+                            IsOnline = true
+                        });
+                        rankIdx++;
+                    }
+                }
+            }
+            return tracks;
+        }
+
+        private static List<Track> SearchInvidious(string query)
+        {
+            var tracks = new List<Track>();
+            string url = string.Format("https://inv.nadeko.net/api/v1/search?q={0}&type=video", Uri.EscapeDataString(query));
+            var req = CreateFastRequest(url, 4500);
+            using (var resp = (HttpWebResponse)req.GetResponse())
+            using (var stream = resp.GetResponseStream())
+            {
+                var ser = new DataContractJsonSerializer(typeof(List<InvidiousItem>));
+                var parsed = ser.ReadObject(stream) as List<InvidiousItem>;
+                if (parsed != null)
+                {
+                    foreach (var item in parsed)
+                    {
+                        if (string.IsNullOrEmpty(item.VideoId) || string.IsNullOrEmpty(item.Title)) continue;
+                        if (item.LengthSeconds <= 0 || item.LengthSeconds > 14400) continue;
+                        tracks.Add(new Track
+                        {
+                            Id = "yt_" + item.VideoId,
+                            YouTubeId = item.VideoId,
+                            Title = item.Title,
+                            Artist = string.IsNullOrEmpty(item.Author) ? "Artist" : item.Author.Replace(" - Topic", "").Trim(),
+                            Album = "YouTube Music",
+                            DurationSeconds = item.LengthSeconds,
+                            PlayCount = item.ViewCount,
+                            ArtworkUrl = string.Format("https://i.ytimg.com/vi/{0}/hqdefault.jpg", item.VideoId),
+                            IsOnline = true
+                        });
+                    }
+                }
+            }
+            return tracks;
+        }
+
+        private static List<Track> SearchYouTubeMusic(string query)
+        {
+            return SearchPiped(query, "music_songs", "YouTube Music");
+        }
+
+        private static List<Track> SearchPiped(string query, string filter, string sourceLabel)
+        {
+            var tracks = new List<Track>();
+            string url = string.Format("https://api.piped.private.coffee/search?q={0}&filter={1}", Uri.EscapeDataString(query), Uri.EscapeDataString(filter));
+
+            var req = CreateFastRequest(url, 7000);
+
+            using (var resp = (HttpWebResponse)req.GetResponse())
+            using (var stream = resp.GetResponseStream())
+            {
+                var ser = new DataContractJsonSerializer(typeof(PipedSearchResponse));
+                var parsed = ser.ReadObject(stream) as PipedSearchResponse;
+                if (parsed != null && parsed.Items != null)
+                {
+                    foreach (var item in parsed.Items)
+                    {
+                        if (string.IsNullOrEmpty(item.Url) || string.IsNullOrEmpty(item.Title)) continue;
+                        if (!item.Url.Contains("/watch?v=")) continue;
+                        if (item.Duration <= 0 || item.Duration > 14400) continue;
+
+                        string vid = item.Url.Replace("/watch?v=", "").Trim();
+                        int amp = vid.IndexOf('&');
+                        if (amp > 0) vid = vid.Substring(0, amp);
+                        if (string.IsNullOrEmpty(vid)) continue;
+
+                        string artist = string.IsNullOrEmpty(item.UploaderName) ? sourceLabel : item.UploaderName.Replace(" - Topic", "").Trim();
+                        string thumb = string.Format("https://i.ytimg.com/vi/{0}/hqdefault.jpg", vid);
+
+                        tracks.Add(new Track
+                        {
+                            Id = "yt_" + vid,
+                            YouTubeId = vid,
+                            Title = item.Title,
+                            Artist = artist,
+                            Album = sourceLabel,
+                            DurationSeconds = item.Duration,
+                            PlayCount = item.Views,
+                            ArtworkUrl = thumb,
+                            IsOnline = true
+                        });
+                    }
+                }
+            }
+            return tracks;
+        }
+
+        public static List<Track> SearchViaYtDlp(string query)
+        {
+            var tracks = new List<Track>();
+            string ytDlp = StreamCache.ResolveYtDlp();
+            if (string.IsNullOrEmpty(ytDlp)) return tracks;
+
+            string safeQuery = query.Replace("\"", " ").Trim();
+            var psi = new ProcessStartInfo
+            {
+                FileName = ytDlp,
+                Arguments = string.Format("--no-warnings --flat-playlist --dump-single-json \"ytsearch45:{0}\"", safeQuery),
+                CreateNoWindow = true,
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                StandardOutputEncoding = Encoding.UTF8
+            };
+
+            using (var proc = Process.Start(psi))
+            {
+                string json = proc.StandardOutput.ReadToEnd();
+                proc.WaitForExit(12000);
+                if (string.IsNullOrWhiteSpace(json)) return tracks;
+
+                using (var ms = new MemoryStream(Encoding.UTF8.GetBytes(json)))
+                {
+                    var ser = new DataContractJsonSerializer(typeof(YtDlpSearchResponse));
+                    var parsed = ser.ReadObject(ms) as YtDlpSearchResponse;
+                    if (parsed != null && parsed.Entries != null)
+                    {
+                        foreach (var e in parsed.Entries)
+                        {
+                            if (string.IsNullOrEmpty(e.Id) || string.IsNullOrEmpty(e.Title)) continue;
+                            int dur = (int)Math.Round(e.Duration);
+                            if (dur <= 0 || dur > 14400) continue;
+
+                            string artist = !string.IsNullOrEmpty(e.Uploader) ? e.Uploader : (!string.IsNullOrEmpty(e.Channel) ? e.Channel : "YouTube");
+                            tracks.Add(new Track
+                            {
+                                Id = "yt_" + e.Id,
+                                YouTubeId = e.Id,
+                                Title = e.Title,
+                                Artist = artist.Replace(" - Topic", "").Trim(),
+                                Album = "YouTube Audio",
+                                DurationSeconds = dur,
+                                PlayCount = e.ViewCount,
+                                ArtworkUrl = string.Format("https://i.ytimg.com/vi/{0}/hqdefault.jpg", e.Id),
+                                IsOnline = true
+                            });
+                        }
+                    }
+                }
+            }
+            return tracks;
+        }
+
+        private static List<Track> FetchAudiusUrl(string url)
+        {
+            var req = CreateFastRequest(url, 7000);
+
+            using (var resp = (HttpWebResponse)req.GetResponse())
+            using (var stream = resp.GetResponseStream())
+            {
+                var ser = new DataContractJsonSerializer(typeof(AudiusSearchResponse));
+                var parsed = ser.ReadObject(stream) as AudiusSearchResponse;
+                var tracks = new List<Track>();
+                if (parsed != null && parsed.Data != null)
+                {
+                    foreach (var item in parsed.Data)
+                    {
+                        if (!item.IsStreamable || string.IsNullOrEmpty(item.Id) || string.IsNullOrEmpty(item.Title)) continue;
+                        if (item.Duration <= 0 || item.Duration > 14400) continue;
+                        string art = item.Artwork != null
+                            ? (!string.IsNullOrEmpty(item.Artwork.Size480) ? item.Artwork.Size480
+                                : (!string.IsNullOrEmpty(item.Artwork.Size1000) ? item.Artwork.Size1000 : item.Artwork.Size150))
+                            : null;
+                        tracks.Add(new Track
+                        {
+                            Id = "au_" + item.Id,
+                            Title = item.Title,
+                            Artist = (item.User != null && !string.IsNullOrEmpty(item.User.Name)) ? item.User.Name : "Independent",
+                            Album = string.IsNullOrEmpty(item.Genre) ? "Audius" : item.Genre,
+                            DurationSeconds = item.Duration,
+                            PlayCount = item.PlayCount,
+                            PreviewUrl = string.Format("https://api.audius.co/v1/tracks/{0}/stream?app_name=WickedMusic", item.Id),
+                            ArtworkUrl = art,
+                            IsOnline = true
+                        });
+                    }
+                }
+                return tracks;
+            }
+        }
+
+        private static string NormalizeSearchText(string input)
+        {
+            if (string.IsNullOrEmpty(input)) return string.Empty;
+            var sb = new StringBuilder(input.Length);
+            bool prevSpace = true;
+            foreach (char raw in input.ToLowerInvariant())
+            {
+                if (char.IsLetterOrDigit(raw))
+                {
+                    sb.Append(raw);
+                    prevSpace = false;
+                }
+                else if (!prevSpace)
+                {
+                    sb.Append(' ');
+                    prevSpace = true;
+                }
+            }
+            return sb.ToString().Trim();
+        }
+
+        private static string[] TokenizeSearchQuery(string query)
+        {
+            string norm = NormalizeSearchText(query);
+            if (string.IsNullOrEmpty(norm)) return new string[0];
+            return norm.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+        }
+
+        public static int ScoreTrackMatch(Track track, string query)
+        {
+            if (track == null || string.IsNullOrWhiteSpace(query)) return 0;
+            string qNorm = NormalizeSearchText(query);
+            string[] rawTokens = TokenizeSearchQuery(query);
+            if (rawTokens.Length == 0) return 0;
+            string[] tokens = rawTokens.Where(t => t.Length > 1 && t != "the" && t != "and" && t != "for" && t != "of" && t != "feat" && t != "ft").ToArray();
+            if (tokens.Length == 0) tokens = rawTokens;
+
+            string titleNorm = NormalizeSearchText(track.Title);
+            string artistNorm = NormalizeSearchText(track.Artist);
+            string extraNorm = (!track.IsOnline || (track.Id != null && track.Id.StartsWith("au_")))
+                ? NormalizeSearchText(track.Album)
+                : string.Empty;
+            string combined = (titleNorm + " " + artistNorm + " " + extraNorm).Trim();
+
+            int titleHits = 0;
+            int artistHits = 0;
+            int combinedHits = 0;
+            foreach (string tok in tokens)
+            {
+                bool inTitle = titleNorm.Contains(tok);
+                bool inArtist = artistNorm.Contains(tok);
+                bool inExtra = !string.IsNullOrEmpty(extraNorm) && extraNorm.Contains(tok);
+                if (inTitle) titleHits++;
+                if (inArtist) artistHits++;
+                if (inTitle || inArtist || inExtra) combinedHits++;
+            }
+
+            if (combinedHits == 0) return 0;
+
+            // Keep every item where all query words match (across title, artist, or split),
+            // or for 3+ word queries accept majority match with at least 1 strong title/artist hit
+            int minCombinedRequired = tokens.Length <= 2 ? tokens.Length : (tokens.Length + 1) / 2;
+            if (combinedHits < minCombinedRequired && !titleNorm.Contains(qNorm) && !artistNorm.Contains(qNorm))
+            {
+                return 0;
+            }
+            if (tokens.Length >= 3 && titleHits == 0 && artistHits < tokens.Length) return 0;
+
+            int score = 0;
+            if (titleNorm == qNorm || artistNorm == qNorm) score += 900;
+            else if (titleHits == tokens.Length) score += 680;
+            else if (combinedHits == tokens.Length) score += 620;
+            else if (titleNorm.Contains(qNorm) || artistNorm.Contains(qNorm)) score += 540;
+            else if (combined.Contains(qNorm)) score += 430;
+
+            if (titleNorm.StartsWith(tokens[0])) score += 85;
+            score += titleHits * 95 + artistHits * 80;
+
+            // Prioritize official / music-catalog sources and crisp song lengths
+            if (track.Album == "YouTube Music" || !track.IsOnline || (track.Id != null && track.Id.StartsWith("au_"))) score += 220;
+            if (artistNorm.Contains("vevo") || artistNorm.Contains("official") || titleNorm.Contains("official")) score += 110;
+            if (track.DurationSeconds >= 60 && track.DurationSeconds <= 600) score += 150;
+            else if (track.DurationSeconds > 1200) score -= 220;
+
+            // Penalize derivative/unofficial uploads unless the user explicitly searched for those terms
+            string[] noiseTerms = { "type beat", "karaoke", "nightcore", "8d audio", "reaction", "tutorial", "cover", "slowed", "reverb", "sped up", "instrumental", "mashup" };
+            foreach (string noise in noiseTerms)
+            {
+                if (titleNorm.Contains(noise) && !qNorm.Contains(noise))
+                {
+                    score -= 260;
+                    break;
+                }
+            }
+
+            // Strongly weight real popularity (views / play count) so hits rank above obscure uploads
+            if (track.PlayCount > 0)
+            {
+                double logPlays = Math.Log10(track.PlayCount + 1);
+                score += Math.Min(440, (int)(logPlays * 52.0));
+            }
+            return Math.Max(1, score);
+        }
+
+        public static List<Track> FilterAndRankByQuery(IEnumerable<Track> source, string query)
+        {
+            var dedup = new Dictionary<string, Tuple<Track, int>>();
+            if (source == null) return new List<Track>();
+
+            foreach (var t in source)
+            {
+                if (t == null || string.IsNullOrEmpty(t.Id)) continue;
+                int score = ScoreTrackMatch(t, query);
+                if (score <= 0) continue;
+
+                Tuple<Track, int> existing;
+                if (!dedup.TryGetValue(t.Id, out existing)
+                    || score > existing.Item2
+                    || (score == existing.Item2 && t.Album == "YouTube Music" && existing.Item1.Album != "YouTube Music"))
+                {
+                    dedup[t.Id] = Tuple.Create(t, score);
+                }
+            }
+
+            return dedup.Values
+                .OrderByDescending(p => p.Item2)
+                .ThenByDescending(p => p.Item1.PlayCount)
+                .Select(p => p.Item1)
+                .ToList();
+        }
+
+        private static readonly HashSet<string> SuggestionStopWords = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "the", "and", "for", "with", "from", "this", "that", "your", "you", "official",
+            "audio", "video", "lyrics", "lyric", "music", "version", "edit", "feat", "ft",
+            "hd", "4k", "full", "song", "track", "mix", "slowed", "reverb", "youtube", "audius"
+        };
+
+        public static List<Track> BuildSuggestedTracks(IEnumerable<Track> recentHistory, IEnumerable<Track> candidatePool, int limit = 6)
+        {
+            var recent3 = (recentHistory ?? Enumerable.Empty<Track>()).Where(t => t != null).Take(3).ToList();
+            var pool = (candidatePool ?? Enumerable.Empty<Track>()).Where(t => t != null && !string.IsNullOrEmpty(t.Id)).ToList();
+            if (recent3.Count == 0 || pool.Count == 0)
+            {
+                return pool.GroupBy(t => t.Id).Select(g => g.First()).Take(limit).ToList();
+            }
+
+            var recentIds = new HashSet<string>(recent3.Select(r => r.Id), StringComparer.OrdinalIgnoreCase);
+            var artistTokens = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var categoryTokens = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var titleTokens = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (var r in recent3)
+            {
+                foreach (string tok in TokenizeSearchQuery(r.Artist))
+                {
+                    if (tok.Length >= 2) artistTokens.Add(tok);
+                }
+                string alb = NormalizeSearchText(r.Album);
+                if (!string.IsNullOrEmpty(alb) && alb != "youtube music" && alb != "youtube audio" && alb != "vesper")
+                {
+                    foreach (string tok in alb.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries))
+                    {
+                        if (tok.Length >= 3) categoryTokens.Add(tok);
+                    }
+                }
+                foreach (string tok in TokenizeSearchQuery(r.Title))
+                {
+                    if (tok.Length >= 3 && !SuggestionStopWords.Contains(tok))
+                        titleTokens.Add(tok);
+                }
+                string catGuess = InferCategoryToken(r.Title + " " + r.Album);
+                if (!string.IsNullOrEmpty(catGuess)) categoryTokens.Add(catGuess);
+            }
+
+            var scored = new Dictionary<string, Tuple<Track, int>>(StringComparer.OrdinalIgnoreCase);
+            foreach (var item in pool)
+            {
+                if (recentIds.Contains(item.Id)) continue;
+                int s = 1;
+                string tNorm = NormalizeSearchText(item.Title);
+                string aNorm = NormalizeSearchText(item.Artist);
+                string cNorm = NormalizeSearchText(item.Album) + " " + InferCategoryToken(item.Title + " " + item.Album);
+
+                foreach (string at in artistTokens)
+                {
+                    if (aNorm.Contains(at)) s += 95;
+                    else if (tNorm.Contains(at)) s += 35;
+                }
+                foreach (string ct in categoryTokens)
+                {
+                    if (cNorm.Contains(ct) || tNorm.Contains(ct)) s += 65;
+                }
+                foreach (string tt in titleTokens)
+                {
+                    if (tNorm.Contains(tt)) s += 55;
+                    else if (aNorm.Contains(tt)) s += 25;
+                }
+
+                if (item.DurationSeconds >= 45 && item.DurationSeconds <= 720) s += 20;
+                if (item.PlayCount > 0) s += Math.Min(18, (int)(Math.Log10(item.PlayCount + 1) * 3.0));
+
+                Tuple<Track, int> cur;
+                if (!scored.TryGetValue(item.Id, out cur) || s > cur.Item2)
+                {
+                    scored[item.Id] = Tuple.Create(item, s);
+                }
+            }
+
+            return scored.Values
+                .OrderByDescending(x => x.Item2)
+                .ThenByDescending(x => x.Item1.PlayCount)
+                .Take(limit)
+                .Select(x => x.Item1)
+                .ToList();
+        }
+
+        public static void FetchSuggestionsFromRecentAsync(IEnumerable<Track> recentHistory, Action<List<Track>> onReady)
+        {
+            var recent3 = (recentHistory ?? Enumerable.Empty<Track>()).Where(t => t != null).Take(3).ToList();
+            if (recent3.Count == 0) { onReady(new List<Track>()); return; }
+
+            ThreadPool.QueueUserWorkItem(_ =>
+            {
+                try
+                {
+                    var queries = new List<string>();
+                    foreach (var r in recent3)
+                    {
+                        string cleanA = (r.Artist ?? string.Empty).Replace(" - Topic", "").Trim();
+                        string titlePart = string.Join(" ", TokenizeSearchQuery(r.Title).Where(w => w.Length >= 3 && !SuggestionStopWords.Contains(w)).Take(2));
+                        string cat = InferCategoryToken(r.Title + " " + r.Album);
+                        string q = !string.IsNullOrEmpty(cleanA) && !string.Equals(cleanA, "YouTube Music", StringComparison.OrdinalIgnoreCase) && !string.Equals(cleanA, "YouTube Audio", StringComparison.OrdinalIgnoreCase)
+                            ? (cleanA + " " + (!string.IsNullOrEmpty(cat) ? cat : titlePart)).Trim()
+                            : (titlePart + " " + cat).Trim();
+                        if (!string.IsNullOrEmpty(q) && !queries.Contains(q)) queries.Add(q);
+                    }
+                    if (queries.Count == 0) { onReady(new List<Track>()); return; }
+
+                    var pool = new List<Track>();
+                    object lk = new object();
+                    int n = Math.Min(2, queries.Count);
+                    var ev = new CountdownEvent(n);
+                    for (int i = 0; i < n; i++)
+                    {
+                        string qItem = queries[i];
+                        ThreadPool.QueueUserWorkItem(__ =>
+                        {
+                            try
+                            {
+                                SearchAsync(qItem, (hits, err) =>
+                                {
+                                    if (hits != null) { lock (lk) pool.AddRange(hits); }
+                                    SafeSignal(ev);
+                                });
+                            }
+                            catch { SafeSignal(ev); }
+                        });
+                    }
+                    ev.Wait(8500);
+                    onReady(BuildSuggestedTracks(recent3, pool, 12));
+                }
+                catch { onReady(new List<Track>()); }
+            });
+        }
+
+        private static string InferCategoryToken(string text)
+        {
+            string l = (text ?? string.Empty).ToLowerInvariant();
+            if (l.Contains("phonk")) return "phonk";
+            if (l.Contains("synth") || l.Contains("retrowave")) return "synthwave";
+            if (l.Contains("lofi") || l.Contains("lo-fi")) return "lofi";
+            if (l.Contains("house")) return "house";
+            if (l.Contains("techno") || l.Contains("edm") || l.Contains("electronic")) return "electronic";
+            if (l.Contains("hip-hop") || l.Contains("rap") || l.Contains("trap")) return "hip hop";
+            if (l.Contains("rock") || l.Contains("metal")) return "rock";
+            if (l.Contains("r&b") || l.Contains("soul")) return "rnb";
+            if (l.Contains("ambient") || l.Contains("chill")) return "ambient";
+            if (l.Contains("jazz")) return "jazz";
+            if (l.Contains("pop")) return "pop";
+            return string.Empty;
+        }
+
+        public static void TrimArtworkCache(int keepCount)
+        {
+            lock (ArtCache)
+            {
+                while (ArtCacheOrder.Count > keepCount)
+                {
+                    string oldest = ArtCacheOrder.Dequeue();
+                    ArtCache.Remove(oldest);
+                }
+            }
+            int keepHd = Math.Min(6, Math.Max(2, keepCount / 4));
+            lock (HdArtCache)
+            {
+                while (HdArtCacheOrder.Count > keepHd)
+                {
+                    string oldest = HdArtCacheOrder.Dequeue();
+                    HdArtCache.Remove(oldest);
+                }
+            }
+            if (keepCount <= 8)
+            {
+                lock (SearchQueryCache)
+                {
+                    SearchQueryCache.Clear();
+                    SearchQueryCacheOrder.Clear();
+                }
+            }
+        }
+
+        public static ImageSource GetCachedArtwork(string url)
+        {
+            if (string.IsNullOrEmpty(url)) return null;
+            lock (ArtCache)
+            {
+                ImageSource img;
+                if (ArtCache.TryGetValue(url, out img)) return img;
+            }
+            return null;
+        }
+
+        public static ImageSource GetCachedHdArtwork(string url)
+        {
+            if (string.IsNullOrEmpty(url)) return null;
+            lock (HdArtCache)
+            {
+                ImageSource img;
+                if (HdArtCache.TryGetValue(url, out img)) return img;
+            }
+            return null;
+        }
+
+        public static void LoadArtworkForTarget(string url, Action<ImageSource> onReady)
+        {
+            if (string.IsNullOrEmpty(url)) return;
+            lock (ArtCache)
+            {
+                ImageSource img;
+                if (ArtCache.TryGetValue(url, out img))
+                {
+                    onReady(img);
+                    return;
+                }
+            }
+
+            bool shouldStart = false;
+            lock (PendingCallbacks)
+            {
+                List<Action<ImageSource>> list;
+                if (!PendingCallbacks.TryGetValue(url, out list))
+                {
+                    list = new List<Action<ImageSource>>();
+                    PendingCallbacks[url] = list;
+                    shouldStart = true;
+                }
+                list.Add(onReady);
+            }
+
+            if (!shouldStart) return;
+
+            ThreadPool.QueueUserWorkItem(_ =>
+            {
+                string fetchUrl = url.Contains("150x150") ? url.Replace("150x150", "480x480") : url;
+                ImageSource loaded = FetchDecodedCleanBitmap(fetchUrl, 144);
+                if (loaded == null && fetchUrl != url) loaded = FetchDecodedCleanBitmap(url, 144);
+
+                if (loaded != null)
+                {
+                    lock (ArtCache)
+                    {
+                        if (!ArtCache.ContainsKey(url))
+                        {
+                            ArtCacheOrder.Enqueue(url);
+                            while (ArtCacheOrder.Count > 32)
+                            {
+                                string oldest = ArtCacheOrder.Dequeue();
+                                ArtCache.Remove(oldest);
+                            }
+                        }
+                        ArtCache[url] = loaded;
+                    }
+                }
+
+                List<Action<ImageSource>> callbacks = null;
+                lock (PendingCallbacks)
+                {
+                    if (PendingCallbacks.TryGetValue(url, out callbacks)) PendingCallbacks.Remove(url);
+                }
+                if (loaded != null && callbacks != null)
+                {
+                    foreach (var cb in callbacks) cb(loaded);
+                }
+            });
+        }
+
+        public static void LoadHdArtworkForTarget(string url, Action<ImageSource> onReady)
+        {
+            if (string.IsNullOrEmpty(url)) return;
+            lock (HdArtCache)
+            {
+                ImageSource hd;
+                if (HdArtCache.TryGetValue(url, out hd))
+                {
+                    onReady(hd);
+                    return;
+                }
+            }
+
+            bool shouldStart = false;
+            lock (PendingHdCallbacks)
+            {
+                List<Action<ImageSource>> list;
+                if (!PendingHdCallbacks.TryGetValue(url, out list))
+                {
+                    list = new List<Action<ImageSource>>();
+                    PendingHdCallbacks[url] = list;
+                    shouldStart = true;
+                }
+                list.Add(onReady);
+            }
+
+            if (!shouldStart) return;
+
+            ThreadPool.QueueUserWorkItem(_ =>
+            {
+                ImageSource loaded = null;
+                foreach (string candidate in EnumerateHdCandidates(url))
+                {
+                    loaded = FetchDecodedCleanBitmap(candidate, 480);
+                    if (loaded != null) break;
+                }
+
+                if (loaded != null)
+                {
+                    lock (HdArtCache)
+                    {
+                        if (!HdArtCache.ContainsKey(url))
+                        {
+                            HdArtCacheOrder.Enqueue(url);
+                            while (HdArtCacheOrder.Count > 6)
+                            {
+                                string oldest = HdArtCacheOrder.Dequeue();
+                                HdArtCache.Remove(oldest);
+                            }
+                        }
+                        HdArtCache[url] = loaded;
+                    }
+                }
+
+                List<Action<ImageSource>> callbacks = null;
+                lock (PendingHdCallbacks)
+                {
+                    if (PendingHdCallbacks.TryGetValue(url, out callbacks)) PendingHdCallbacks.Remove(url);
+                }
+                if (loaded != null && callbacks != null)
+                {
+                    foreach (var cb in callbacks) cb(loaded);
+                }
+            });
+        }
+
+        private static List<string> EnumerateHdCandidates(string url)
+        {
+            var list = new List<string>();
+            if (url.Contains("i.ytimg.com/vi/"))
+            {
+                string maxRes = url.Replace("/mqdefault.jpg", "/maxresdefault.jpg").Replace("/hqdefault.jpg", "/maxresdefault.jpg");
+                string sdRes = url.Replace("/mqdefault.jpg", "/sddefault.jpg").Replace("/hqdefault.jpg", "/sddefault.jpg");
+                string hqRes = url.Replace("/mqdefault.jpg", "/hqdefault.jpg");
+                if (!list.Contains(maxRes)) list.Add(maxRes);
+                if (!list.Contains(sdRes)) list.Add(sdRes);
+                if (!list.Contains(hqRes)) list.Add(hqRes);
+            }
+            else if (url.Contains("150x150") || url.Contains("480x480"))
+            {
+                string u1000 = url.Replace("150x150", "1000x1000").Replace("480x480", "1000x1000");
+                string u480 = url.Replace("150x150", "480x480");
+                if (!list.Contains(u1000)) list.Add(u1000);
+                if (!list.Contains(u480)) list.Add(u480);
+            }
+            if (!list.Contains(url)) list.Add(url);
+            return list;
+        }
+
+        private static ImageSource FetchDecodedCleanBitmap(string fetchUrl, int targetDecodeWidth)
+        {
+            ArtFetchThrottle.Wait();
+            try
+            {
+                var req = CreateFastRequest(fetchUrl, 6000);
+                using (var resp = (HttpWebResponse)req.GetResponse())
+                using (var stream = resp.GetResponseStream())
+                using (var ms = new MemoryStream())
+                {
+                    stream.CopyTo(ms);
+                    ms.Position = 0;
+
+                    var bmp = new BitmapImage();
+                    bmp.BeginInit();
+                    bmp.DecodePixelWidth = targetDecodeWidth;
+                    bmp.StreamSource = ms;
+                    bmp.CacheOption = BitmapCacheOption.OnLoad;
+                    bmp.EndInit();
+                    bmp.Freeze();
+
+                    // Ignore YouTube gray 120x90 placeholder thumbnail
+                    if (bmp.PixelWidth <= 125 && bmp.PixelHeight <= 95) return null;
+
+                    return TrimDarkMarginsIfLetterboxed(bmp);
+                }
+            }
+            catch
+            {
+                return null;
+            }
+            finally
+            {
+                ArtFetchThrottle.Release();
+            }
+        }
+
+        public static BitmapSource TrimDarkMarginsIfLetterboxed(BitmapSource src)
+        {
+            if (src == null || src.PixelWidth < 32 || src.PixelHeight < 32) return src;
+            // Square covers already lack horizontal/vertical letterbox strips
+            if (Math.Abs(src.PixelWidth - src.PixelHeight) <= 4) return src;
+
+            try
+            {
+                var bgra = src.Format == PixelFormats.Bgra32 ? src : new FormatConvertedBitmap(src, PixelFormats.Bgra32, null, 0);
+                int w = bgra.PixelWidth;
+                int h = bgra.PixelHeight;
+                int stride = w * 4;
+                byte[] px = new byte[stride * h];
+                bgra.CopyPixels(px, stride, 0);
+
+                int maxTrimY = (int)(h * 0.24);
+                int top = 0;
+                while (top < maxTrimY && IsRowNearBlack(px, w, stride, top)) top++;
+
+                int bottom = h - 1;
+                while (bottom > h - 1 - maxTrimY && bottom > top + 32 && IsRowNearBlack(px, w, stride, bottom)) bottom--;
+
+                int maxTrimX = (int)(w * 0.22);
+                int left = 0;
+                while (left < maxTrimX && IsColNearBlack(px, top, bottom, stride, left)) left++;
+
+                int right = w - 1;
+                while (right > w - 1 - maxTrimX && right > left + 32 && IsColNearBlack(px, top, bottom, stride, right)) right--;
+
+                int cw = right - left + 1;
+                int ch = bottom - top + 1;
+                if ((top >= 3 || (h - 1 - bottom) >= 3 || left >= 3 || (w - 1 - right) >= 3) && cw >= 32 && ch >= 32)
+                {
+                    var cropped = new CroppedBitmap(bgra, new System.Windows.Int32Rect(left, top, cw, ch));
+                    cropped.Freeze();
+                    return cropped;
+                }
+            }
+            catch { }
+            return src;
+        }
+
+        private static bool IsRowNearBlack(byte[] px, int w, int stride, int y)
+        {
+            int rowOff = y * stride;
+            int step = Math.Max(1, w / 24);
+            int dark = 0;
+            int samples = 0;
+            for (int x = 0; x < w; x += step)
+            {
+                int i = rowOff + x * 4;
+                if (px[i] < 16 && px[i + 1] < 16 && px[i + 2] < 16) dark++;
+                samples++;
+            }
+            return samples > 0 && dark >= (int)(samples * 0.90);
+        }
+
+        private static bool IsColNearBlack(byte[] px, int top, int bottom, int stride, int x)
+        {
+            int step = Math.Max(1, (bottom - top + 1) / 24);
+            int dark = 0;
+            int samples = 0;
+            for (int y = top; y <= bottom; y += step)
+            {
+                int i = y * stride + x * 4;
+                if (px[i] < 16 && px[i + 1] < 16 && px[i + 2] < 16) dark++;
+                samples++;
+            }
+            return samples > 0 && dark >= (int)(samples * 0.90);
+        }
+    }
+
+    public static class LyricsService
+    {
+        private static readonly Dictionary<string, LyricsResult> Cache = new Dictionary<string, LyricsResult>();
+        private static readonly Regex LrcRegex = new Regex(@"\[(\d+):(\d+(?:\.\d+)?)\]\s*(.*)", RegexOptions.Compiled);
+
+        public static void FetchLyricsAsync(Track track, Action<LyricsResult> onLoaded)
+        {
+            if (track == null) { onLoaded(null); return; }
+            string key = (track.Artist ?? "") + "::" + (track.Title ?? "");
+            lock (Cache)
+            {
+                LyricsResult cached;
+                if (Cache.TryGetValue(key, out cached))
+                {
+                    onLoaded(cached);
+                    return;
+                }
+            }
+
+            ThreadPool.QueueUserWorkItem(_ =>
+            {
+                LyricsResult result = FetchByArtistAndTitle(track.Artist, track.Title);
+                lock (Cache) { Cache[key] = result; }
+                onLoaded(result);
+            });
+        }
+
+        public static void SearchCustomLyricsAsync(string query, Action<LyricsResult> onLoaded)
+        {
+            ThreadPool.QueueUserWorkItem(_ =>
+            {
+                LyricsResult result = null;
+                try
+                {
+                    string url = string.Format("https://lrclib.net/api/search?q={0}", Uri.EscapeDataString(query.Trim()));
+                    var list = FetchSearchList(url);
+                    if (list != null)
+                    {
+                        foreach (var item in list)
+                        {
+                            result = ParseLrcItem(item);
+                            if (result != null) break;
+                        }
+                    }
+                }
+                catch { }
+                onLoaded(result);
+            });
+        }
+
+        private static LyricsResult FetchByArtistAndTitle(string rawArtist, string rawTitle)
+        {
+            try
+            {
+                string title = CleanSongTitle(rawTitle);
+                string artist = CleanArtist(rawArtist);
+
+                int dash = title.IndexOf(" - ");
+                if (dash > 1)
+                {
+                    artist = title.Substring(0, dash).Trim();
+                    title = title.Substring(dash + 3).Trim();
+                }
+
+                string getUrl = string.Format(
+                    "https://lrclib.net/api/get?artist_name={0}&track_name={1}",
+                    Uri.EscapeDataString(artist),
+                    Uri.EscapeDataString(title));
+                var exact = FetchSingle(getUrl);
+                if (exact != null) return exact;
+
+                string searchUrl = string.Format(
+                    "https://lrclib.net/api/search?q={0}",
+                    Uri.EscapeDataString((artist + " " + title).Trim()));
+                var list = FetchSearchList(searchUrl);
+                if (list != null)
+                {
+                    string tLow = title.ToLowerInvariant();
+                    string aLow = artist.ToLowerInvariant();
+                    foreach (var item in list)
+                    {
+                        if (string.IsNullOrEmpty(item.TrackName) || string.IsNullOrEmpty(item.ArtistName)) continue;
+                        string itT = item.TrackName.ToLowerInvariant();
+                        string itA = item.ArtistName.ToLowerInvariant();
+                        bool titleMatches = itT.Contains(tLow) || tLow.Contains(itT);
+                        bool artistMatches = itA.Contains(aLow) || aLow.Contains(itA);
+                        if (titleMatches && artistMatches)
+                        {
+                            var parsed = ParseLrcItem(item);
+                            if (parsed != null) return parsed;
+                        }
+                    }
+                }
+            }
+            catch { }
+            return null;
+        }
+
+        private static string CleanSongTitle(string s)
+        {
+            if (string.IsNullOrEmpty(s)) return string.Empty;
+            string cleaned = Regex.Replace(s, @"\s*[\(\[](?:official|lyric|audio|video|hd|4k|explicit|clean|feat\.|ft\.).*?[\)\]]", "", RegexOptions.IgnoreCase);
+            cleaned = Regex.Replace(cleaned, @"\s*(?:feat\.|ft\.)\s+.*$", "", RegexOptions.IgnoreCase);
+            return cleaned.Trim();
+        }
+
+        private static string CleanArtist(string s)
+        {
+            if (string.IsNullOrEmpty(s)) return string.Empty;
+            return s.Replace(" - Topic", "").Replace("VEVO", "").Trim();
+        }
+
+        private static LyricsResult FetchSingle(string url)
+        {
+            try
+            {
+                var req = (HttpWebRequest)WebRequest.Create(url);
+                req.UserAgent = "WickedMusic/2.1";
+                req.Timeout = 6000;
+                req.AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate;
+                using (var resp = (HttpWebResponse)req.GetResponse())
+                using (var stream = resp.GetResponseStream())
+                {
+                    var ser = new DataContractJsonSerializer(typeof(LrcLibItem));
+                    return ParseLrcItem(ser.ReadObject(stream) as LrcLibItem);
+                }
+            }
+            catch { return null; }
+        }
+
+        private static List<LrcLibItem> FetchSearchList(string url)
+        {
+            try
+            {
+                var req = (HttpWebRequest)WebRequest.Create(url);
+                req.UserAgent = "WickedMusic/2.1";
+                req.Timeout = 6000;
+                req.AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate;
+                using (var resp = (HttpWebResponse)req.GetResponse())
+                using (var stream = resp.GetResponseStream())
+                {
+                    var ser = new DataContractJsonSerializer(typeof(List<LrcLibItem>));
+                    return ser.ReadObject(stream) as List<LrcLibItem>;
+                }
+            }
+            catch { return null; }
+        }
+
+        private static LyricsResult ParseLrcItem(LrcLibItem item)
+        {
+            if (item == null) return null;
+            if (string.IsNullOrWhiteSpace(item.SyncedLyrics) && string.IsNullOrWhiteSpace(item.PlainLyrics)) return null;
+
+            var res = new LyricsResult { PlainText = item.PlainLyrics };
+            if (!string.IsNullOrWhiteSpace(item.SyncedLyrics))
+            {
+                foreach (string rawLine in item.SyncedLyrics.Split('\n'))
+                {
+                    var m = LrcRegex.Match(rawLine.Trim());
+                    if (m.Success)
+                    {
+                        double mins = double.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture);
+                        double secs = double.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture);
+                        string text = m.Groups[3].Value.Trim();
+                        if (!string.IsNullOrEmpty(text))
+                        {
+                            res.Lines.Add(new LyricLine { TimeSeconds = mins * 60.0 + secs, Text = text });
+                        }
+                    }
+                }
+                res.HasSynced = res.Lines.Count > 0;
+            }
+            return res;
+        }
+    }
+
+    public static class LibraryStore
+    {
+        private static readonly string AppDir = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+            "Vesper");
+
+        private static readonly string DataFile = Path.Combine(AppDir, "library.json");
+
+        public static void RecordRecent(LibraryData data, Track track)
+        {
+            if (data == null || track == null) return;
+            if (data.RecentlyPlayed == null) data.RecentlyPlayed = new List<Track>();
+            data.RecentlyPlayed.RemoveAll(t => t.Id == track.Id);
+            data.RecentlyPlayed.Insert(0, track);
+            if (data.RecentlyPlayed.Count > 12)
+            {
+                data.RecentlyPlayed.RemoveRange(12, data.RecentlyPlayed.Count - 12);
+            }
+            Save(data);
+        }
+
+        public static LibraryData LoadOrCreateDefault()
+        {
+            try
+            {
+                if (File.Exists(DataFile))
+                {
+                    using (var fs = File.OpenRead(DataFile))
+                    {
+                        var ser = new DataContractJsonSerializer(typeof(LibraryData));
+                        var loaded = ser.ReadObject(fs) as LibraryData;
+                        if (loaded != null)
+                        {
+                            if (loaded.Tracks == null) loaded.Tracks = new List<Track>();
+                            if (loaded.Playlists == null) loaded.Playlists = new List<Playlist>();
+                            if (loaded.RecentlyPlayed == null) loaded.RecentlyPlayed = new List<Track>();
+                            return loaded;
+                        }
+                    }
+                }
+            }
+            catch { }
+
+            return CreateDefaultLibrary();
+        }
+
+        public static void Save(LibraryData data)
+        {
+            try
+            {
+                if (!Directory.Exists(AppDir)) Directory.CreateDirectory(AppDir);
+                using (var fs = File.Create(DataFile))
+                {
+                    var ser = new DataContractJsonSerializer(typeof(LibraryData));
+                    ser.WriteObject(fs, data);
+                }
+            }
+            catch { }
+        }
+
+        private static LibraryData CreateDefaultLibrary()
+        {
+            var data = new LibraryData();
+            data.Playlists.Add(new Playlist
+            {
+                Id = "liked",
+                Name = "Liked Tracks",
+                Description = "Saved full-length & local tracks",
+                IsSystem = true
+            });
+            return data;
+        }
+    }
+}
