@@ -78,6 +78,7 @@ namespace Vesper
         [DataMember] public double MiniHudWidth { get; set; }
         [DataMember] public double MiniHudHeight { get; set; }
         [DataMember] public bool MiniHudResizable { get; set; }
+        [DataMember] public string MiniHudSkin { get; set; }
         [DataMember] public int MaxCacheMb { get; set; }
         [DataMember] public bool MinimizeToTray { get; set; }
 
@@ -97,6 +98,7 @@ namespace Vesper
             FollowedCreators = new List<string>();
             MiniHudWidth = 344;
             MiniHudHeight = 132;
+            MiniHudSkin = "Glass";
             MaxCacheMb = 500;
         }
     }
@@ -132,6 +134,8 @@ namespace Vesper
                             if (s.FollowedCreators == null) s.FollowedCreators = new List<string>();
                             if (s.MiniHudWidth < 310 || s.MiniHudWidth > 680) s.MiniHudWidth = 344;
                             if (s.MiniHudHeight < 124 || s.MiniHudHeight > 240) s.MiniHudHeight = 132;
+                            if (string.IsNullOrWhiteSpace(s.MiniHudSkin)) s.MiniHudSkin = "Glass";
+                            if (!new[] { "Glass", "Midnight", "Neon", "Frost", "Ember" }.Contains(s.MiniHudSkin)) s.MiniHudSkin = "Glass";
                             if (s.MaxCacheMb == 0) s.MaxCacheMb = 500;
                             return s;
                         }
