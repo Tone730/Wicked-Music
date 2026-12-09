@@ -29,7 +29,7 @@ GitHub Actions installs the MSBuild toolchain, builds on a Windows runner, and p
 
 ## Baseline and follow-up
 
-The source retains Vesper's existing LRCLIB lyrics lookup, synchronized lyric display, playback engine, and MiniHUD. Discord Rich Presence is included as an optional integration. The MiniHUD now has five independent skin presets (Glass, Midnight, Neon, Frost, and Ember), saved separately from the main studio theme. Embedded, playback-synchronized music video remains in development and is not represented as complete.
+The source retains Vesper's existing LRCLIB lyrics lookup, synchronized lyric display, playback engine, and MiniHUD. Discord Rich Presence is included as an optional integration. The MiniHUD now has five independent skin presets (Glass, Midnight, Neon, Frost, and Ember), saved separately from the main studio theme. Synced lyrics can also be calibrated in 0.1- or 0.5-second increments to compensate for provider timing drift. Embedded, playback-synchronized music video remains in development and is not represented as complete.
 
 Review and add the appropriate license before redistributing the upstream Vesper-derived source.
 
