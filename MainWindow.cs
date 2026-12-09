@@ -1264,7 +1264,7 @@ namespace Vesper
             if (_isMiniMode)
             {
                 menu.Items.Add(CreateContextSectionHeader("MiniHUD"));
-                var miniSkinMenu = CreateContextItem(VesperIcons.Theme, "MiniHUD Skin", null);
+                var miniSkinMenu = CreateContextItem(VesperIcons.Settings, "MiniHUD Skin", null);
                 foreach (string skinName in new[] { "Glass", "Midnight", "Neon", "Frost", "Ember" })
                 {
                     string selectedSkin = skinName;
