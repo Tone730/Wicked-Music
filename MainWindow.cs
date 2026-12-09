@@ -215,6 +215,7 @@ namespace Vesper
 
         // Spatial MiniHUD Overlay & Micro-Interactions
         private Grid _miniHudRoot;
+        private Border _miniHudSkinFrame;
         private Image _miniBgWashImg;
         private Border _miniArtGlow;
         private Border _miniArtFrame;
@@ -1263,6 +1264,15 @@ namespace Vesper
             if (_isMiniMode)
             {
                 menu.Items.Add(CreateContextSectionHeader("MiniHUD"));
+                var miniSkinMenu = CreateContextItem(VesperIcons.Theme, "MiniHUD Skin", null);
+                foreach (string skinName in new[] { "Glass", "Midnight", "Neon", "Frost", "Ember" })
+                {
+                    string selectedSkin = skinName;
+                    miniSkinMenu.Items.Add(CreateContextItem(null, selectedSkin,
+                        () => { _settings.MiniHudSkin = selectedSkin; SettingsStore.Save(_settings); ApplyMiniHudSkin(); ShowToast("MiniHUD skin: " + selectedSkin); },
+                        string.Equals(_settings.MiniHudSkin, selectedSkin, StringComparison.OrdinalIgnoreCase)));
+                }
+                menu.Items.Add(miniSkinMenu);
                 menu.Items.Add(CreateContextItem(VesperIcons.Expand, "Restore Studio Window", () => ToggleMiniMode()));
 
                 var resizeMiniMenu = CreateContextItem(VesperIcons.MiniHud, "Resize MiniHUD", null);
@@ -2412,6 +2422,8 @@ namespace Vesper
         private Grid BuildMiniHudOverlay()
         {
             var hudHost = new Grid { ClipToBounds = true, ToolTip = "Right-click anywhere to resize MiniHUD" };
+            _miniHudSkinFrame = new Border { CornerRadius = new CornerRadius(17), BorderThickness = new Thickness(1), IsHitTestVisible = false };
+            hudHost.Children.Add(_miniHudSkinFrame);
             hudHost.MouseWheel += (s, e) =>
             {
                 double step = e.Delta > 0 ? 0.06 : -0.06;
@@ -2647,7 +2659,68 @@ namespace Vesper
             hud.Children.Add(bottomRow);
 
             hudHost.Children.Add(hud);
+            ApplyMiniHudSkin();
             return hudHost;
+        }
+
+        private void ApplyMiniHudSkin()
+        {
+            if (_miniHudSkinFrame == null) return;
+            string skin = string.IsNullOrWhiteSpace(_settings.MiniHudSkin) ? "Glass" : _settings.MiniHudSkin;
+            Color background;
+            Color border;
+            Color accent;
+            Color primary;
+            Color secondary;
+            switch (skin)
+            {
+                case "Midnight":
+                    background = Color.FromArgb(246, 9, 13, 25);
+                    border = Color.FromArgb(210, 75, 89, 125);
+                    accent = Color.FromRgb(132, 155, 255);
+                    primary = Color.FromRgb(239, 242, 255);
+                    secondary = Color.FromRgb(169, 180, 207);
+                    break;
+                case "Neon":
+                    background = Color.FromArgb(246, 7, 17, 25);
+                    border = Color.FromArgb(220, 0, 220, 255);
+                    accent = Color.FromRgb(0, 235, 255);
+                    primary = Color.FromRgb(228, 252, 255);
+                    secondary = Color.FromRgb(135, 202, 218);
+                    break;
+                case "Frost":
+                    background = Color.FromArgb(248, 224, 239, 248);
+                    border = Color.FromArgb(220, 119, 167, 194);
+                    accent = Color.FromRgb(31, 123, 166);
+                    primary = Color.FromRgb(23, 45, 59);
+                    secondary = Color.FromRgb(65, 91, 106);
+                    break;
+                case "Ember":
+                    background = Color.FromArgb(246, 30, 16, 14);
+                    border = Color.FromArgb(220, 180, 83, 48);
+                    accent = Color.FromRgb(255, 137, 76);
+                    primary = Color.FromRgb(255, 241, 231);
+                    secondary = Color.FromRgb(213, 177, 158);
+                    break;
+                default:
+                    background = Color.FromArgb(232, WpfTheme.IsLightTheme ? (byte)244 : (byte)20,
+                        WpfTheme.IsLightTheme ? (byte)247 : (byte)25,
+                        WpfTheme.IsLightTheme ? (byte)251 : (byte)39);
+                    border = Color.FromArgb(150, WpfTheme.IsLightTheme ? (byte)190 : (byte)255,
+                        WpfTheme.IsLightTheme ? (byte)200 : (byte)255,
+                        WpfTheme.IsLightTheme ? (byte)215 : (byte)255);
+                    accent = WpfTheme.LinkAccentBrush.Color;
+                    primary = WpfTheme.TextPrimaryBrush.Color;
+                    secondary = WpfTheme.TextSecondaryBrush.Color;
+                    break;
+            }
+
+            _miniHudSkinFrame.Background = new SolidColorBrush(background);
+            _miniHudSkinFrame.BorderBrush = new SolidColorBrush(border);
+            if (_miniTitle != null) _miniTitle.Foreground = new SolidColorBrush(primary);
+            if (_miniArtist != null) _miniArtist.Foreground = new SolidColorBrush(secondary);
+            if (_miniLyricText != null) _miniLyricText.Foreground = new SolidColorBrush(accent);
+            if (_miniLiveDot != null) _miniLiveDot.Fill = new SolidColorBrush(accent);
         }
 
         private static System.Windows.Shapes.Path AttachHeartTransform(System.Windows.Shapes.Path icon)
@@ -6424,6 +6497,25 @@ namespace Vesper
             chkMiniTop.Checked += (s, e) => { _settings.MiniPlayerAlwaysOnTop = true; if (_isMiniMode) Topmost = true; SyncPinControls(); SettingsStore.Save(_settings); };
             chkMiniTop.Unchecked += (s, e) => { _settings.MiniPlayerAlwaysOnTop = false; Topmost = false; SyncPinControls(); SettingsStore.Save(_settings); };
             dispStack.Children.Add(chkMiniTop);
+
+            dispStack.Children.Add(new TextBlock { Text = "Independent MiniHUD Skin", FontSize = 12.5, Foreground = WpfTheme.TextSecondaryBrush, Margin = new Thickness(0, 0, 0, 7) });
+            var miniSkinWrap = new WrapPanel { Margin = new Thickness(0, 0, 0, 12) };
+            foreach (string skinName in new[] { "Glass", "Midnight", "Neon", "Frost", "Ember" })
+            {
+                string selectedSkin = skinName;
+                var skinButton = CreateActionPill(selectedSkin, string.Equals(_settings.MiniHudSkin, selectedSkin, StringComparison.OrdinalIgnoreCase), (s, e) =>
+                {
+                    _settings.MiniHudSkin = selectedSkin;
+                    SettingsStore.Save(_settings);
+                    ApplyMiniHudSkin();
+                    RenderStage(false);
+                    ShowToast("MiniHUD skin: " + selectedSkin);
+                });
+                skinButton.Padding = new Thickness(10, 4, 10, 4);
+                skinButton.Margin = new Thickness(0, 0, 6, 4);
+                miniSkinWrap.Children.Add(skinButton);
+            }
+            dispStack.Children.Add(miniSkinWrap);
 
             var chkTray = new CheckBox
             {
