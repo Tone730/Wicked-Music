@@ -4570,8 +4570,8 @@ namespace Vesper
                         RenderTransformOrigin = new Point(0.0, 0.5),
                         RenderTransform = tg
                     };
-                    double seekTarget = line.TimeSeconds;
-                    tb.MouseLeftButtonUp += (s, e) => SeekAbsolute(seekTarget);
+                    double seekTarget = line.TimeSeconds + (_settings.LyricsOffsetMs / 1000.0);
+                    tb.MouseLeftButtonUp += (s, e) => SeekAbsolute(Math.Max(0, seekTarget));
                     _lyricLineBlocks.Add(tb);
                     _lyricTransforms.Add(tr);
                     _lyricScales.Add(sc);
@@ -6648,7 +6648,49 @@ namespace Vesper
             var chkVocals = new CheckBox { Content = "Auto-fetch synced lyrics on playback", IsChecked = _settings.AutoFetchVocals };
             chkVocals.Checked += (s, e) => { _settings.AutoFetchVocals = true; SettingsStore.Save(_settings); };
             chkVocals.Unchecked += (s, e) => { _settings.AutoFetchVocals = false; SettingsStore.Save(_settings); };
+            
             audioStack.Children.Add(chkVocals);
+
+            var lyricsOffsetLabel = new TextBlock
+            {
+                Text = string.Format("Synced Lyrics Timing: {0:+0.00;-0.00;0.00}s", _settings.LyricsOffsetMs / 1000.0),
+                FontSize = 11.5,
+                Foreground = WpfTheme.TextMutedBrush,
+                Margin = new Thickness(0, 12, 0, 7)
+            };
+            audioStack.Children.Add(lyricsOffsetLabel);
+            var lyricsOffsetWrap = new WrapPanel { Margin = new Thickness(0, 0, 0, 10) };
+            Action<int> changeLyricsOffset = delta =>
+            {
+                _settings.LyricsOffsetMs = Math.Max(-10000, Math.Min(10000, _settings.LyricsOffsetMs + delta));
+                SettingsStore.Save(_settings);
+                lyricsOffsetLabel.Text = string.Format("Synced Lyrics Timing: {0:+0.00;-0.00;0.00}s", _settings.LyricsOffsetMs / 1000.0);
+                _activeLyricIndex = -1;
+                UpdateSyncedLyricHighlight();
+                ShowToast("Lyrics timing adjusted");
+            };
+            foreach (var offsetStep in new[] { Tuple.Create(-500, "-0.5s"), Tuple.Create(-100, "-0.1s"), Tuple.Create(100, "+0.1s"), Tuple.Create(500, "+0.5s") })
+            {
+                int delta = offsetStep.Item1;
+                var offsetButton = CreateActionPill(offsetStep.Item2, false, (s, e) => changeLyricsOffset(delta));
+                offsetButton.Padding = new Thickness(9, 4, 9, 4);
+                offsetButton.Margin = new Thickness(0, 0, 6, 4);
+                offsetButton.FontSize = 10.5;
+                lyricsOffsetWrap.Children.Add(offsetButton);
+            }
+            var resetLyricsOffset = CreateActionPill("Reset", _settings.LyricsOffsetMs == 0, (s, e) =>
+            {
+                _settings.LyricsOffsetMs = 0;
+                SettingsStore.Save(_settings);
+                lyricsOffsetLabel.Text = "Synced Lyrics Timing: 0.00s";
+                _activeLyricIndex = -1;
+                UpdateSyncedLyricHighlight();
+                ShowToast("Lyrics timing reset");
+            });
+            resetLyricsOffset.Padding = new Thickness(9, 4, 9, 4);
+            resetLyricsOffset.Margin = new Thickness(0, 0, 6, 4);
+            lyricsOffsetWrap.Children.Add(resetLyricsOffset);
+            audioStack.Children.Add(lyricsOffsetWrap);
             rightCol.Children.Add(audioCard);
 
             var ecoCard = CreateSettingsCard("Gaming Overlay & Anti-Cheat Safe Mode");
@@ -7523,7 +7565,7 @@ namespace Vesper
             int active = -1;
             for (int i = 0; i < _currentLyrics.Lines.Count; i++)
             {
-                if (_currentLyrics.Lines[i].TimeSeconds <= pos + 0.25) active = i;
+                if (_currentLyrics.Lines[i].TimeSeconds <= pos - (_settings.LyricsOffsetMs / 1000.0) + 0.25) active = i;
                 else break;
             }
             if (active == _activeLyricIndex) return;
