@@ -12,7 +12,7 @@ The overlay currently supports:
 - Playback position, elapsed/total time, and seeking.
 - Previous, play/pause, and next.
 - Volume control.
-- Five original theme presets: Winamp 2-inspired, Windows Media Player 10-inspired, iPod Classic-inspired, Windows 95-inspired, and Carbon.
+- Thirty-five built-in original WPF theme presets: Winamp 2, Windows Media Player 10, iPod Classic, Windows 95, Carbon, Matrix Terminal, Cyberpunk Neon, Synthwave Sunset, Vaporwave, Arctic Ice, Blood Moon, Toxic Waste, Ocean Deep, Royal Purple, Rose Gold, Amber CRT, Solarized Light, Midnight Blue, Sakura, Dracula, Nord Frost, Forest Green, Lava Flow, Monochrome, Retro Beige, Electric Blue, Ghost White, Pumpkin Spice, Emerald City, Chrome Silver, Deep Space, Miami Vice, Raspberry, Golden Hour, and Terminal Amber.
 - Always-on-top pin, windowshade, and return-to-studio controls.
 - Persisted theme, pin, and opacity preferences in the existing Vesper settings file.
 
@@ -40,7 +40,7 @@ It is an independent window, not a separate process or executable. The current t
 
 ## Next compatibility milestones
 
-1. Implement safe local .wsz import and skin-library management.
+1. Implement safe local .wsz import and skin-library management, then build a renderer that maps the classic sprite sheets and bitmap fonts to the overlay controls.
 2. Render the classic main-window background and sprite regions from a user-selected .wsz, with an explicit supported-skin status and fallback to the built-in theme.
 3. Add optional equalizer and playlist companion windows, all sharing the existing player state.
 4. Investigate .wal and .wmz as separate future engines only if the dependency, license, and runtime cost are justified.
