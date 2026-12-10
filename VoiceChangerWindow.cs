@@ -958,6 +958,7 @@ namespace Vesper
                 _outputPicker.IsEnabled = false;
                 _streamOutputPicker.IsEnabled = false;
                 _streamEnabled.IsEnabled = false;
+                foreach (var channel in _routedChannels) channel.DevicePicker.IsEnabled = false;
                 _statusText("Microphone active: " + selected.Name + (_monitor.IsChecked == true ? " • headphones: " + _outputPicker.SelectedItem : " • headphones off") + (_streamEnabled.IsChecked == true ? " • stream: " + _streamOutputPicker.SelectedItem : " • stream off"));
             }
             catch (Exception ex)
@@ -1338,6 +1339,7 @@ namespace Vesper
             if (_outputPicker != null) _outputPicker.IsEnabled = true;
             if (_streamOutputPicker != null) _streamOutputPicker.IsEnabled = true;
             if (_streamEnabled != null) _streamEnabled.IsEnabled = true;
+            foreach (var channel in _routedChannels) { channel.DevicePicker.IsEnabled = true; if (channel.Meter != null) channel.Meter.Value = 0; }
             if (!_closing) _statusText("Stopped");
         }
     }
