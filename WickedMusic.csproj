@@ -51,6 +51,7 @@
     <Compile Include="DiscordRichPresenceService.cs" />
     <Compile Include="ExtensibilityServices.cs" />
     <Compile Include="MainWindow.cs" />
+    <Compile Include="PodcastFeedService.cs" />
     <Compile Include="SoundboardWindow.cs" />
     <Compile Include="VideoSyncWindow.cs" />
     <Compile Include="Models.cs" />
