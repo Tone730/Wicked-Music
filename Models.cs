@@ -99,6 +99,7 @@ namespace Vesper
         [DataMember] public double ClassicOverlayOpacity { get; set; }
         [DataMember] public string ClassicOverlayBackgroundPath { get; set; }
         [DataMember] public bool ClassicOverlayEffectsEnabled { get; set; }
+        [DataMember] public string ClassicOverlayEffectMode { get; set; }
         [DataMember] public int LyricsOffsetMs { get; set; }
         [DataMember] public int MaxCacheMb { get; set; }
         [DataMember] public bool MinimizeToTray { get; set; }
@@ -126,6 +127,7 @@ namespace Vesper
             ClassicOverlayAlwaysOnTop = true;
             ClassicOverlayOpacity = 0.96;
             ClassicOverlayEffectsEnabled = true;
+            ClassicOverlayEffectMode = "Spectrum";
             MaxCacheMb = 500;
         }
     }
@@ -167,6 +169,7 @@ namespace Vesper
                             if (s.MiniHudOpacity < 0.35 || s.MiniHudOpacity > 1.0) s.MiniHudOpacity = 0.96;
                             if (string.IsNullOrWhiteSpace(s.ClassicOverlaySkin) || !new[] { "Winamp 2", "Windows Media Player 10", "iPod Classic", "Windows 95", "Carbon", "Matrix Terminal", "Cyberpunk Neon", "Synthwave Sunset", "Vaporwave", "Arctic Ice", "Blood Moon", "Toxic Waste", "Ocean Deep", "Royal Purple", "Rose Gold", "Amber CRT", "Solarized Light", "Midnight Blue", "Sakura", "Dracula", "Nord Frost", "Forest Green", "Lava Flow", "Monochrome", "Retro Beige", "Electric Blue", "Ghost White", "Pumpkin Spice", "Emerald City", "Chrome Silver", "Deep Space", "Miami Vice", "Raspberry", "Golden Hour", "Terminal Amber" }.Contains(s.ClassicOverlaySkin)) s.ClassicOverlaySkin = "Winamp 2";
                             if (s.ClassicOverlayOpacity < 0.45 || s.ClassicOverlayOpacity > 1.0) s.ClassicOverlayOpacity = 0.96;
+                            if (string.IsNullOrWhiteSpace(s.ClassicOverlayEffectMode) || !new[] { "Spectrum", "Orbit Rings", "Neon Wave", "Pulse Grid", "Digital Rain" }.Contains(s.ClassicOverlayEffectMode)) s.ClassicOverlayEffectMode = "Spectrum";
                             if (s.MaxCacheMb == 0) s.MaxCacheMb = 500;
                             return s;
                         }
