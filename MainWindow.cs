@@ -277,6 +277,8 @@ namespace Vesper
             StreamCache.MaxCacheMb = _settings.MaxCacheMb;
             WpfTheme.ApplyTheme(_settings.ThemeAccent);
             _library = LibraryStore.LoadOrCreateDefault();
+            SmartPlaylistService.EnsureDefaults(_library);
+            LibraryStore.Save(_library);
             _audio = new AudioEngine(Dispatcher);
             _audio.Volume = _settings.Volume;
             _audio.SpeedRatio = _settings.PlaybackSpeed;
@@ -1882,6 +1884,7 @@ namespace Vesper
         private void AddTrackToPlaylist(Track track, Playlist targetPl)
         {
             if (track == null || targetPl == null) return;
+            if (targetPl.IsSmart) { ShowToast("Smart mixes update automatically from your listening data"); return; }
             if (targetPl.Id == "liked")
             {
                 if (!track.IsLiked) ToggleLike(track);
@@ -8045,6 +8048,13 @@ namespace Vesper
             likeItem.Click += (s, e) => ToggleLike(track);
             menu.Items.Add(likeItem);
 
+            var editTagsItem = new MenuItem { Header = "Edit Library Tags..." };
+            editTagsItem.Click += (s, e) => EditLibraryTags(track);
+            menu.Items.Add(editTagsItem);
+            var musicBrainzItem = new MenuItem { Header = "Find MusicBrainz Match..." };
+            musicBrainzItem.Click += (s, e) => LookupMusicBrainz(track);
+            menu.Items.Add(musicBrainzItem);
+
             var videoItem = new MenuItem { Header = "Assign Synced Music Video..." };
             videoItem.Click += (s, e) => ChooseSyncedVideo(track);
             menu.Items.Add(videoItem);
@@ -8124,6 +8134,58 @@ namespace Vesper
             ApplyMenuStyles(menu);
             target.ContextMenu = menu;
             menu.IsOpen = true;
+        }
+
+        private void EditLibraryTags(Track track)
+        {
+            if (track == null) return;
+            string title = PromptInput("Edit Library Tags", "Title:", track.Title ?? string.Empty, "Save");
+            if (title == null) return;
+            string artist = PromptInput("Edit Library Tags", "Artist:", track.Artist ?? string.Empty, "Save");
+            if (artist == null) return;
+            string album = PromptInput("Edit Library Tags", "Album:", track.Album ?? string.Empty, "Save");
+            if (album == null) return;
+            string genre = PromptInput("Edit Library Tags", "Genre:", track.Genre ?? string.Empty, "Save");
+            if (genre == null) return;
+            track.Title = title.Trim();
+            track.Artist = artist.Trim();
+            track.Album = album.Trim();
+            track.Genre = genre.Trim();
+            LibraryStore.Save(_library);
+            SmartPlaylistService.EnsureDefaults(_library);
+            RefreshSidebarMixes();
+            if (_viewMode == ViewMode.PlaylistDetail || _viewMode == ViewMode.Playlists) RenderStage(false);
+            ShowToast("Library tags saved");
+        }
+
+        private void LookupMusicBrainz(Track track)
+        {
+            if (track == null) return;
+            ShowToast("Searching MusicBrainz...");
+            ThreadPool.QueueUserWorkItem(_ =>
+            {
+                var matches = MusicBrainzService.SearchRecordings(track.Title, track.Artist);
+                Dispatcher.BeginInvoke((Action)(() =>
+                {
+                    if (matches.Count == 0) { ShowToast("No MusicBrainz matches found"); return; }
+                    string listing = string.Join(Environment.NewLine, matches.Select((m, i) =>
+                        (i + 1) + ". " + m.Title + " - " + m.Artist +
+                        (string.IsNullOrWhiteSpace(m.Release) ? string.Empty : " (" + m.Release + ")") +
+                        (string.IsNullOrWhiteSpace(m.Date) ? string.Empty : " [" + m.Date + "]")));
+                    MessageBox.Show(this, listing, "MusicBrainz Matches", MessageBoxButton.OK, MessageBoxImage.Information);
+                    string choice = PromptInput("Apply MusicBrainz Match", "Enter the match number to apply (blank cancels):", "1", "Apply");
+                    int index;
+                    if (string.IsNullOrWhiteSpace(choice) || !int.TryParse(choice, out index) || index < 1 || index > matches.Count) return;
+                    var selected = matches[index - 1];
+                    track.Title = selected.Title;
+                    if (!string.IsNullOrWhiteSpace(selected.Artist)) track.Artist = selected.Artist;
+                    if (!string.IsNullOrWhiteSpace(selected.Release)) track.Album = selected.Release;
+                    track.MusicBrainzRecordingId = selected.Id;
+                    LibraryStore.Save(_library);
+                    ShowToast("MusicBrainz metadata applied to library");
+                    if (_viewMode == ViewMode.Discover || _viewMode == ViewMode.Search || _viewMode == ViewMode.PlaylistDetail) RenderStage(false);
+                }));
+            });
         }
 
         private void SaveTrackToUserLocation(Track track)
@@ -8463,6 +8525,8 @@ namespace Vesper
 
         private List<Track> GetPlaylistTracks(Playlist pl)
         {
+            if (pl == null) return new List<Track>();
+            if (pl.IsSmart) return SmartPlaylistService.Evaluate(pl, _library.Tracks);
             if (pl.Id == "liked") return _library.Tracks.Where(t => t.IsLiked).ToList();
             var map = _library.Tracks.ToDictionary(t => t.Id, t => t);
             var list = new List<Track>();
