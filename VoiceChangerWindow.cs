@@ -84,6 +84,7 @@ namespace Vesper
         {
             private readonly List<BufferedWaveProvider> _inputs = new List<BufferedWaveProvider>();
             private readonly object _sync = new object();
+            private BufferedWaveProvider[] _inputSnapshot = new BufferedWaveProvider[0];
             private byte[] _scratch = new byte[0];
             private int[] _accumulator = new int[0];
             private int _peakPercent;
@@ -96,7 +97,11 @@ namespace Vesper
             {
                 if (input == null) throw new ArgumentNullException(nameof(input));
                 if (!input.WaveFormat.Equals(WaveFormat)) throw new ArgumentException("Mixer inputs must use the same audio format.");
-                lock (_sync) _inputs.Add(input);
+                lock (_sync)
+                {
+                    _inputs.Add(input);
+                    _inputSnapshot = _inputs.ToArray();
+                }
             }
 
             public int Read(byte[] buffer, int offset, int count)
@@ -104,8 +109,7 @@ namespace Vesper
                 if (buffer == null) throw new ArgumentNullException(nameof(buffer));
                 if (offset < 0 || count < 0 || offset + count > buffer.Length) throw new ArgumentOutOfRangeException();
                 if ((count & 1) != 0) count--;
-                List<BufferedWaveProvider> inputs;
-                lock (_sync) inputs = _inputs.ToList();
+                BufferedWaveProvider[] inputs = _inputSnapshot;
                 if (_scratch.Length < count) _scratch = new byte[count];
                 int sampleCount = count / 2;
                 if (_accumulator.Length < sampleCount) _accumulator = new int[sampleCount];
