@@ -394,6 +394,7 @@ namespace Vesper
         [DataMember(Name = "title")] public string Title { get; set; }
         [DataMember(Name = "type")] public string Type { get; set; }
         [DataMember(Name = "thumbnail")] public string Thumbnail { get; set; }
+        [DataMember(Name = "extractor_key")] public string ExtractorKey { get; set; }
         [DataMember(Name = "uploaderName")] public string UploaderName { get; set; }
         [DataMember(Name = "duration")] public int Duration { get; set; }
         [DataMember(Name = "views")] public long Views { get; set; }
@@ -632,6 +633,20 @@ namespace Vesper
                 if (string.IsNullOrEmpty(q))
                 {
                     onComplete(new List<Track>(), null);
+                    return;
+                }
+
+                Uri directUri;
+                if (Uri.TryCreate(q, UriKind.Absolute, out directUri) &&
+                    (directUri.Scheme == Uri.UriSchemeHttp || directUri.Scheme == Uri.UriSchemeHttps))
+                {
+                    try
+                    {
+                        Track directTrack = ResolveDirectMediaUrl(directUri);
+                        onComplete(directTrack == null ? new List<Track>() : new List<Track> { directTrack },
+                            directTrack == null ? "That link could not be resolved by the installed yt-dlp extractors." : null);
+                    }
+                    catch (Exception ex) { onComplete(new List<Track>(), ex.Message); }
                     return;
                 }
 
@@ -1028,6 +1043,53 @@ namespace Vesper
                 }
             }
             return tracks;
+        }
+
+
+        private static Track ResolveDirectMediaUrl(Uri uri)
+        {
+            string ytDlp = StreamCache.ResolveYtDlp();
+            if (string.IsNullOrEmpty(ytDlp))
+                throw new InvalidOperationException("Install yt-dlp to resolve supported music links.");
+            string safeUrl = uri.AbsoluteUri.Replace("\"", "");
+            var psi = new ProcessStartInfo
+            {
+                FileName = ytDlp,
+                Arguments = string.Format("--no-config --quiet --no-warnings --no-playlist --skip-download --dump-single-json \"{0}\"", safeUrl),
+                CreateNoWindow = true,
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                StandardOutputEncoding = Encoding.UTF8
+            };
+            using (var proc = Process.Start(psi))
+            {
+                string json = proc.StandardOutput.ReadToEnd();
+                if (!proc.WaitForExit(15000))
+                {
+                    try { proc.Kill(); } catch { }
+                    throw new TimeoutException("The media link lookup timed out.");
+                }
+                if (proc.ExitCode != 0 || string.IsNullOrWhiteSpace(json)) return null;
+                using (var ms = new MemoryStream(Encoding.UTF8.GetBytes(json)))
+                {
+                    var serializer = new DataContractJsonSerializer(typeof(YtDlpEntry));
+                    var entry = serializer.ReadObject(ms) as YtDlpEntry;
+                    if (entry == null || string.IsNullOrWhiteSpace(entry.Title)) return null;
+                    return new Track
+                    {
+                        Id = "ext_" + Guid.NewGuid().ToString("N"),
+                        Title = entry.Title,
+                        Artist = !string.IsNullOrWhiteSpace(entry.Uploader) ? entry.Uploader : (!string.IsNullOrWhiteSpace(entry.Channel) ? entry.Channel : "External source"),
+                        Album = !string.IsNullOrWhiteSpace(entry.ExtractorKey) ? entry.ExtractorKey : "External source",
+                        SourceUrl = uri.AbsoluteUri,
+                        SourceProvider = !string.IsNullOrWhiteSpace(entry.ExtractorKey) ? entry.ExtractorKey : "yt-dlp link",
+                        DurationSeconds = Math.Max(0, (int)Math.Round(entry.Duration)),
+                        PlayCount = entry.ViewCount,
+                        ArtworkUrl = entry.Thumbnail,
+                        IsOnline = true
+                    };
+                }
+            }
         }
 
         public static List<Track> SearchViaYtDlp(string query)
