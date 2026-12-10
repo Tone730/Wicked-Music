@@ -97,6 +97,8 @@ namespace Vesper
         [DataMember] public string ClassicOverlaySkin { get; set; }
         [DataMember] public bool ClassicOverlayAlwaysOnTop { get; set; }
         [DataMember] public double ClassicOverlayOpacity { get; set; }
+        [DataMember] public string ClassicOverlayBackgroundPath { get; set; }
+        [DataMember] public bool ClassicOverlayEffectsEnabled { get; set; }
         [DataMember] public int LyricsOffsetMs { get; set; }
         [DataMember] public int MaxCacheMb { get; set; }
         [DataMember] public bool MinimizeToTray { get; set; }
@@ -123,6 +125,7 @@ namespace Vesper
             ClassicOverlaySkin = "Winamp 2";
             ClassicOverlayAlwaysOnTop = true;
             ClassicOverlayOpacity = 0.96;
+            ClassicOverlayEffectsEnabled = true;
             MaxCacheMb = 500;
         }
     }
@@ -162,7 +165,7 @@ namespace Vesper
                             if (!new[] { "Glass", "Midnight", "Neon", "Frost", "Ember", "Minimal", "Winamp", "Xbox", "WMP 10", "iPod", "Alien", "Classic 95", "Carbon", "Ultra Bar" }.Contains(s.MiniHudSkin)) s.MiniHudSkin = "Glass";
                             if (s.LyricsOffsetMs < -10000 || s.LyricsOffsetMs > 10000) s.LyricsOffsetMs = 0;
                             if (s.MiniHudOpacity < 0.35 || s.MiniHudOpacity > 1.0) s.MiniHudOpacity = 0.96;
-                            if (string.IsNullOrWhiteSpace(s.ClassicOverlaySkin) || !new[] { "Winamp 2", "Windows Media Player 10", "iPod Classic", "Windows 95", "Carbon" }.Contains(s.ClassicOverlaySkin)) s.ClassicOverlaySkin = "Winamp 2";
+                            if (string.IsNullOrWhiteSpace(s.ClassicOverlaySkin) || !new[] { "Winamp 2", "Windows Media Player 10", "iPod Classic", "Windows 95", "Carbon", "Matrix Terminal", "Cyberpunk Neon", "Synthwave Sunset", "Vaporwave", "Arctic Ice", "Blood Moon", "Toxic Waste", "Ocean Deep", "Royal Purple", "Rose Gold", "Amber CRT", "Solarized Light", "Midnight Blue", "Sakura", "Dracula", "Nord Frost", "Forest Green", "Lava Flow", "Monochrome", "Retro Beige", "Electric Blue", "Ghost White", "Pumpkin Spice", "Emerald City", "Chrome Silver", "Deep Space", "Miami Vice", "Raspberry", "Golden Hour", "Terminal Amber" }.Contains(s.ClassicOverlaySkin)) s.ClassicOverlaySkin = "Winamp 2";
                             if (s.ClassicOverlayOpacity < 0.45 || s.ClassicOverlayOpacity > 1.0) s.ClassicOverlayOpacity = 0.96;
                             if (s.MaxCacheMb == 0) s.MaxCacheMb = 500;
                             return s;
