@@ -138,8 +138,12 @@ namespace Vesper
                     byte frameType = header[4];
                     if (frameType == 2)
                     {
+                        // The helper contract is mono signed 16-bit PCM:
+                        // every audio frame must contain complete samples.
+                        if (payload.Length == 0 || (payload.Length & 1) != 0)
+                            throw new InvalidDataException("Process-capture helper sent an empty or misaligned PCM audio frame.");
                         var callback = AudioPacket;
-                        if (callback != null && payload.Length > 0) callback(payload);
+                        if (callback != null) callback(payload);
                     }
                     else if (frameType == 1 || frameType == 3)
                     {
