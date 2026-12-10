@@ -1,0 +1,91 @@
+# Podcast, Soundboard, and Voice Studio Roadmap
+
+Wicked Music is intended to grow from a music player into a local-first audio and voice studio. This document records product scope, open-source research, technical boundaries, and implementation order. It does not claim that planned features are already implemented.
+
+## 1. Podcasts
+
+Build a native podcast library alongside the music library, not as a separate server requirement.
+
+Core requirements:
+- Subscribe by RSS or Atom feed URL; parse show artwork, title, author, description, categories, episode GUID, publication date, duration, enclosure URL, MIME type, and episode artwork.
+- Refresh feeds on demand and optionally on a configurable schedule; honor ETag and Last-Modified, redirects, retry/backoff, and download limits.
+- Stream supported episodes and download for offline listening.
+- Resume position, mark played/unplayed, favorite episodes, maintain a listening queue, and remember per-episode progress.
+- Playback speed, skip-forward/back, sleep timer, search, and filters for downloaded, unplayed, favorites, and recent episodes.
+- OPML import/export for subscription portability; local storage under the existing %AppData%/Vesper directory.
+- Graceful handling of malformed feeds, missing enclosures, expired episode URLs, and password-protected feeds where practical.
+
+Later: Podcasting 2.0 chapters/transcripts/people/funding metadata, transcript search, optional local transcription, video podcasts, and per-show auto-download rules.
+
+Research: PinePods (https://github.com/madeofpendletonwool/PinePods) for broad podcast features; gPodder (https://github.com/gpodder/gpodder) for mature RSS/download behavior; AntennaPod (https://github.com/AntennaPod/AntennaPod) for mobile UX; PodFetch (https://github.com/SamTV12345/PodFetch) for transcript/archive ideas; Cardo (https://github.com/cardo-podcast/cardo) for lightweight desktop UX. gPodder is GPL-3.0, so do not copy its code into this differently licensed app without a deliberate license decision.
+
+## 2. Custom soundboard studio
+
+The current soundboard has a local clip library with import, rename, play/stop, volume, and per-clip keyboard shortcuts. It currently uses a single WPF MediaPlayer path; it is not yet a multi-board, multi-clip live mixer or virtual microphone.
+
+Next requirements:
+- Multiple named boards (Gaming, Stream, Voice Chat, Memes, Custom, etc.); create, rename, duplicate, export, import, and delete boards without unexpectedly deleting source audio.
+- Drag-and-drop clip import, folders/categories, search, tags, favorites, configurable pad grids, colors, icons, labels, and board-specific layouts.
+- Per-pad volume, trim, fade-in/out, loop, toggle/hold-to-play, stop, playback priority, and overlapping clip playback with independent mixer channels.
+- Per-board and per-pad hotkeys, optional global shortcuts while the main window is unfocused, stop-all/panic controls, and later MIDI/controller mapping.
+- Keep user media local and non-destructive. Do not bundle copyrighted meme/music packs; users bring media they are authorized to use.
+
+## 3. Audio routing and microphone mixer
+
+Provide a routing matrix for headphones/monitor, speakers, physical microphone, optional PC loopback, and a virtual microphone output for Discord, games, OBS, calls, and other apps.
+
+Signal path: physical microphone -> input gate/noise reduction -> voice effects -> compressor/level -> mixer <- soundboard clips and optional PC loopback. Send the mixed signal to selected monitor outputs and, when configured, a virtual microphone endpoint.
+
+Windows technical boundary:
+- A normal WPF app cannot create a new system-wide microphone endpoint just by playing audio. Virtual-microphone routing requires a virtual audio driver/device or a separately built and signed virtual audio driver.
+- Detect and explain a missing virtual endpoint. Never silently install drivers or request administrator rights.
+- Prefer a user-installed, separately licensed driver. Do not bundle or redistribute third-party driver binaries without permission.
+- Keep raw mic, processed mic, and monitor paths separate to prevent feedback. Warn before capturing the same communications output that contains remote callers. Recommend headphones for monitoring.
+- Device selection, sample-rate negotiation, buffer size, latency display, clipping meter, mute, push-to-talk, and reconnect handling are first-class requirements.
+
+## 4. Voice changer and microphone effects
+
+Build a conventional low-latency DSP rack first: pitch and formant shift; robot, radio, telephone, megaphone, monster, chipmunk, echo, reverb, chorus, distortion and modulation; noise gate, high-pass filter, EQ, compressor, limiter and noise suppression. Support reorderable effect chains, bypass, presets, processed-voice monitoring, local test recording, unprocessed bypass, and clear recording/streaming indicators.
+
+AI voice conversion is a later optional module. Keep it local/offline where feasible; show model size, GPU/CPU requirements, latency and quality before download. Check model provenance and licenses. Only use voices the user owns or has permission to use; do not support impersonation, deception, harassment, or non-consensual voice cloning.
+
+## 5. Global controls and integrations
+
+System-tray controls and configurable global hotkeys for mute, push-to-talk, play/stop sound, board selection, and voice preset changes. Save audio device profiles for headphones, speakers, streaming, and voice chat. Include a setup guide for selecting the virtual endpoint in Discord/OBS/games. Provide safe startup/shutdown, device-disconnect recovery, and a prominent stop-all control.
+
+## Open-source research
+
+Voice and routing:
+- VoxShift (https://github.com/Metrix187/voxshift) — GPL-3.0; local voice effects, AI conversion, soundboard, hotkeys and virtual-mic routing. Review third-party notices and driver dependencies.
+- Mootboard (https://github.com/fordi-off/mootboard) — real-time DSP rack, soundboard, hotkeys and virtual device architecture; audit repository license and driver implementation before reuse.
+- Mask (https://github.com/guilhermeeng99/mask) — MIT; Rust audio processing with Tauri/React UI, voice effects, soundboard and virtual mic. A possible reference for an isolated audio-engine process.
+- SoundDeck Studio (https://github.com/MaksimPeterburgskiy/sounddeck-studio) — custom soundboards, global hotkeys, virtual-mic routing and microphone cleanup.
+- neonnathan/soundboard (https://github.com/neonnathan/soundboard) — Windows soundboard, overlapping clips, hotkeys, WASAPI loopback and virtual cable routing.
+- gabrielbeg/soundboard (https://github.com/gabrielbeg/soundboard) — C#/WPF/NAudio reference close to this app's stack; verify current license and maintenance before considering code reuse.
+- NAudio (https://github.com/naudio/NAudio) — already used for offline audio analysis; candidate foundation for WASAPI capture/device enumeration and decoded audio pipelines, subject to implementation and latency testing.
+
+Podcast:
+- PinePods (https://github.com/madeofpendletonwool/PinePods)
+- gPodder (https://github.com/gpodder/gpodder)
+- AntennaPod (https://github.com/AntennaPod/AntennaPod)
+- PodFetch (https://github.com/SamTV12345/PodFetch)
+- Cardo (https://github.com/cardo-podcast/cardo)
+
+## Recommended implementation order
+
+1. Stabilize a shared audio-engine abstraction and device enumeration without replacing the existing playback engine all at once.
+2. Build podcast RSS/Atom subscriptions, episode library, streaming/downloads, queue and OPML.
+3. Upgrade soundboard storage to named boards and a multi-channel clip mixer while preserving the existing local clip library.
+4. Add selectable headphone monitoring and a virtual-mic output adapter for a user-installed compatible device.
+5. Add low-latency DSP effects, profiles, meters, and push-to-talk/global hotkeys.
+6. Evaluate optional AI voice conversion after classic DSP and routing are stable.
+
+## Validation gates
+
+- Build on the existing Windows x64 CI workflow.
+- Add tests for feed parsing, persistence, board migration and routing logic where possible.
+- Test device changes, missing devices, exclusive/shared mode, sample-rate mismatch, mute, stop-all and app shutdown.
+- Measure actual end-to-end microphone latency and CPU use; do not publish latency claims until measured on real hardware.
+- Clearly distinguish implemented, build-tested, and runtime-tested functionality.
+
+Everything here is local-first and does not require touching Wicked Player or any VPS.
