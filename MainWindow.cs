@@ -6833,6 +6833,16 @@ namespace Vesper
                 try
                 {
                     var fresh = PodcastFeedService.Refresh(selected.FeedUrl);
+                    var oldEpisodes = selected.Episodes ?? new List<PodcastEpisode>();
+                    foreach (var episode in fresh.Episodes)
+                    {
+                        var prior = oldEpisodes.FirstOrDefault(x => x.Id == episode.Id || x.AudioUrl == episode.AudioUrl);
+                        if (prior != null && prior.IsDownloaded && !string.IsNullOrWhiteSpace(prior.LocalFilePath) && File.Exists(prior.LocalFilePath))
+                        {
+                            episode.LocalFilePath = prior.LocalFilePath;
+                            episode.IsDownloaded = true;
+                        }
+                    }
                     Dispatcher.BeginInvoke(new Action(() =>
                     {
                         int index = _podcastSubscriptions.IndexOf(selected);
