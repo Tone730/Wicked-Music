@@ -1008,7 +1008,7 @@ namespace Vesper
             var psi = new ProcessStartInfo
             {
                 FileName = ytDlp,
-                Arguments = string.Format("--no-config --no-warnings --no-playlist --no-part --socket-timeout 12 -f \"bestaudio[ext=m4a]/bestaudio[ext=mp3]\" -o \"{0}\" \"{1}\"", outputTemplate, safeUrl),
+                Arguments = string.Format("--no-config --quiet --no-progress --no-warnings --no-playlist --no-part --socket-timeout 12 -f \"bestaudio[ext=m4a]/bestaudio[ext=mp3]\" -o \"{0}\" \"{1}\"", outputTemplate, safeUrl),
                 CreateNoWindow = true,
                 UseShellExecute = false,
                 RedirectStandardOutput = true,
