@@ -20,6 +20,10 @@ namespace Vesper
         private readonly ComboBox _inputPicker;
         private readonly ComboBox _outputPicker;
         private readonly ComboBox _effectPicker;
+        private ComboBox _streamOutputPicker;
+        private CheckBox _streamEnabled;
+        private Slider _monitorLevel;
+        private Slider _streamLevel;
         private readonly Slider _gain;
         private readonly Slider _mix;
         private readonly CheckBox _monitor;
@@ -29,7 +33,9 @@ namespace Vesper
         private int _lastMeterUpdate;
         private WaveInEvent _capture;
         private WaveOutEvent _output;
+        private WaveOutEvent _streamOutput;
         private BufferedWaveProvider _buffer;
+        private BufferedWaveProvider _streamBuffer;
         private readonly WaveFormat _format = new WaveFormat(44100, 16, 1);
         private double _phase;
         private float _filterState;
@@ -39,6 +45,9 @@ namespace Vesper
         private volatile string _selectedEffect = "Clean";
         private volatile int _gainMilli = 1000;
         private volatile int _mixPercent = 100;
+        private volatile int _monitorLevelPercent = 100;
+        private volatile int _streamLevelPercent = 100;
+        private volatile bool _streamRoutingEnabled;
         private volatile bool _micMuted;
         private volatile bool _bleepActive;
         private volatile bool _fxEnabled = true;
@@ -66,6 +75,10 @@ namespace Vesper
             [DataMember] public bool Monitor { get; set; }
             [DataMember] public string InputDevice { get; set; }
             [DataMember] public string OutputDevice { get; set; }
+            [DataMember] public string StreamDevice { get; set; }
+            [DataMember] public int MonitorLevelPercent { get; set; }
+            [DataMember] public int StreamLevelPercent { get; set; }
+            [DataMember] public bool StreamEnabled { get; set; }
         }
 
         [DataContract]
@@ -77,6 +90,10 @@ namespace Vesper
             [DataMember] public int MixPercent { get; set; }
             [DataMember] public bool Monitor { get; set; }
             [DataMember] public bool FxEnabled { get; set; }
+            [DataMember] public int MonitorLevelPercent { get; set; }
+            [DataMember] public int StreamLevelPercent { get; set; }
+            [DataMember] public bool StreamEnabled { get; set; }
+            [DataMember] public string StreamDevice { get; set; }
         }
 
         private sealed class AudioDevice
@@ -112,6 +129,14 @@ namespace Vesper
             _outputPicker = new ComboBox { Height = 34, Margin = new Thickness(0, 6, 0, 16), Background = Brushes.White, Foreground = Brushes.Black };
             LoadOutputs();
             root.Children.Add(_outputPicker);
+            root.Children.Add(Label("STREAM / VIRTUAL-CABLE OUTPUT"));
+            _streamOutputPicker = new ComboBox { Height = 34, Margin = new Thickness(0, 6, 0, 8), Background = Brushes.White, Foreground = Brushes.Black };
+            LoadStreamOutputs();
+            root.Children.Add(_streamOutputPicker);
+            _streamEnabled = new CheckBox { Content = "Send processed microphone to stream output", IsChecked = false, Margin = new Thickness(0, 0, 0, 10), Foreground = Brushes.White };
+            _streamEnabled.Checked += (s, e) => { _streamRoutingEnabled = true; SaveSettings(); };
+            _streamEnabled.Unchecked += (s, e) => { _streamRoutingEnabled = false; SaveSettings(); };
+            root.Children.Add(_streamEnabled);
             var refreshDevices = new Button { Content = "↻ Refresh audio devices", Padding = new Thickness(12, 7, 12, 7), Margin = new Thickness(0, -8, 0, 14), HorizontalAlignment = HorizontalAlignment.Left };
             refreshDevices.Click += (s, e) => RefreshDevices();
             root.Children.Add(refreshDevices);
@@ -178,12 +203,25 @@ namespace Vesper
             _mix.LostKeyboardFocus += (s, e) => SaveSettings();
             root.Children.Add(_mix);
             root.Children.Add(new TextBlock { Text = "0% dry                         50%                         100% effect", FontSize = 10, Foreground = Brushes.LightGray });
+            root.Children.Add(Label("HEADPHONE MIX LEVEL"));
+            _monitorLevel = new Slider { Minimum = 0, Maximum = 100, Value = 100, TickFrequency = 5, Margin = new Thickness(0, 5, 0, 2) };
+            _monitorLevel.ValueChanged += (s, e) => _monitorLevelPercent = (int)Math.Round(_monitorLevel.Value);
+            _monitorLevel.LostMouseCapture += (s, e) => SaveSettings();
+            _monitorLevel.LostKeyboardFocus += (s, e) => SaveSettings();
+            root.Children.Add(_monitorLevel);
+            root.Children.Add(Label("STREAM MIX LEVEL"));
+            _streamLevel = new Slider { Minimum = 0, Maximum = 100, Value = 100, TickFrequency = 5, Margin = new Thickness(0, 5, 0, 2) };
+            _streamLevel.ValueChanged += (s, e) => _streamLevelPercent = (int)Math.Round(_streamLevel.Value);
+            _streamLevel.LostMouseCapture += (s, e) => SaveSettings();
+            _streamLevel.LostKeyboardFocus += (s, e) => SaveSettings();
+            root.Children.Add(_streamLevel);
 
             _monitor = new CheckBox { Content = "Monitor processed microphone through the selected Windows playback device", IsChecked = true, Margin = new Thickness(0, 18, 0, 14), Foreground = Brushes.White };
             _monitor.Checked += (s, e) => SaveSettings();
             _monitor.Unchecked += (s, e) => SaveSettings();
             _inputPicker.SelectionChanged += (s, e) => SaveSettings();
             _outputPicker.SelectionChanged += (s, e) => SaveSettings();
+            _streamOutputPicker.SelectionChanged += (s, e) => SaveSettings();
             root.Children.Add(_monitor);
 
             var buttons = new StackPanel { Orientation = Orientation.Horizontal };
@@ -260,6 +298,11 @@ namespace Vesper
                                 string.Equals(d.Name, settings.OutputDevice, StringComparison.OrdinalIgnoreCase));
                             if (input != null) _inputPicker.SelectedItem = input;
                             if (output != null) _outputPicker.SelectedItem = output;
+                            var stream = _streamOutputPicker.Items.OfType<AudioDevice>().FirstOrDefault(d => string.Equals(d.Name, settings.StreamDevice, StringComparison.OrdinalIgnoreCase));
+                            if (stream != null) _streamOutputPicker.SelectedItem = stream;
+                            _monitorLevel.Value = Math.Max(0, Math.Min(100, settings.MonitorLevelPercent == 0 ? 100 : settings.MonitorLevelPercent));
+                            _streamLevel.Value = Math.Max(0, Math.Min(100, settings.StreamLevelPercent == 0 ? 100 : settings.StreamLevelPercent));
+                            _streamEnabled.IsChecked = settings.StreamEnabled;
                         }
                     }
                 }
@@ -270,6 +313,9 @@ namespace Vesper
                 _selectedEffect = _effectPicker.SelectedItem as string ?? "Clean";
                 _gainMilli = (int)Math.Round(_gain.Value * 1000.0);
                 _mixPercent = (int)Math.Round(_mix.Value);
+                _monitorLevelPercent = (int)Math.Round(_monitorLevel.Value);
+                _streamLevelPercent = (int)Math.Round(_streamLevel.Value);
+                _streamRoutingEnabled = _streamEnabled.IsChecked == true;
                 _loadingSettings = false;
             }
         }
@@ -329,6 +375,10 @@ namespace Vesper
             profile.MixPercent = _mixPercent;
             profile.Monitor = _monitor.IsChecked == true;
             profile.FxEnabled = _fxEnabled;
+            profile.MonitorLevelPercent = _monitorLevelPercent;
+            profile.StreamLevelPercent = _streamLevelPercent;
+            profile.StreamEnabled = _streamRoutingEnabled;
+            profile.StreamDevice = (_streamOutputPicker.SelectedItem as AudioDevice)?.Name;
             SaveProfiles();
             RefreshProfilePicker(name);
             _statusText("Saved audio profile: " + name);
@@ -348,6 +398,12 @@ namespace Vesper
                 _monitor.IsChecked = profile.Monitor;
                 _fxEnabled = profile.FxEnabled;
                 if (_fxToggle != null) _fxToggle.IsChecked = _fxEnabled;
+                _monitorLevel.Value = Math.Max(0, Math.Min(100, profile.MonitorLevelPercent));
+                _streamLevel.Value = Math.Max(0, Math.Min(100, profile.StreamLevelPercent));
+                _streamRoutingEnabled = profile.StreamEnabled;
+                _streamEnabled.IsChecked = _streamRoutingEnabled;
+                var streamDevice = _streamOutputPicker.Items.OfType<AudioDevice>().FirstOrDefault(d => string.Equals(d.Name, profile.StreamDevice, StringComparison.OrdinalIgnoreCase));
+                if (streamDevice != null) _streamOutputPicker.SelectedItem = streamDevice;
                 _selectedEffect = _effectPicker.SelectedItem as string ?? "Clean";
                 _gainMilli = (int)Math.Round(_gain.Value * 1000.0);
                 _mixPercent = (int)Math.Round(_mix.Value);
@@ -409,7 +465,11 @@ namespace Vesper
                     MixPercent = (int)Math.Round(_mix.Value),
                     Monitor = _monitor.IsChecked == true,
                     InputDevice = input == null ? null : input.Name,
-                    OutputDevice = output == null ? null : output.Name
+                    OutputDevice = output == null ? null : output.Name,
+                    StreamDevice = (_streamOutputPicker.SelectedItem as AudioDevice)?.Name,
+                    MonitorLevelPercent = _monitorLevelPercent,
+                    StreamLevelPercent = _streamLevelPercent,
+                    StreamEnabled = _streamEnabled.IsChecked == true
                 };
                 using (var stream = File.Create(SettingsPath))
                 {
@@ -435,10 +495,13 @@ namespace Vesper
 
             string inputName = (_inputPicker.SelectedItem as AudioDevice)?.Name;
             string outputName = (_outputPicker.SelectedItem as AudioDevice)?.Name;
+            string streamName = (_streamOutputPicker.SelectedItem as AudioDevice)?.Name;
             _inputPicker.Items.Clear();
             _outputPicker.Items.Clear();
+            _streamOutputPicker.Items.Clear();
             LoadInputs();
             LoadOutputs();
+            LoadStreamOutputs();
 
             var input = _inputPicker.Items.OfType<AudioDevice>().FirstOrDefault(d =>
                 string.Equals(d.Name, inputName, StringComparison.OrdinalIgnoreCase));
@@ -446,6 +509,8 @@ namespace Vesper
                 string.Equals(d.Name, outputName, StringComparison.OrdinalIgnoreCase));
             if (input != null) _inputPicker.SelectedItem = input;
             if (output != null) _outputPicker.SelectedItem = output;
+            var stream = _streamOutputPicker.Items.OfType<AudioDevice>().FirstOrDefault(d => string.Equals(d.Name, streamName, StringComparison.OrdinalIgnoreCase));
+            if (stream != null) _streamOutputPicker.SelectedItem = stream;
             SaveSettings();
             _statusText("Audio devices refreshed. " + _inputPicker.Items.Count + " microphone(s), " +
                 _outputPicker.Items.Count + " playback device(s) detected.");
@@ -464,6 +529,20 @@ namespace Vesper
                 else _statusText("No microphone devices were detected by Windows.");
             }
             catch (Exception ex) { _statusText("Could not enumerate microphones: " + ex.Message); }
+        }
+
+        private void LoadStreamOutputs()
+        {
+            try
+            {
+                for (int i = 0; i < WaveOut.DeviceCount; i++)
+                {
+                    var caps = WaveOut.GetCapabilities(i);
+                    _streamOutputPicker.Items.Add(new AudioDevice { Index = i, Name = caps.ProductName });
+                }
+                if (_streamOutputPicker.Items.Count > 0) _streamOutputPicker.SelectedIndex = 0;
+            }
+            catch (Exception ex) { _statusText("Could not enumerate stream outputs: " + ex.Message); }
         }
 
         private void LoadOutputs()
@@ -510,7 +589,14 @@ namespace Vesper
                     DiscardOnBufferOverflow = true,
                     ReadFully = true
                 };
+                var streamBuffer = new BufferedWaveProvider(_format)
+                {
+                    BufferDuration = TimeSpan.FromMilliseconds(500),
+                    DiscardOnBufferOverflow = true,
+                    ReadFully = true
+                };
                 WaveOutEvent output = null;
+                WaveOutEvent streamOutput = null;
                 if (_monitor.IsChecked == true)
                 {
                     if (_outputPicker.SelectedItem == null) throw new InvalidOperationException("Select a playback output device first.");
@@ -519,15 +605,26 @@ namespace Vesper
                     output.Init(buffer);
                     output.Play();
                 }
+                if (_streamEnabled.IsChecked == true)
+                {
+                    if (_streamOutputPicker.SelectedItem == null) throw new InvalidOperationException("Select a stream output device (for example, a virtual audio cable).");
+                    var streamDevice = (AudioDevice)_streamOutputPicker.SelectedItem;
+                    streamOutput = new WaveOutEvent { DeviceNumber = streamDevice.Index, DesiredLatency = 80, NumberOfBuffers = 3 };
+                    streamOutput.Init(streamBuffer);
+                    streamOutput.Play();
+                }
                 capture.DataAvailable += OnDataAvailable;
                 capture.RecordingStopped += OnRecordingStopped;
                 _buffer = buffer;
+                _streamBuffer = streamBuffer;
                 _output = output;
+                _streamOutput = streamOutput;
                 _capture = capture;
                 capture.StartRecording();
                 _inputPicker.IsEnabled = false;
                 _outputPicker.IsEnabled = false;
-                _statusText("Microphone active: " + selected.Name + (_monitor.IsChecked == true ? " • output: " + _outputPicker.SelectedItem : " • capture only"));
+                _streamOutputPicker.IsEnabled = false;
+                _statusText("Microphone active: " + selected.Name + (_monitor.IsChecked == true ? " • headphones: " + _outputPicker.SelectedItem : " • headphones off") + (_streamEnabled.IsChecked == true ? " • stream: " + _streamOutputPicker.SelectedItem : " • stream off"));
             }
             catch (Exception ex)
             {
@@ -539,8 +636,13 @@ namespace Vesper
         private void OnDataAvailable(object sender, WaveInEventArgs e)
         {
             var target = _buffer;
-            if (target == null || e.BytesRecorded <= 0) return;
+            var streamTarget = _streamBuffer;
+            if (target == null || streamTarget == null || e.BytesRecorded <= 0) return;
             var processed = new byte[e.BytesRecorded];
+            var headphoneBytes = new byte[e.BytesRecorded];
+            var streamBytes = new byte[e.BytesRecorded];
+            double headphoneGain = _monitorLevelPercent / 100.0;
+            double streamGain = _streamLevelPercent / 100.0;
             // Read cached UI settings without synchronously blocking the audio-capture thread.
             string effect = _selectedEffect;
             double gain = _gainMilli / 1000.0;
@@ -646,8 +748,19 @@ namespace Vesper
                 short value = (short)(sample * 32767.0);
                 processed[i] = (byte)(value & 0xff);
                 processed[i + 1] = (byte)((value >> 8) & 0xff);
+                short headphoneValue = (short)(Math.Max(-1.0, Math.Min(1.0, sample * headphoneGain)) * 32767.0);
+                short streamValue = (short)(Math.Max(-1.0, Math.Min(1.0, sample * streamGain)) * 32767.0);
+                headphoneBytes[i] = (byte)(headphoneValue & 0xff);
+                headphoneBytes[i + 1] = (byte)((headphoneValue >> 8) & 0xff);
+                streamBytes[i] = (byte)(streamValue & 0xff);
+                streamBytes[i + 1] = (byte)((streamValue >> 8) & 0xff);
             }
-            try { target.AddSamples(processed, 0, processed.Length); } catch { }
+            try
+            {
+                if (_monitor.IsChecked == true) target.AddSamples(headphoneBytes, 0, headphoneBytes.Length);
+                if (_streamRoutingEnabled) streamTarget.AddSamples(streamBytes, 0, streamBytes.Length);
+            }
+            catch { }
             try
             {
                 lock (_recordLock)
@@ -759,6 +872,13 @@ namespace Vesper
                 try { capture.StopRecording(); } catch { }
                 try { capture.Dispose(); } catch { }
             }
+            var streamOutput = _streamOutput;
+            _streamOutput = null;
+            if (streamOutput != null)
+            {
+                try { streamOutput.Stop(); } catch { }
+                try { streamOutput.Dispose(); } catch { }
+            }
             var output = _output;
             _output = null;
             if (output != null)
@@ -767,9 +887,11 @@ namespace Vesper
                 try { output.Dispose(); } catch { }
             }
             _buffer = null;
+            _streamBuffer = null;
             StopTestRecording();
             if (_inputPicker != null) _inputPicker.IsEnabled = true;
             if (_outputPicker != null) _outputPicker.IsEnabled = true;
+            if (_streamOutputPicker != null) _streamOutputPicker.IsEnabled = true;
             if (!_closing) _statusText("Stopped");
         }
     }
