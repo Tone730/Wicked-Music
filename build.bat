@@ -1,8 +1,15 @@
 @echo off
+setlocal
 powershell -NoProfile -Command "[IO.File]::WriteAllBytes('WickedMusic.ico', [Convert]::FromBase64String((Get-Content 'WickedMusic.ico.base64' -Raw)))"
 if %ERRORLEVEL% NEQ 0 exit /b %ERRORLEVEL%
-set FW=C:\Windows\Microsoft.NET\Framework64\v4.0.30319
-"%FW%\csc.exe" /nologo /target:winexe /out:WickedMusic.exe /win32icon:WickedMusic.ico /win32manifest:app.manifest /reference:System.Runtime.Serialization.dll,System.Xaml.dll,System.Windows.Forms.dll,System.Drawing.dll,"%FW%\WPF\PresentationFramework.dll","%FW%\WPF\PresentationCore.dll","%FW%\WPF\WindowsBase.dll" AssemblyInfo.cs Models.cs AudioEngine.cs WpfArtGenerator.cs MainWindow.cs
+
+where msbuild >nul 2>nul
+if %ERRORLEVEL% NEQ 0 (
+    echo MSBuild was not found. Install Visual Studio Build Tools with the .NET Framework 4.7.2 targeting pack.
+    exit /b 1
+)
+
+msbuild WickedMusic.csproj /restore /m /p:Configuration=Release /p:Platform=x64
 if %ERRORLEVEL% NEQ 0 (
     echo Build failed!
     exit /b %ERRORLEVEL%
