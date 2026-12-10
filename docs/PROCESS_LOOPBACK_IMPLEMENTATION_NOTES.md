@@ -55,7 +55,7 @@ Audio packets are queued through a bounded channel; if the consumer cannot keep 
 
 ## IPC validation hardening
 
-The .NET Framework client now validates the stream handshake before routing samples: exactly one non-empty UTF-8 JSON metadata frame must precede audio, metadata cannot be repeated or arrive after audio begins, and audio packets must be non-empty and aligned to complete signed 16-bit samples. Terminal status may arrive before metadata so helper startup failures can still be reported. Frame lengths remain capped at 1 MiB, and truncated headers/payloads are rejected. Startup also watches for helper exit while connecting, checks the process state after event subscription, and shutdown cancels the reader, closes the pipe, stops the child process, and briefly waits for reader completion.
+The .NET Framework client now validates the stream handshake before routing samples: exactly one non-empty UTF-8 JSON metadata frame must precede audio, metadata cannot be repeated or arrive after audio begins, and audio packets must be non-empty and aligned to complete signed 16-bit samples. Terminal status may arrive before metadata so helper startup failures can still be reported. Both sender and receiver enforce the 1 MiB frame limit, and truncated headers/payloads are rejected. Startup also watches for helper exit while connecting, checks the process state after event subscription, and shutdown cancels the reader, closes the pipe, stops the child process, and briefly waits for reader completion.
 
 These checks reduce malformed or out-of-order IPC reaching the audio mixer; they do not replace real Windows validation of activation, capture, timing, and device routing.
 
