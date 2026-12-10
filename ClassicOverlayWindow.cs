@@ -42,6 +42,9 @@ namespace Vesper
         private readonly List<Rectangle> _spectrumBars = new List<Rectangle>();
         private DispatcherTimer _fxTimer;
         private double _fxPhase;
+        private ComboBox _fxModePicker;
+        private readonly List<Ellipse> _fxRings = new List<Ellipse>();
+        private static readonly string[] EffectModes = { "Spectrum", "Orbit Rings", "Neon Wave", "Pulse Grid", "Digital Rain" };
         private bool _syncing;
         private bool _seeking;
         private bool _windowShade;
@@ -86,10 +89,10 @@ namespace Vesper
             _restoreStudio = restoreStudio;
 
             Title = "Wicked Music Classic Overlay";
-            Width = 390;
+            Width = 620;
             Height = _expandedHeight;
             MinWidth = 340;
-            MaxWidth = 560;
+            MaxWidth = 760;
             WindowStyle = WindowStyle.None;
             ResizeMode = ResizeMode.NoResize;
             AllowsTransparency = true;
@@ -129,6 +132,9 @@ namespace Vesper
             backgroundButton.ToolTip = "Choose a custom background picture";
             backgroundButton.Click += (s, e) => ChooseBackground();
             headerActions.Children.Add(backgroundButton);
+            _fxModePicker = new ComboBox { Width = 104, Height = 21, FontSize = 10, Margin = new Thickness(0, 0, 4, 0), ItemsSource = EffectModes, SelectedItem = string.IsNullOrWhiteSpace(_settings.ClassicOverlayEffectMode) ? "Spectrum" : _settings.ClassicOverlayEffectMode };
+            _fxModePicker.SelectionChanged += (s, e) => { if (_fxModePicker.SelectedItem == null) return; _settings.ClassicOverlayEffectMode = _fxModePicker.SelectedItem.ToString(); SettingsStore.Save(_settings); RenderEffects(); };
+            headerActions.Children.Add(_fxModePicker);
             var effectsButton = MakeButton(_settings.ClassicOverlayEffectsEnabled ? "FX ON" : "FX OFF", 44, 19);
             effectsButton.ToolTip = "Toggle animated spectrum effects";
             effectsButton.Click += (s, e) =>
@@ -175,6 +181,7 @@ namespace Vesper
             root.Children.Add(_backgroundImage);
             _fxCanvas = new Canvas { IsHitTestVisible = false, ClipToBounds = true };
             for (int i = 0; i < 32; i++) { var bar = new Rectangle { RadiusX = 2, RadiusY = 2, Opacity = 0.72, Height = 0 }; _spectrumBars.Add(bar); _fxCanvas.Children.Add(bar); }
+            for (int i = 0; i < 5; i++) { var ring = new Ellipse { StrokeThickness = 2, Fill = Brushes.Transparent, Opacity = 0.0 }; _fxRings.Add(ring); _fxCanvas.Children.Add(ring); }
             root.Children.Add(_fxCanvas);
             Grid.SetRow(header, 0);
             root.Children.Add(header);
@@ -380,6 +387,8 @@ namespace Vesper
             _position.Foreground = accent;
             _volume.Foreground = accent;
             foreach (var bar in _spectrumBars) bar.Fill = accent;
+            foreach (var ring in _fxRings) ring.Stroke = accent;
+            if (_fxModePicker != null && _fxModePicker.SelectedItem == null) _fxModePicker.SelectedItem = string.IsNullOrWhiteSpace(_settings.ClassicOverlayEffectMode) ? "Spectrum" : _settings.ClassicOverlayEffectMode;
             if (_skinPicker.SelectedItem == null || !string.Equals(_skinPicker.SelectedItem.ToString(), skin, StringComparison.Ordinal))
                 _skinPicker.SelectedItem = skin;
         }
@@ -428,18 +437,32 @@ namespace Vesper
             double height = _fxCanvas.ActualHeight;
             if (width < 20 || height < 20) return;
             _fxPhase += 0.11;
-            double barWidth = Math.Max(2, width / 42.0);
+            string mode = _settings.ClassicOverlayEffectMode ?? "Spectrum";
+            bool orbit = mode == "Orbit Rings";
             for (int i = 0; i < _spectrumBars.Count; i++)
             {
-                double wave = (Math.Sin(_fxPhase + i * 0.48) + 1.0) * 0.5;
+                double wave = (Math.Sin(_fxPhase + i * (mode == "Neon Wave" ? 0.22 : 0.48)) + 1.0) * 0.5;
                 double harmonic = (Math.Sin(_fxPhase * 0.43 + i * 0.17) + 1.0) * 0.5;
-                double barHeight = 5 + (wave * 0.58 + harmonic * 0.42) * Math.Min(42, height * 0.28);
+                double barHeight = mode == "Pulse Grid" ? 7 + wave * 15 : 5 + (wave * 0.58 + harmonic * 0.42) * Math.Min(48, height * 0.30);
+                if (mode == "Digital Rain") barHeight = 4 + ((i * 17 + (int)(_fxPhase * 9)) % 9) * 3;
                 var bar = _spectrumBars[i];
-                bar.Width = barWidth;
+                bar.Visibility = orbit ? Visibility.Hidden : Visibility.Visible;
+                bar.Width = Math.Max(2, width / (mode == "Pulse Grid" ? 39.0 : 42.0));
                 bar.Height = barHeight;
-                bar.Opacity = 0.20 + wave * 0.58;
+                bar.Opacity = mode == "Digital Rain" ? 0.22 + wave * 0.6 : 0.20 + wave * 0.58;
                 Canvas.SetLeft(bar, 5 + i * (width - 10) / _spectrumBars.Count);
                 Canvas.SetTop(bar, height - barHeight - 4);
+            }
+            for (int i = 0; i < _fxRings.Count; i++)
+            {
+                var ring = _fxRings[i];
+                ring.Visibility = orbit ? Visibility.Visible : Visibility.Hidden;
+                double size = 24 + i * 27 + ((Math.Sin(_fxPhase * 0.65 + i) + 1) * 0.5) * 22;
+                ring.Width = size;
+                ring.Height = size;
+                ring.Opacity = orbit ? 0.18 + ((Math.Sin(_fxPhase + i) + 1) * 0.5) * 0.52 : 0;
+                Canvas.SetLeft(ring, (width - size) / 2);
+                Canvas.SetTop(ring, (height - size) / 2);
             }
         }
 
