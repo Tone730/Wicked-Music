@@ -197,7 +197,7 @@ namespace Vesper
             root.Children.Add(_effectPicker);
 
             root.Children.Add(Label("AUDIO PROFILES"));
-            var profileRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 6, 0, 14) };
+            var profileRow = new WrapPanel { Margin = new Thickness(0, 6, 0, 14) };
             _profilePicker = new ComboBox { Height = 32, Width = 150, Margin = new Thickness(0, 0, 7, 0), Background = Brushes.White, Foreground = Brushes.Black };
             var applyProfile = new Button { Content = "Load", Padding = new Thickness(12, 6, 12, 6), Margin = new Thickness(0, 0, 6, 0) };
             applyProfile.Click += (s, e) => ApplySelectedProfile();
