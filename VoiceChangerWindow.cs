@@ -36,6 +36,10 @@ namespace Vesper
         private volatile string _selectedEffect = "Clean";
         private volatile int _gainMilli = 1000;
         private volatile int _mixPercent = 100;
+        private volatile bool _micMuted;
+        private volatile bool _bleepActive;
+        private volatile bool _fxEnabled = true;
+        private double _bleepPhase;
         private bool _loadingSettings;
         private static readonly string SettingsPath = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Vesper", "voice-lab.json");
@@ -146,6 +150,28 @@ namespace Vesper
             buttons.Children.Add(start);
             buttons.Children.Add(stop);
             root.Children.Add(buttons);
+
+            var liveControls = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 10, 0, 0) };
+            var cough = new Button { Content = "MIC MUTE", Padding = new Thickness(14, 9, 14, 9), Margin = new Thickness(0, 0, 8, 0) };
+            cough.Click += (s, e) =>
+            {
+                _micMuted = !_micMuted;
+                cough.Content = _micMuted ? "MIC MUTED" : "MIC MUTE";
+                _statusText(_micMuted ? "Microphone muted." : "Microphone unmuted.");
+            };
+            var bleep = new Button { Content = "HOLD TO BLEEP", Padding = new Thickness(14, 9, 14, 9), Margin = new Thickness(0, 0, 8, 0) };
+            bleep.PreviewMouseLeftButtonDown += (s, e) => { _bleepActive = true; };
+            bleep.PreviewMouseLeftButtonUp += (s, e) => { _bleepActive = false; };
+            bleep.LostMouseCapture += (s, e) => { _bleepActive = false; };
+            bleep.PreviewKeyDown += (s, e) => { if (e.Key == System.Windows.Input.Key.Space || e.Key == System.Windows.Input.Key.Enter) _bleepActive = true; };
+            bleep.PreviewKeyUp += (s, e) => { if (e.Key == System.Windows.Input.Key.Space || e.Key == System.Windows.Input.Key.Enter) _bleepActive = false; };
+            var fxToggle = new CheckBox { Content = "Voice FX enabled", IsChecked = true, VerticalAlignment = VerticalAlignment.Center, Foreground = Brushes.White, Margin = new Thickness(8, 0, 0, 0) };
+            fxToggle.Checked += (s, e) => { _fxEnabled = true; };
+            fxToggle.Unchecked += (s, e) => { _fxEnabled = false; };
+            liveControls.Children.Add(cough);
+            liveControls.Children.Add(bleep);
+            liveControls.Children.Add(fxToggle);
+            root.Children.Add(liveControls);
 
             _status = new TextBlock { Text = "Stopped", Margin = new Thickness(0, 16, 0, 0), Foreground = Brushes.LightGreen, TextWrapping = TextWrapping.Wrap };
             root.Children.Add(_status);
@@ -348,7 +374,9 @@ namespace Vesper
             // Read cached UI settings without synchronously blocking the audio-capture thread.
             string effect = _selectedEffect;
             double gain = _gainMilli / 1000.0;
-            double mix = _mixPercent / 100.0;
+            double mix = _fxEnabled ? _mixPercent / 100.0 : 0.0;
+            bool muted = _micMuted;
+            bool bleeping = _bleepActive;
             double peakLevel = 0.0;
 
             for (int i = 0; i + 1 < e.BytesRecorded; i += 2)
@@ -434,6 +462,13 @@ namespace Vesper
                     sample = Math.Tanh(sample * 2.4);
                 }
                 sample = dry * (1.0 - mix) + sample * mix;
+                if (muted) sample = 0.0;
+                else if (bleeping)
+                {
+                    sample = Math.Sin(_bleepPhase) * 0.22;
+                    _bleepPhase += 2.0 * Math.PI * 1000.0 / _format.SampleRate;
+                    if (_bleepPhase >= 2.0 * Math.PI) _bleepPhase -= 2.0 * Math.PI;
+                }
                 sample = Math.Max(-1.0, Math.Min(1.0, sample));
                 short value = (short)(sample * 32767.0);
                 processed[i] = (byte)(value & 0xff);
