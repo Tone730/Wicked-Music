@@ -100,6 +100,8 @@ namespace Vesper
             [DataMember] public int MixPercent { get; set; }
             [DataMember] public bool Monitor { get; set; }
             [DataMember] public bool FxEnabled { get; set; }
+            [DataMember] public string InputDevice { get; set; }
+            [DataMember] public string OutputDevice { get; set; }
             [DataMember] public int MonitorLevelPercent { get; set; }
             [DataMember] public int StreamLevelPercent { get; set; }
             [DataMember] public bool StreamEnabled { get; set; }
@@ -412,6 +414,8 @@ namespace Vesper
             profile.MixPercent = _mixPercent;
             profile.Monitor = _monitor.IsChecked == true;
             profile.FxEnabled = _fxEnabled;
+            profile.InputDevice = (_inputPicker.SelectedItem as AudioDevice)?.Name;
+            profile.OutputDevice = (_outputPicker.SelectedItem as AudioDevice)?.Name;
             profile.MonitorLevelPercent = _monitorLevelPercent;
             profile.StreamLevelPercent = _streamLevelPercent;
             profile.StreamEnabled = _streamRoutingEnabled;
@@ -435,6 +439,10 @@ namespace Vesper
                 if (_effectPicker.Items.Contains(profile.Effect)) _effectPicker.SelectedItem = profile.Effect;
                 _gain.Value = Math.Max(_gain.Minimum, Math.Min(_gain.Maximum, profile.GainMilli / 1000.0));
                 _mix.Value = Math.Max(_mix.Minimum, Math.Min(_mix.Maximum, profile.MixPercent));
+                var inputDevice = _inputPicker.Items.OfType<AudioDevice>().FirstOrDefault(d => string.Equals(d.Name, profile.InputDevice, StringComparison.OrdinalIgnoreCase));
+                if (inputDevice != null) _inputPicker.SelectedItem = inputDevice;
+                var headphoneDevice = _outputPicker.Items.OfType<AudioDevice>().FirstOrDefault(d => string.Equals(d.Name, profile.OutputDevice, StringComparison.OrdinalIgnoreCase));
+                if (headphoneDevice != null) _outputPicker.SelectedItem = headphoneDevice;
                 _monitor.IsChecked = profile.Monitor;
                 _monitorEnabled = profile.Monitor;
                 _fxEnabled = profile.FxEnabled;
@@ -453,7 +461,7 @@ namespace Vesper
                 _selectedEffect = _effectPicker.SelectedItem as string ?? "Clean";
                 _gainMilli = (int)Math.Round(_gain.Value * 1000.0);
                 _mixPercent = (int)Math.Round(_mix.Value);
-                _statusText("Loaded audio profile: " + profile.Name);
+                _statusText("Loaded audio profile: " + profile.Name + (inputDevice == null && !string.IsNullOrWhiteSpace(profile.InputDevice) ? " (saved microphone unavailable; current device retained)" : string.Empty) + (headphoneDevice == null && !string.IsNullOrWhiteSpace(profile.OutputDevice) ? " (saved headphone output unavailable; current device retained)" : string.Empty));
             }
             finally { _loadingSettings = false; }
             SaveSettings();
