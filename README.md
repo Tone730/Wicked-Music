@@ -112,3 +112,6 @@ The Podcasts section now has a user-facing RSS/Atom subscription screen: paste a
 ### Live audio-reactive overlay visualizer
 
 The Classic Desktop Overlay's Spectrum and Neon Wave modes now use NAudio WASAPI loopback capture and an FFT-derived 32-band display. Loopback reads the Windows default output mix, so it reacts to Wicked Music and any other application playing through that output; it is not an isolated tap of Wicked Music's internal player stream. Capture starts only while overlay effects are enabled and stops when effects are disabled or the overlay closes. If Windows has no available output endpoint or capture cannot start, the existing animated fallback remains. This feature is compile-tested by Windows CI when the current workflow completes; actual device behavior still requires a Windows desktop test.
+
+
+The Classic Desktop Overlay includes 50 built-in visual themes, plus saved custom Creator Studio skins; the 14 MiniHUD presets remain separate.
