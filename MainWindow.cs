@@ -1347,6 +1347,7 @@ namespace Vesper
                 AddNavContextItem(menu, "Account Profile", ViewMode.Profile);
                 AddNavContextItem(menu, "Settings", ViewMode.Settings);
                 menu.Items.Add(CreateContextItem(VesperIcons.AudioWave, "Open Soundboard", () => OpenSoundboard()));
+                menu.Items.Add(CreateContextItem(VesperIcons.AudioWave, "Open Voice Changer", () => OpenVoiceChanger()));
                 menu.Items.Add(CreateContextItem(null, "Open Classic Desktop Overlay", () => OpenClassicOverlay()));
                 menu.Items.Add(new Separator());
                 menu.Items.Add(CreateContextItem(VesperIcons.MiniHud, "Switch to MiniHUD (Ctrl+M)", () => ToggleMiniMode()));
