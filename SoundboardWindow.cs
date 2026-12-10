@@ -20,6 +20,7 @@ namespace Vesper
         [DataMember] public string FilePath { get; set; }
         [DataMember] public string Hotkey { get; set; }
         [DataMember] public string BoardName { get; set; }
+        [DataMember] public int? VolumePercent { get; set; }
     }
 
     [DataContract]
@@ -38,6 +39,7 @@ namespace Vesper
         private static readonly string IndexPath = Path.Combine(SoundDir, "sounds.json");
         private readonly List<SoundboardClip> _clips;
         private readonly List<MediaPlayer> _players = new List<MediaPlayer>();
+        private readonly Dictionary<MediaPlayer, SoundboardClip> _playerClips = new Dictionary<MediaPlayer, SoundboardClip>();
         private readonly StackPanel _clipList;
         private readonly List<string> _boards = new List<string>();
         private ComboBox _boardPicker;
@@ -104,7 +106,11 @@ namespace Vesper
             actions.Children.Add(createBoard);
             actions.Children.Add(new TextBlock { Text = "Volume", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 6, 0), Foreground = WpfTheme.TextSecondaryBrush });
             _volume = new Slider { Minimum = 0, Maximum = 100, Value = 85, Width = 82, VerticalAlignment = VerticalAlignment.Center };
-            _volume.ValueChanged += (s, e) => { foreach (var player in _players.ToArray()) player.Volume = _volume.Value / 100.0; };
+            _volume.ValueChanged += (s, e) =>
+            {
+                foreach (var pair in _playerClips.ToArray())
+                    try { pair.Key.Volume = _volume.Value / 100.0 * GetClipVolume(pair.Value) / 100.0; } catch { }
+            };
             actions.Children.Add(_volume);
             header.Children.Add(actions);
 
@@ -249,6 +255,7 @@ namespace Vesper
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
                 var name = new TextBox
                 {
@@ -270,6 +277,17 @@ namespace Vesper
                 };
                 row.Children.Add(name);
 
+                var padVolume = new Slider { Minimum = 0, Maximum = 100, Value = GetClipVolume(clip), Width = 76, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0), ToolTip = "Independent volume for this sound" };
+                padVolume.ValueChanged += (s, e) =>
+                {
+                    clip.VolumePercent = (int)Math.Round(padVolume.Value);
+                    foreach (var pair in _playerClips.Where(p => ReferenceEquals(p.Value, clip)).ToArray())
+                        try { pair.Key.Volume = _volume.Value / 100.0 * GetClipVolume(clip) / 100.0; } catch { }
+                    SaveClips();
+                };
+                Grid.SetColumn(padVolume, 1);
+                row.Children.Add(padVolume);
+
                 var hotkey = MakeButton(string.IsNullOrWhiteSpace(clip.Hotkey) ? "Set key" : "⌨ " + clip.Hotkey, false);
                 hotkey.ToolTip = "Assign a keyboard shortcut for this sound";
                 hotkey.Click += (s, e) =>
@@ -278,13 +296,13 @@ namespace Vesper
                     _status.Text = "Press any key for \"" + clip.Name + "\" (Esc cancels).";
                     Focus();
                 };
-                Grid.SetColumn(hotkey, 1);
+                Grid.SetColumn(hotkey, 2);
                 row.Children.Add(hotkey);
 
                 var play = MakeButton("▶  Play", true);
                 play.Margin = new Thickness(8, 0, 0, 0);
                 play.Click += (s, e) => PlayClip(clip);
-                Grid.SetColumn(play, 2);
+                Grid.SetColumn(play, 3);
                 row.Children.Add(play);
 
                 var remove = MakeButton("Remove", false);
@@ -298,7 +316,7 @@ namespace Vesper
                     RenderClips();
                     _status.Text = "Sound removed.";
                 };
-                Grid.SetColumn(remove, 3);
+                Grid.SetColumn(remove, 4);
                 row.Children.Add(remove);
                 _clipList.Children.Add(row);
             }
@@ -354,6 +372,11 @@ namespace Vesper
             }
         }
 
+        private static int GetClipVolume(SoundboardClip clip)
+        {
+            return clip == null || !clip.VolumePercent.HasValue ? 100 : Math.Max(0, Math.Min(100, clip.VolumePercent.Value));
+        }
+
         private void PlayClip(SoundboardClip clip)
         {
             if (clip == null || !File.Exists(clip.FilePath)) return;
@@ -365,18 +388,21 @@ namespace Vesper
                     _players.RemoveAt(0);
                     try { oldest.Stop(); oldest.Close(); } catch { }
                 }
-                var player = new MediaPlayer { Volume = _volume.Value / 100.0 };
+                var player = new MediaPlayer { Volume = _volume.Value / 100.0 * GetClipVolume(clip) / 100.0 };
                 _players.Add(player);
+                _playerClips[player] = clip;
                 player.MediaEnded += (s, e) => Dispatcher.BeginInvoke((Action)(() =>
                 {
                     try { player.Stop(); player.Close(); } catch { }
                     _players.Remove(player);
+                    _playerClips.Remove(player);
                     if (_status != null) _status.Text = _players.Count == 0 ? "Ready" : _players.Count + " sound(s) playing";
                 }));
                 player.MediaFailed += (s, e) => Dispatcher.BeginInvoke((Action)(() =>
                 {
                     try { player.Close(); } catch { }
                     _players.Remove(player);
+                    _playerClips.Remove(player);
                     if (_status != null) _status.Text = "Could not play " + clip.Name + ". Check the audio format.";
                 }));
                 player.Open(new Uri(clip.FilePath, UriKind.Absolute));
@@ -393,6 +419,7 @@ namespace Vesper
                 try { player.Stop(); player.Close(); } catch { }
             }
             _players.Clear();
+            _playerClips.Clear();
             if (_status != null) _status.Text = "Ready";
         }
 
