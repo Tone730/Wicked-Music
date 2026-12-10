@@ -115,7 +115,11 @@ namespace Vesper
             while (read < count)
             {
                 int amount = await stream.ReadAsync(buffer, offset + read, count - read, cancellationToken).ConfigureAwait(false);
-                if (amount == 0) return read == 0;
+                if (amount == 0)
+                {
+                    if (read == 0) return false;
+                    throw new EndOfStreamException("Process-capture helper closed in the middle of a frame header or payload.");
+                }
                 read += amount;
             }
             return true;
