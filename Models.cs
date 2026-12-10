@@ -79,6 +79,8 @@ namespace Vesper
         [DataMember] public double MiniHudHeight { get; set; }
         [DataMember] public bool MiniHudResizable { get; set; }
         [DataMember] public string MiniHudSkin { get; set; }
+        [DataMember] public double MiniHudOpacity { get; set; }
+        [DataMember] public string MiniHudBackgroundPath { get; set; }
         [DataMember] public int LyricsOffsetMs { get; set; }
         [DataMember] public int MaxCacheMb { get; set; }
         [DataMember] public bool MinimizeToTray { get; set; }
@@ -100,6 +102,7 @@ namespace Vesper
             MiniHudWidth = 344;
             MiniHudHeight = 132;
             MiniHudSkin = "Glass";
+            MiniHudOpacity = 0.96;
             MaxCacheMb = 500;
         }
     }
@@ -138,6 +141,7 @@ namespace Vesper
                             if (string.IsNullOrWhiteSpace(s.MiniHudSkin)) s.MiniHudSkin = "Glass";
                             if (!new[] { "Glass", "Midnight", "Neon", "Frost", "Ember" }.Contains(s.MiniHudSkin)) s.MiniHudSkin = "Glass";
                             if (s.LyricsOffsetMs < -10000 || s.LyricsOffsetMs > 10000) s.LyricsOffsetMs = 0;
+                            if (s.MiniHudOpacity < 0.35 || s.MiniHudOpacity > 1.0) s.MiniHudOpacity = 0.96;
                             if (s.MaxCacheMb == 0) s.MaxCacheMb = 500;
                             return s;
                         }
@@ -210,6 +214,22 @@ namespace Vesper
             {
                 return sourcePath;
             }
+        }
+
+        public static string CopyMiniHudBackgroundToAppData(string sourcePath)
+        {
+            if (string.IsNullOrWhiteSpace(sourcePath) || !File.Exists(sourcePath)) return string.Empty;
+            try
+            {
+                string ext = Path.GetExtension(sourcePath).ToLowerInvariant();
+                if (!new[] { ".png", ".jpg", ".jpeg", ".bmp", ".gif" }.Contains(ext)) return string.Empty;
+                if (!Directory.Exists(AppDir)) Directory.CreateDirectory(AppDir);
+                string dest = Path.Combine(AppDir, "minihud_background" + ext);
+                if (!string.Equals(Path.GetFullPath(sourcePath), Path.GetFullPath(dest), StringComparison.OrdinalIgnoreCase))
+                    File.Copy(sourcePath, dest, true);
+                return dest;
+            }
+            catch { return string.Empty; }
         }
 
         public static void ExportBackup(string destJsonPath, AppSettings settings, LibraryData library)
