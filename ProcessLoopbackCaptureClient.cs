@@ -121,6 +121,9 @@ namespace Vesper
         private async Task ReadFramesAsync(NamedPipeClientStream pipe, CancellationToken cancellationToken)
         {
             bool terminalStatusReported = false;
+            bool metadataReceived = false;
+            bool audioReceived = false;
+            var strictUtf8 = new UTF8Encoding(false, true);
             try
             {
                 byte[] header = new byte[5];
@@ -136,23 +139,36 @@ namespace Vesper
                         throw new EndOfStreamException("Process-capture helper closed during a frame.");
 
                     byte frameType = header[4];
-                    if (frameType == 2)
+                    if (frameType == 1)
+                    {
+                        // The helper must identify its stream before sending audio.
+                        if (metadataReceived || audioReceived || payload.Length == 0)
+                            throw new InvalidDataException("Process-capture helper sent duplicate, late, or empty stream metadata.");
+                        string metadata = strictUtf8.GetString(payload);
+                        if (!metadata.TrimStart().StartsWith("{", StringComparison.Ordinal))
+                            throw new InvalidDataException("Process-capture helper sent invalid stream metadata.");
+                        metadataReceived = true;
+                        RaiseStatus(metadata);
+                    }
+                    else if (frameType == 2)
                     {
                         // The helper contract is mono signed 16-bit PCM:
-                        // every audio frame must contain complete samples.
+                        // metadata must precede audio and every frame must contain complete samples.
+                        if (!metadataReceived)
+                            throw new InvalidDataException("Process-capture helper sent audio before stream metadata.");
                         if (payload.Length == 0 || (payload.Length & 1) != 0)
                             throw new InvalidDataException("Process-capture helper sent an empty or misaligned PCM audio frame.");
+                        audioReceived = true;
                         var callback = AudioPacket;
                         if (callback != null) callback(payload);
                     }
-                    else if (frameType == 1 || frameType == 3)
+                    else if (frameType == 3)
                     {
-                        RaiseStatus(Encoding.UTF8.GetString(payload));
-                        if (frameType == 3)
-                        {
-                            terminalStatusReported = true;
-                            break;
-                        }
+                        if (payload.Length == 0)
+                            throw new InvalidDataException("Process-capture helper sent an empty terminal status frame.");
+                        RaiseStatus(strictUtf8.GetString(payload));
+                        terminalStatusReported = true;
+                        break;
                     }
                     else throw new InvalidDataException("Process-capture helper sent an unknown frame type.");
                 }
