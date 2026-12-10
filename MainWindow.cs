@@ -7169,7 +7169,10 @@ namespace Vesper
             _hasUserStartedPlayback = true;
             SetCurrentTrackDisplay(track, queueIndex, true);
             _audio.LoadAndPlayAsync(track, (StemMode)_settings.StemMode, 0);
+            track.TimesPlayed = Math.Max(0, track.TimesPlayed) + 1;
+            track.LastPlayedUtc = DateTime.UtcNow.ToString("o");
             LibraryStore.RecordRecent(_library, track);
+            LibraryStore.Save(_library);
             _settings.TotalTracksPlayed++;
             SettingsStore.Save(_settings);
 
@@ -7849,6 +7852,19 @@ namespace Vesper
             if (!active && settled) _vizTimer.Stop();
         }
 
+        private string FormatLastPlayed(string value)
+        {
+            DateTime played;
+            if (!DateTime.TryParse(value, null, System.Globalization.DateTimeStyles.RoundtripKind, out played))
+                return "unknown";
+            TimeSpan age = DateTime.UtcNow - played.ToUniversalTime();
+            if (age.TotalMinutes < 1) return "just now";
+            if (age.TotalHours < 1) return Math.Max(1, (int)age.TotalMinutes) + " min ago";
+            if (age.TotalDays < 1) return Math.Max(1, (int)age.TotalHours) + " hr ago";
+            if (age.TotalDays < 30) return Math.Max(1, (int)age.TotalDays) + " days ago";
+            return played.ToLocalTime().ToString("MMM d, yyyy");
+        }
+
         private void ShowTrackContextMenu(FrameworkElement target, Track track, List<Track> list, int idx)
         {
             var menu = new ContextMenu();
@@ -7903,6 +7919,35 @@ namespace Vesper
             var likeItem = new MenuItem { Header = track.IsLiked ? "Remove from Liked Tracks" : "Save to Liked Tracks" };
             likeItem.Click += (s, e) => ToggleLike(track);
             menu.Items.Add(likeItem);
+
+            var ratingMenu = new MenuItem { Header = "Rate Track" };
+            for (int rating = 0; rating <= 5; rating++)
+            {
+                int selectedRating = rating;
+                var ratingItem = new MenuItem
+                {
+                    Header = rating == 0 ? "Clear rating" : new string('\u2605', rating) + " (" + rating + "/5)",
+                    IsCheckable = true,
+                    IsChecked = track.UserRating == rating
+                };
+                ratingItem.Click += (s, e) =>
+                {
+                    track.UserRating = selectedRating;
+                    LibraryStore.Save(_library);
+                    ShowToast(selectedRating == 0 ? "Rating cleared" : "Rated " + selectedRating + "/5");
+                    if (_viewMode == ViewMode.Library || _viewMode == ViewMode.PlaylistDetail) RenderStage(false);
+                };
+                ratingMenu.Items.Add(ratingItem);
+            }
+            menu.Items.Add(ratingMenu);
+
+            var statsItem = new MenuItem
+            {
+                Header = "Listening stats: " + Math.Max(0, track.TimesPlayed) + " plays" +
+                    (string.IsNullOrWhiteSpace(track.LastPlayedUtc) ? "" : " · Last played " + FormatLastPlayed(track.LastPlayedUtc)),
+                IsEnabled = false
+            };
+            menu.Items.Add(statsItem);
 
             if (_viewMode == ViewMode.PlaylistDetail && _activePlaylist != null && !_activePlaylist.IsSystem)
             {
