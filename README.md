@@ -1,6 +1,6 @@
 # Wicked Music
 
-Wicked Music is a Windows desktop audio player based on the uploaded Vesper WPF application. The original WPF interface, playback engine, local library, playlists, queue, themes, mini-player, and vocal tools are retained as the starting foundation.
+Wicked Music is a Windows desktop audio player based on the uploaded Vesper WPF application. The original WPF interface, playback engine, local library, playlists, queue, themes, mini-player, and vocal tools are retained as the starting foundation. Track ratings, per-track play counts, and last-played timestamps are saved in the local library.
 
 ## Branding and project boundaries
 
