@@ -10,6 +10,7 @@ using System.Windows.Threading;
 using Microsoft.Win32;
 using System.IO;
 using System.Collections.Generic;
+using System.Linq;
 using Forms = System.Windows.Forms;
 
 namespace Vesper
