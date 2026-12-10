@@ -12,6 +12,7 @@ namespace Vesper
     public sealed class VoiceChangerWindow : Window
     {
         private readonly ComboBox _inputPicker;
+        private readonly ComboBox _outputPicker;
         private readonly ComboBox _effectPicker;
         private readonly Slider _gain;
         private readonly CheckBox _monitor;
@@ -24,7 +25,7 @@ namespace Vesper
         private float _filterState;
         private bool _closing;
 
-        private sealed class InputDevice
+        private sealed class AudioDevice
         {
             public int Index;
             public string Name;
@@ -50,6 +51,11 @@ namespace Vesper
             _inputPicker = new ComboBox { Height = 34, Margin = new Thickness(0, 6, 0, 16), Background = Brushes.White, Foreground = Brushes.Black };
             LoadInputs();
             root.Children.Add(_inputPicker);
+
+            root.Children.Add(Label("PLAYBACK OUTPUT"));
+            _outputPicker = new ComboBox { Height = 34, Margin = new Thickness(0, 6, 0, 16), Background = Brushes.White, Foreground = Brushes.Black };
+            LoadOutputs();
+            root.Children.Add(_outputPicker);
 
             root.Children.Add(Label("VOICE EFFECT"));
             _effectPicker = new ComboBox { Height = 34, Margin = new Thickness(0, 6, 0, 16), Background = Brushes.White, Foreground = Brushes.Black };
@@ -100,12 +106,26 @@ namespace Vesper
                 for (int i = 0; i < WaveIn.DeviceCount; i++)
                 {
                     var caps = WaveIn.GetCapabilities(i);
-                    _inputPicker.Items.Add(new InputDevice { Index = i, Name = caps.ProductName });
+                    _inputPicker.Items.Add(new AudioDevice { Index = i, Name = caps.ProductName });
                 }
                 if (_inputPicker.Items.Count > 0) _inputPicker.SelectedIndex = 0;
                 else _statusText("No microphone devices were detected by Windows.");
             }
             catch (Exception ex) { _statusText("Could not enumerate microphones: " + ex.Message); }
+        }
+
+        private void LoadOutputs()
+        {
+            try
+            {
+                for (int i = 0; i < WaveOut.DeviceCount; i++)
+                {
+                    var caps = WaveOut.GetCapabilities(i);
+                    _outputPicker.Items.Add(new AudioDevice { Index = i, Name = caps.ProductName });
+                }
+                if (_outputPicker.Items.Count > 0) _outputPicker.SelectedIndex = 0;
+            }
+            catch (Exception ex) { _statusText("Could not enumerate playback devices: " + ex.Message); }
         }
 
         private void _statusText(string value)
@@ -124,7 +144,7 @@ namespace Vesper
 
             try
             {
-                var selected = (InputDevice)_inputPicker.SelectedItem;
+                var selected = (AudioDevice)_inputPicker.SelectedItem;
                 var capture = new WaveInEvent
                 {
                     DeviceNumber = selected.Index,
@@ -141,7 +161,9 @@ namespace Vesper
                 WaveOutEvent output = null;
                 if (_monitor.IsChecked == true)
                 {
-                    output = new WaveOutEvent { DesiredLatency = 80, NumberOfBuffers = 3 };
+                    if (_outputPicker.SelectedItem == null) throw new InvalidOperationException("Select a playback output device first.");
+                    var outputDevice = (AudioDevice)_outputPicker.SelectedItem;
+                    output = new WaveOutEvent { DeviceNumber = outputDevice.Index, DesiredLatency = 80, NumberOfBuffers = 3 };
                     output.Init(buffer);
                     output.Play();
                 }
@@ -152,7 +174,8 @@ namespace Vesper
                 _capture = capture;
                 capture.StartRecording();
                 _inputPicker.IsEnabled = false;
-                _statusText("Microphone active: " + selected.Name + (_monitor.IsChecked == true ? " • monitoring enabled" : " • capture only"));
+                _outputPicker.IsEnabled = false;
+                _statusText("Microphone active: " + selected.Name + (_monitor.IsChecked == true ? " • output: " + _outputPicker.SelectedItem : " • capture only"));
             }
             catch (Exception ex)
             {
@@ -232,6 +255,7 @@ namespace Vesper
             }
             _buffer = null;
             if (_inputPicker != null) _inputPicker.IsEnabled = true;
+            if (_outputPicker != null) _outputPicker.IsEnabled = true;
             if (!_closing) _statusText("Stopped");
         }
     }
