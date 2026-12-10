@@ -1,0 +1,158 @@
+using System;
+using System.Diagnostics;
+using System.IO;
+using System.IO.Pipes;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace Vesper
+{
+    /// <summary>
+    /// .NET Framework-side client for the isolated .NET 9 process-loopback helper.
+    /// The helper owns WASAPI/NAudio 3; this class only transports framed PCM.
+    /// </summary>
+    internal sealed class ProcessLoopbackCaptureClient : IDisposable
+    {
+        private const int MaximumFrameLength = 1024 * 1024;
+        private readonly object _sync = new object();
+        private NamedPipeClientStream _pipe;
+        private Process _host;
+        private CancellationTokenSource _stop;
+        private Task _reader;
+        private bool _disposed;
+
+        public event Action<byte[]> AudioPacket;
+        public event Action<string> StatusChanged;
+
+        public async Task StartAsync(string helperPath, int processId, bool includeTree, CancellationToken cancellationToken)
+        {
+            if (string.IsNullOrWhiteSpace(helperPath)) throw new ArgumentException("Capture helper path is required.", nameof(helperPath));
+            if (!File.Exists(helperPath)) throw new FileNotFoundException("The optional process-capture helper was not found beside Wicked Music.", helperPath);
+            if (processId <= 0) throw new ArgumentOutOfRangeException(nameof(processId));
+
+            lock (_sync)
+            {
+                if (_disposed) throw new ObjectDisposedException(nameof(ProcessLoopbackCaptureClient));
+                if (_host != null) throw new InvalidOperationException("Process capture is already running.");
+                _stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            }
+
+            string pipeName = "WickedMusic.ProcessCapture." + Guid.NewGuid().ToString("N");
+            var pipe = new NamedPipeClientStream(".", pipeName, PipeDirection.In, PipeOptions.Asynchronous);
+            var start = new ProcessStartInfo
+            {
+                FileName = helperPath,
+                Arguments = "--pipe " + pipeName + " --pid " + processId + " --include-tree " + (includeTree ? "true" : "false"),
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                WorkingDirectory = Path.GetDirectoryName(helperPath)
+            };
+
+            Process host = new Process { StartInfo = start, EnableRaisingEvents = true };
+            try
+            {
+                if (!host.Start()) throw new InvalidOperationException("Windows could not start the process-capture helper.");
+                lock (_sync) { _host = host; _pipe = pipe; }
+                await pipe.ConnectAsync(5000).ConfigureAwait(false);
+                CancellationToken token = _stop.Token;
+                _reader = Task.Run(() => ReadFramesAsync(pipe, token), token);
+                RaiseStatus("Connected to process-capture helper for PID " + processId + ".");
+            }
+            catch
+            {
+                try { pipe.Dispose(); } catch { }
+                try { if (!host.HasExited) host.Kill(); } catch { }
+                host.Dispose();
+                lock (_sync) { _pipe = null; _host = null; }
+                throw;
+            }
+        }
+
+        private async Task ReadFramesAsync(NamedPipeClientStream pipe, CancellationToken cancellationToken)
+        {
+            try
+            {
+                byte[] header = new byte[5];
+                while (!cancellationToken.IsCancellationRequested)
+                {
+                    if (!await ReadExactlyAsync(pipe, header, 0, header.Length, cancellationToken).ConfigureAwait(false)) break;
+                    int frameLength = header[0] | (header[1] << 8) | (header[2] << 16) | (header[3] << 24);
+                    if (frameLength < 1 || frameLength > MaximumFrameLength)
+                        throw new InvalidDataException("Process-capture helper sent an invalid frame length.");
+                    int payloadLength = frameLength - 1;
+                    byte[] payload = new byte[payloadLength];
+                    if (payloadLength > 0 && !await ReadExactlyAsync(pipe, payload, 0, payloadLength, cancellationToken).ConfigureAwait(false))
+                        throw new EndOfStreamException("Process-capture helper closed during a frame.");
+
+                    byte frameType = header[4];
+                    if (frameType == 2)
+                    {
+                        var callback = AudioPacket;
+                        if (callback != null && payload.Length > 0) callback(payload);
+                    }
+                    else if (frameType == 1 || frameType == 3)
+                    {
+                        RaiseStatus(Encoding.UTF8.GetString(payload));
+                        if (frameType == 3) break;
+                    }
+                    else throw new InvalidDataException("Process-capture helper sent an unknown frame type.");
+                }
+            }
+            catch (OperationCanceledException) { }
+            catch (ObjectDisposedException) { }
+            catch (IOException ex) { if (!cancellationToken.IsCancellationRequested) RaiseStatus("Process capture connection ended: " + ex.Message); }
+            catch (Exception ex) { if (!cancellationToken.IsCancellationRequested) RaiseStatus("Process capture failed: " + ex.Message); }
+            finally
+            {
+                if (!cancellationToken.IsCancellationRequested) RaiseStatus("Process capture stopped.");
+            }
+        }
+
+        private static async Task<bool> ReadExactlyAsync(Stream stream, byte[] buffer, int offset, int count, CancellationToken cancellationToken)
+        {
+            int read = 0;
+            while (read < count)
+            {
+                int amount = await stream.ReadAsync(buffer, offset + read, count - read, cancellationToken).ConfigureAwait(false);
+                if (amount == 0) return read == 0;
+                read += amount;
+            }
+            return true;
+        }
+
+        private void RaiseStatus(string message)
+        {
+            var callback = StatusChanged;
+            if (callback != null) callback(message);
+        }
+
+        public void Stop()
+        {
+            NamedPipeClientStream pipe;
+            Process host;
+            CancellationTokenSource stop;
+            lock (_sync)
+            {
+                pipe = _pipe; _pipe = null;
+                host = _host; _host = null;
+                stop = _stop; _stop = null;
+            }
+            if (stop != null) { try { stop.Cancel(); } catch { } }
+            if (pipe != null) { try { pipe.Dispose(); } catch { } }
+            if (host != null)
+            {
+                try { if (!host.HasExited) host.Kill(); } catch { }
+                try { host.WaitForExit(1500); } catch { }
+                host.Dispose();
+            }
+            if (stop != null) stop.Dispose();
+        }
+
+        public void Dispose()
+        {
+            lock (_sync) { if (_disposed) return; _disposed = true; }
+            Stop();
+        }
+    }
+}
