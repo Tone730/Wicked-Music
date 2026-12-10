@@ -23,6 +23,7 @@ namespace Vesper
         private readonly WrapPanel _tagPreview = new WrapPanel();
         private readonly StackPanel _tagEditor = new StackPanel();
         private readonly List<DispatcherTimer> _tagTimers = new List<DispatcherTimer>();
+        private readonly Dictionary<Image, DispatcherTimer> _gifTimers = new Dictionary<Image, DispatcherTimer>();
         private readonly ListBox _savedMedia = new ListBox();
         private readonly ListBox _playlistRefs = new ListBox();
         private readonly TextBox _playlistName = new TextBox();
@@ -59,7 +60,7 @@ namespace Vesper
             RefreshSavedMedia();
             RefreshPlaylistRefs();
             RefreshSkins();
-            Closed += (s, e) => { foreach (var timer in _tagTimers) timer.Stop(); _tagTimers.Clear(); };
+            Closed += (s, e) => { foreach (var timer in _tagTimers) timer.Stop(); _tagTimers.Clear(); foreach (var timer in _gifTimers.Values) timer.Stop(); _gifTimers.Clear(); };
         }
 
         private void BuildInterface()
@@ -295,9 +296,31 @@ namespace Vesper
 
         private void LoadImage(Image target, string path)
         {
+            DispatcherTimer previous;
+            if (_gifTimers.TryGetValue(target, out previous)) { previous.Stop(); _gifTimers.Remove(target); }
             try
             {
                 if (string.IsNullOrWhiteSpace(path) || !File.Exists(path)) { target.Source = null; return; }
+                if (string.Equals(System.IO.Path.GetExtension(path), ".gif", StringComparison.OrdinalIgnoreCase))
+                {
+                    var decoder = BitmapDecoder.Create(new Uri(path, UriKind.Absolute),
+                        BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad) as GifBitmapDecoder;
+                    if (decoder != null && decoder.Frames.Count > 1)
+                    {
+                        int frameIndex = 0;
+                        target.Source = decoder.Frames[0];
+                        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
+                        timer.Tick += (s, e) =>
+                        {
+                            frameIndex = (frameIndex + 1) % decoder.Frames.Count;
+                            target.Source = decoder.Frames[frameIndex];
+                        };
+                        _gifTimers[target] = timer;
+                        timer.Start();
+                        return;
+                    }
+                    if (decoder != null && decoder.Frames.Count == 1) { target.Source = decoder.Frames[0]; return; }
+                }
                 var image = new BitmapImage();
                 image.BeginInit();
                 image.CacheOption = BitmapCacheOption.OnLoad;
