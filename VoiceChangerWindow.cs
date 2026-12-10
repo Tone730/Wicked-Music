@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 using System.Runtime.Serialization;
 using System.Runtime.Serialization.Json;
 using System.Windows;
@@ -88,6 +90,26 @@ namespace Vesper
         private Slider _compressorRatioSlider;
         private readonly List<VoiceLabProfile> _profiles = new List<VoiceLabProfile>();
         private readonly List<RoutedInputChannel> _routedChannels = new List<RoutedInputChannel>();
+        private ComboBox _processPicker;
+        private CheckBox _processIncludeTree;
+        private Slider _processLevel;
+        private ProgressBar _processMeter;
+        private CheckBox _processMute;
+        private CheckBox _processSolo;
+        private CheckBox _processHeadphones;
+        private CheckBox _processStream;
+        private ProcessLoopbackCaptureClient _processCapture;
+        private BufferedWaveProvider _processHeadphoneBuffer;
+        private BufferedWaveProvider _processStreamBuffer;
+        private byte[] _processHeadphoneScratch = new byte[0];
+        private byte[] _processStreamScratch = new byte[0];
+        private volatile int _processGainMilli = 1000;
+        private volatile bool _processIsMuted;
+        private volatile bool _processIsSolo;
+        private volatile bool _processToHeadphones = true;
+        private volatile bool _processToStream = true;
+        private double _processCurrentGain = 1.0;
+        private int _processLastMeterUpdate;
 
         // Mixes independent PCM16 mono inputs into one bus. Each source keeps its own
         // FIFO so simultaneous microphone and auxiliary callbacks are summed, not queued
@@ -248,6 +270,13 @@ namespace Vesper
             public override string ToString() { return Name; }
         }
 
+        private sealed class RunningAudioProcess
+        {
+            public int Id;
+            public string Name;
+            public override string ToString() { return Name + "  (PID " + Id + ")"; }
+        }
+
         public VoiceChangerWindow()
         {
             Title = "Wicked Voice Changer";
@@ -355,7 +384,45 @@ namespace Vesper
             root.Children.Add(_streamBusLevel);
 
             root.Children.Add(Label("INDEPENDENT INPUT CHANNELS"));
-            root.Children.Add(new TextBlock { Text = "Assign a separate Windows recording endpoint to each channel (typically the capture side of a virtual audio cable). These channels have independent faders, mute/solo and headphone/stream routing. They do not automatically isolate individual apps.", FontSize = 11, Foreground = Brushes.LightGray, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) });
+            root.Children.Add(new TextBlock { Text = "Capture a running Windows app directly without a virtual cable. Select an application, then start the Voice Lab microphone session; its audio will enter the same headphone/stream mixer.", FontSize = 11, Foreground = Brushes.LightGray, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) });
+            var processRow = new DockPanel { Margin = new Thickness(0, 2, 0, 8) };
+            _processPicker = new ComboBox { Height = 30, MinWidth = 260, Background = Brushes.White, Foreground = Brushes.Black };
+            _processPicker.Items.Add("Disabled — choose an application");
+            _processPicker.SelectedIndex = 0;
+            DockPanel.SetDock(_processPicker, Dock.Left);
+            processRow.Children.Add(_processPicker);
+            var refreshProcesses = new Button { Content = "Refresh", Margin = new Thickness(8, 0, 0, 0), Padding = new Thickness(10, 3, 10, 3) };
+            refreshProcesses.Click += (sender, args) => LoadRunningProcesses();
+            processRow.Children.Add(refreshProcesses);
+            root.Children.Add(processRow);
+            _processIncludeTree = new CheckBox { Content = "Include child processes", IsChecked = true, Foreground = Brushes.White, Margin = new Thickness(0, 0, 0, 5) };
+            root.Children.Add(_processIncludeTree);
+            _processLevel = new Slider { Minimum = 0, Maximum = 200, Value = 100, TickFrequency = 10, Margin = new Thickness(0, 0, 0, 3) };
+            _processLevel.ValueChanged += (sender, args) => _processGainMilli = (int)Math.Round(args.NewValue * 10.0);
+            root.Children.Add(_processLevel);
+            _processMeter = new ProgressBar { Minimum = 0, Maximum = 100, Height = 8, Margin = new Thickness(0, 0, 0, 5), Value = 0 };
+            root.Children.Add(_processMeter);
+            var processToggles = new WrapPanel { Margin = new Thickness(0, 0, 0, 12) };
+            _processMute = new CheckBox { Content = "Mute app", Foreground = Brushes.White, Margin = new Thickness(0, 0, 12, 0) };
+            _processSolo = new CheckBox { Content = "Solo app", Foreground = Brushes.White, Margin = new Thickness(0, 0, 12, 0) };
+            _processHeadphones = new CheckBox { Content = "Headphones", IsChecked = true, Foreground = Brushes.White, Margin = new Thickness(0, 0, 12, 0) };
+            _processStream = new CheckBox { Content = "Stream", IsChecked = true, Foreground = Brushes.White };
+            _processMute.Checked += (sender, args) => _processIsMuted = true;
+            _processMute.Unchecked += (sender, args) => _processIsMuted = false;
+            _processSolo.Checked += (sender, args) => _processIsSolo = true;
+            _processSolo.Unchecked += (sender, args) => _processIsSolo = false;
+            _processHeadphones.Checked += (sender, args) => _processToHeadphones = true;
+            _processHeadphones.Unchecked += (sender, args) => _processToHeadphones = false;
+            _processStream.Checked += (sender, args) => _processToStream = true;
+            _processStream.Unchecked += (sender, args) => _processToStream = false;
+            processToggles.Children.Add(_processMute);
+            processToggles.Children.Add(_processSolo);
+            processToggles.Children.Add(_processHeadphones);
+            processToggles.Children.Add(_processStream);
+            root.Children.Add(processToggles);
+            LoadRunningProcesses();
+
+            root.Children.Add(new TextBlock { Text = "The separate endpoint-based strips below still require distinct Windows recording endpoints.", FontSize = 11, Foreground = Brushes.LightGray, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) });
             foreach (string channelName in new[] { "CHAT", "GAME", "MUSIC", "SYSTEM / LINE-IN" })
             {
                 var channelPanel = new StackPanel { Margin = new Thickness(0, 5, 0, 10) };
@@ -1122,9 +1189,37 @@ namespace Vesper
             }
         }
 
+        private void LoadRunningProcesses()
+        {
+            if (_processPicker == null) return;
+            int selectedPid = (_processPicker.SelectedItem as RunningAudioProcess)?.Id ?? 0;
+            _processPicker.Items.Clear();
+            _processPicker.Items.Add("Disabled — choose an application");
+            foreach (Process process in Process.GetProcesses().OrderBy(p => SafeProcessName(p), StringComparer.OrdinalIgnoreCase))
+            {
+                try
+                {
+                    if (process.Id == Process.GetCurrentProcess().Id) continue;
+                    string name = process.ProcessName;
+                    _processPicker.Items.Add(new RunningAudioProcess { Id = process.Id, Name = name });
+                }
+                catch { }
+                finally { process.Dispose(); }
+            }
+            int found = -1;
+            for (int i = 1; i < _processPicker.Items.Count; i++)
+                if ((_processPicker.Items[i] as RunningAudioProcess)?.Id == selectedPid) { found = i; break; }
+            _processPicker.SelectedIndex = found >= 0 ? found : 0;
+        }
+
+        private static string SafeProcessName(Process process)
+        {
+            try { return process.ProcessName; } catch { return string.Empty; }
+        }
+
         private bool AnyRoutedChannelSolo()
         {
-            return _routedChannels.Any(channel => channel.IsSolo);
+            return _processIsSolo || _routedChannels.Any(channel => channel.IsSolo);
         }
 
         private void StartRoutedChannels(int microphoneDeviceIndex)
