@@ -25,6 +25,9 @@ namespace Vesper
         private double _phase;
         private float _filterState;
         private bool _closing;
+        private volatile string _selectedEffect = "Clean";
+        private volatile int _gainMilli = 1000;
+        private volatile int _mixPercent = 100;
 
         private sealed class AudioDevice
         {
@@ -67,14 +70,17 @@ namespace Vesper
             _effectPicker.Items.Add("Radio");
             _effectPicker.Items.Add("Monster");
             _effectPicker.SelectedIndex = 0;
+            _effectPicker.SelectionChanged += (s, e) => _selectedEffect = _effectPicker.SelectedItem as string ?? "Clean";
             root.Children.Add(_effectPicker);
 
             root.Children.Add(Label("MICROPHONE GAIN"));
             _gain = new Slider { Minimum = 0, Maximum = 2, Value = 1, TickFrequency = 0.1, IsSnapToTickEnabled = false, Margin = new Thickness(0, 6, 0, 2) };
+            _gain.ValueChanged += (s, e) => _gainMilli = (int)Math.Round(_gain.Value * 1000.0);
             root.Children.Add(_gain);
             root.Children.Add(new TextBlock { Text = "0%                         100%                         200%", FontSize = 10, Foreground = Brushes.LightGray });
             root.Children.Add(Label("EFFECT MIX"));
             _mix = new Slider { Minimum = 0, Maximum = 100, Value = 100, TickFrequency = 5, Margin = new Thickness(0, 6, 0, 2) };
+            _mix.ValueChanged += (s, e) => _mixPercent = (int)Math.Round(_mix.Value);
             root.Children.Add(_mix);
             root.Children.Add(new TextBlock { Text = "0% dry                         50%                         100% effect", FontSize = 10, Foreground = Brushes.LightGray });
 
@@ -196,11 +202,10 @@ namespace Vesper
             var target = _buffer;
             if (target == null || e.BytesRecorded <= 0) return;
             var processed = new byte[e.BytesRecorded];
-            string effect = string.Empty;
-            Dispatcher.Invoke(() => effect = _effectPicker.SelectedItem as string ?? "Clean");
-            double gain = 1.0;
-            double mix = 1.0;
-            Dispatcher.Invoke(() => { gain = _gain.Value; mix = _mix.Value / 100.0; });
+            // Read cached UI settings without synchronously blocking the audio-capture thread.
+            string effect = _selectedEffect;
+            double gain = _gainMilli / 1000.0;
+            double mix = _mixPercent / 100.0;
 
             for (int i = 0; i + 1 < e.BytesRecorded; i += 2)
             {
