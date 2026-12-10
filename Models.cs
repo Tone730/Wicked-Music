@@ -139,7 +139,7 @@ namespace Vesper
                             if (s.MiniHudWidth < 310 || s.MiniHudWidth > 680) s.MiniHudWidth = 344;
                             if (s.MiniHudHeight < 124 || s.MiniHudHeight > 240) s.MiniHudHeight = 132;
                             if (string.IsNullOrWhiteSpace(s.MiniHudSkin)) s.MiniHudSkin = "Glass";
-                            if (!new[] { "Glass", "Midnight", "Neon", "Frost", "Ember" }.Contains(s.MiniHudSkin)) s.MiniHudSkin = "Glass";
+                            if (!new[] { "Glass", "Midnight", "Neon", "Frost", "Ember", "Minimal", "Winamp", "Xbox", "WMP 10", "iPod", "Alien", "Classic 95", "Carbon", "Ultra Bar" }.Contains(s.MiniHudSkin)) s.MiniHudSkin = "Glass";
                             if (s.LyricsOffsetMs < -10000 || s.LyricsOffsetMs > 10000) s.LyricsOffsetMs = 0;
                             if (s.MiniHudOpacity < 0.35 || s.MiniHudOpacity > 1.0) s.MiniHudOpacity = 0.96;
                             if (s.MaxCacheMb == 0) s.MaxCacheMb = 500;
