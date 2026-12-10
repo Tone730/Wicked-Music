@@ -204,8 +204,9 @@ namespace Vesper
             if (episode == null || !IsHttpUrl(episode.AudioUrl))
                 throw new ArgumentException("Episode audio URL is invalid.");
             Directory.CreateDirectory(Path.Combine(Root, "Downloads"));
-            string extension = Path.GetExtension(new Uri(episode.AudioUrl).AbsolutePath);
-            if (string.IsNullOrEmpty(extension) || extension.Length > 8) extension = ".mp3";
+            string extension = Path.GetExtension(new Uri(episode.AudioUrl).AbsolutePath).ToLowerInvariant();
+            if (!new[] { ".mp3", ".m4a", ".m4b", ".aac", ".ogg", ".opus", ".wav", ".flac", ".mp4", ".m4v" }.Contains(extension))
+                extension = ".mp3";
             string safeId = new string((episode.Id ?? episode.AudioUrl).Where(c => char.IsLetterOrDigit(c) || c == '-' || c == '_').Take(48).ToArray());
             if (safeId.Length == 0) safeId = Guid.NewGuid().ToString("N");
             string target = Path.Combine(Root, "Downloads", safeId + extension);
@@ -219,19 +220,27 @@ namespace Vesper
             {
                 if (response.ContentLength > 0 && response.ContentLength > 1024L * 1024L * 1024L)
                     throw new InvalidDataException("Episode is larger than the 1 GB download limit.");
-                using (var input = response.GetResponseStream())
-                using (var output = new FileStream(target, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                try
                 {
-                    byte[] buffer = new byte[65536];
-                    long total = 0;
-                    int read;
-                    while ((read = input.Read(buffer, 0, buffer.Length)) > 0)
+                    using (var input = response.GetResponseStream())
+                    using (var output = new FileStream(target, FileMode.CreateNew, FileAccess.Write, FileShare.None))
                     {
-                        total += read;
-                        if (total > 1024L * 1024L * 1024L)
-                            throw new InvalidDataException("Episode exceeded the 1 GB download limit.");
-                        output.Write(buffer, 0, read);
+                        byte[] buffer = new byte[65536];
+                        long total = 0;
+                        int read;
+                        while ((read = input.Read(buffer, 0, buffer.Length)) > 0)
+                        {
+                            total += read;
+                            if (total > 1024L * 1024L * 1024L)
+                                throw new InvalidDataException("Episode exceeded the 1 GB download limit.");
+                            output.Write(buffer, 0, read);
+                        }
                     }
+                }
+                catch
+                {
+                    try { if (File.Exists(target)) File.Delete(target); } catch { }
+                    throw;
                 }
             }
             episode.LocalFilePath = target;
