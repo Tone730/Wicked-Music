@@ -23,6 +23,12 @@ namespace Vesper
         [DataMember] public string Artist { get; set; }
         [DataMember] public string Album { get; set; }
         [DataMember] public string Genre { get; set; }
+        [DataMember] public string AlbumArtist { get; set; }
+        [DataMember] public string Composer { get; set; }
+        [DataMember] public int Year { get; set; }
+        [DataMember] public int TrackNumber { get; set; }
+        [DataMember] public int DiscNumber { get; set; }
+        [DataMember] public int Bpm { get; set; }
         [DataMember] public string MusicBrainzRecordingId { get; set; }
         [DataMember] public int DurationSeconds { get; set; }
         [DataMember] public string FilePath { get; set; }
