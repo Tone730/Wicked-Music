@@ -57,7 +57,7 @@ namespace Vesper
 
             string pipeName = "WickedMusic.ProcessCapture." + Guid.NewGuid().ToString("N");
             var pipe = new NamedPipeClientStream(".", pipeName, PipeDirection.In,
-                PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+                PipeOptions.Asynchronous);
             var start = new ProcessStartInfo
             {
                 FileName = helperPath,
