@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Effects;
 using System.Windows.Media.Imaging;
 using Rectangle = System.Windows.Shapes.Rectangle;
 using Ellipse = System.Windows.Shapes.Ellipse;
@@ -385,11 +386,15 @@ namespace Vesper
                     bg = Color.FromRgb(25, 28, 31); fg = Color.FromRgb(218, 224, 226); secondaryColor = Color.FromRgb(145, 158, 165); borderColor = Color.FromRgb(94, 112, 121); accentColor = Color.FromRgb(127, 211, 79); fontName = "Consolas"; break;
             }
 
+            int customFontSize = 14;
+            int customGlowIntensity = 0;
             if (skin.StartsWith("Custom: ", StringComparison.Ordinal))
             {
                 var customSkin = CreatorStudioStore.FindSkin(skin.Substring(8));
                 if (customSkin != null)
                 {
+                    customFontSize = customSkin.FontSize > 0 ? Math.Max(10, Math.Min(32, customSkin.FontSize)) : 14;
+                    customGlowIntensity = Math.Max(0, Math.Min(100, customSkin.GlowIntensity));
                     Color parsed;
                     if (TryParseHexColor(customSkin.Background, out parsed)) bg = parsed;
                     if (TryParseHexColor(customSkin.Foreground, out parsed)) fg = parsed;
@@ -431,6 +436,11 @@ namespace Vesper
             _skinPicker.Foreground = foreground;
             _title.FontFamily = font;
             _artist.FontFamily = font;
+            _title.FontSize = customFontSize;
+            _artist.FontSize = Math.Max(8, customFontSize * 0.72);
+            _frame.Effect = customGlowIntensity > 0
+                ? (Effect)new DropShadowEffect { Color = accentColor, BlurRadius = 2 + customGlowIntensity * 0.16, ShadowDepth = 0, Opacity = customGlowIntensity / 100.0 }
+                : null;
             _elapsed.FontFamily = font;
             _duration.FontFamily = font;
             foreach (var child in FindButtons(_frame))
