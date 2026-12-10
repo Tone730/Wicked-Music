@@ -207,6 +207,7 @@ namespace Vesper
             [DataMember] public bool PushToTalkEnabled { get; set; }
             [DataMember] public bool NoiseGateEnabled { get; set; }
             [DataMember] public bool CompressorEnabled { get; set; }
+            [DataMember] public bool LimiterEnabled { get; set; }
             [DataMember] public List<RoutedChannelProfile> RoutedChannels { get; set; }
         }
 
@@ -876,6 +877,7 @@ namespace Vesper
                     PushToTalkEnabled = _pushToTalkEnabled,
                     NoiseGateEnabled = _noiseGateEnabled,
                     CompressorEnabled = _compressorEnabled,
+                    LimiterEnabled = _limiterEnabled,
                     RoutedChannels = GetRoutedChannelSettings()
                 };
                 using (var stream = File.Create(SettingsPath))
