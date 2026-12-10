@@ -8,9 +8,9 @@ NAudio 3 adds the supported high-level process-loopback API, but NAudio 3 has a 
 
 Microsoft's Application Loopback API uses `ActivateAudioInterfaceAsync` with the `VAD\\Process_Loopback` virtual device and an `AUDIOCLIENT_ACTIVATION_PARAMS` VT_BLOB. The activation is asynchronous. The returned process-loopback client requires an explicit capture format and event-driven loopback initialization; it must not be treated as a normal endpoint capture client or initialized by copying the existing `WaveInEvent` path.
 
-## Preferred integration direction
+## Integration architecture (implemented in code; validation pending)
 
-Keep the current .NET Framework player stable and evaluate a separate, optional Windows audio-capture helper process targeting .NET 9 and NAudio 3:
+Keep the current .NET Framework player stable and use a separate, optional Windows audio-capture helper process targeting .NET 9 and NAudio 3:
 
 1. The WPF app selects a target process and starts the helper only when process capture is requested.
 2. The helper owns all process-loopback activation, WASAPI capture, and NAudio 3 objects.
@@ -19,7 +19,7 @@ Keep the current .NET Framework player stable and evaluate a separate, optional 
 5. Stop, helper crash, target process exit, no-audio periods, and Windows versions below the documented minimum must produce clear status and deterministic cleanup.
 6. Ship the helper self-contained if practical so users do not need to install a separate .NET runtime. Keep the helper optional and do not silently install drivers.
 
-This isolates the framework boundary and avoids destabilizing the existing Vesper-derived player. It does add a sidecar binary, IPC, packaging, and lifecycle work, so it must be built and tested as a distinct subsystem before adding process-capture controls to the main UI.
+This isolates the framework boundary and avoids destabilizing the existing Vesper-derived player. The sidecar, IPC, packaging, and Voice Lab controls have now been added in code. Build and Windows runtime validation remain outstanding.
 
 ## API behavior and constraints
 
@@ -29,7 +29,7 @@ This isolates the framework boundary and avoids destabilizing the existing Vespe
 - A target that is not currently rendering audio may produce no capture buffers. No buffers is not evidence that activation failed.
 - The helper must handle target exit, activation failure, capture failure, cancellation, and shutdown without leaking COM interfaces or leaving a child process running.
 - Do not use ordinary WASAPI endpoint loopback as a substitute: it captures the combined endpoint mix, not an individual process.
-- Do not present process capture as implemented until helper activation, audio delivery, process-exit handling, and actual Windows runtime tests pass.
+- The feature is integrated in code but is not runtime-verified. Do not describe it as reliable/complete until helper activation, audio delivery, process-exit handling, crash cleanup, and actual Windows runtime tests pass.
 
 ## References
 
