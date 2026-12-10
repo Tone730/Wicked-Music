@@ -59,6 +59,9 @@ namespace Vesper
         private volatile bool _micMuted;
         private volatile bool _bleepActive;
         private volatile bool _fxEnabled = true;
+        private volatile bool _noiseGateEnabled;
+        private volatile bool _compressorEnabled;
+        private double _dynamicsEnvelope;
         private double _bleepPhase;
         private readonly object _recordLock = new object();
         private WaveFileWriter _recordWriter;
@@ -67,6 +70,8 @@ namespace Vesper
         private ComboBox _profilePicker;
         private TextBox _profileName;
         private CheckBox _fxToggle;
+        private CheckBox _noiseGateToggle;
+        private CheckBox _compressorToggle;
         private readonly List<VoiceLabProfile> _profiles = new List<VoiceLabProfile>();
         private bool _loadingSettings;
         private static readonly string SettingsPath = Path.Combine(
@@ -89,6 +94,8 @@ namespace Vesper
             [DataMember] public bool StreamEnabled { get; set; }
             [DataMember] public bool StreamMuted { get; set; }
             [DataMember] public bool PushToTalkEnabled { get; set; }
+            [DataMember] public bool NoiseGateEnabled { get; set; }
+            [DataMember] public bool CompressorEnabled { get; set; }
         }
 
         [DataContract]
@@ -108,6 +115,8 @@ namespace Vesper
             [DataMember] public string StreamDevice { get; set; }
             [DataMember] public bool StreamMuted { get; set; }
             [DataMember] public bool PushToTalkEnabled { get; set; }
+            [DataMember] public bool NoiseGateEnabled { get; set; }
+            [DataMember] public bool CompressorEnabled { get; set; }
         }
 
         private sealed class AudioDevice
@@ -285,6 +294,14 @@ namespace Vesper
             liveControls.Children.Add(cough);
             liveControls.Children.Add(bleep);
             liveControls.Children.Add(fxToggle);
+            _noiseGateToggle = new CheckBox { Content = "Noise gate", IsChecked = false, VerticalAlignment = VerticalAlignment.Center, Foreground = Brushes.White, Margin = new Thickness(8, 0, 0, 0), ToolTip = "Reduces low-level background noise between speech" };
+            _noiseGateToggle.Checked += (s, e) => { _noiseGateEnabled = true; SaveSettings(); };
+            _noiseGateToggle.Unchecked += (s, e) => { _noiseGateEnabled = false; SaveSettings(); };
+            liveControls.Children.Add(_noiseGateToggle);
+            _compressorToggle = new CheckBox { Content = "Compressor", IsChecked = false, VerticalAlignment = VerticalAlignment.Center, Foreground = Brushes.White, Margin = new Thickness(8, 0, 0, 0), ToolTip = "Reduces loud peaks for a more even microphone level" };
+            _compressorToggle.Checked += (s, e) => { _compressorEnabled = true; SaveSettings(); };
+            _compressorToggle.Unchecked += (s, e) => { _compressorEnabled = false; SaveSettings(); };
+            liveControls.Children.Add(_compressorToggle);
             root.Children.Add(liveControls);
             root.Children.Add(record);
 
@@ -339,6 +356,10 @@ namespace Vesper
                             _streamMuted = settings.StreamMuted;
                             _pushToTalkToggle.IsChecked = settings.PushToTalkEnabled;
                             _pushToTalkEnabled = settings.PushToTalkEnabled;
+                            _noiseGateEnabled = settings.NoiseGateEnabled;
+                            _compressorEnabled = settings.CompressorEnabled;
+                            _noiseGateToggle.IsChecked = _noiseGateEnabled;
+                            _compressorToggle.IsChecked = _compressorEnabled;
                         }
                     }
                 }
@@ -422,6 +443,8 @@ namespace Vesper
             profile.StreamDevice = (_streamOutputPicker.SelectedItem as AudioDevice)?.Name;
             profile.StreamMuted = _streamMuted;
             profile.PushToTalkEnabled = _pushToTalkEnabled;
+            profile.NoiseGateEnabled = _noiseGateEnabled;
+            profile.CompressorEnabled = _compressorEnabled;
             SaveProfiles();
             RefreshProfilePicker(name);
             _statusText("Saved audio profile: " + name);
@@ -456,6 +479,10 @@ namespace Vesper
                 _pushToTalkEnabled = profile.PushToTalkEnabled;
                 _pushToTalkToggle.IsChecked = _pushToTalkEnabled;
                 _pushToTalkHeld = false;
+                _noiseGateEnabled = profile.NoiseGateEnabled;
+                _compressorEnabled = profile.CompressorEnabled;
+                _noiseGateToggle.IsChecked = _noiseGateEnabled;
+                _compressorToggle.IsChecked = _compressorEnabled;
                 var streamDevice = _streamOutputPicker.Items.OfType<AudioDevice>().FirstOrDefault(d => string.Equals(d.Name, profile.StreamDevice, StringComparison.OrdinalIgnoreCase));
                 if (streamDevice != null) _streamOutputPicker.SelectedItem = streamDevice;
                 _selectedEffect = _effectPicker.SelectedItem as string ?? "Clean";
@@ -547,7 +574,9 @@ namespace Vesper
                     StreamLevelPercent = _streamLevelPercent,
                     StreamEnabled = _streamEnabled.IsChecked == true,
                     StreamMuted = _streamMuted,
-                    PushToTalkEnabled = _pushToTalkEnabled
+                    PushToTalkEnabled = _pushToTalkEnabled,
+                    NoiseGateEnabled = _noiseGateEnabled,
+                    CompressorEnabled = _compressorEnabled
                 };
                 using (var stream = File.Create(SettingsPath))
                 {
@@ -732,6 +761,8 @@ namespace Vesper
             bool muted = _micMuted;
             bool pttBlocked = _pushToTalkEnabled && !_pushToTalkHeld;
             bool bleeping = _bleepActive;
+            bool noiseGate = _noiseGateEnabled;
+            bool compressor = _compressorEnabled;
             double peakLevel = 0.0;
             double outputPeakLevel = 0.0;
             double headphonePeakLevel = 0.0;
@@ -820,6 +851,16 @@ namespace Vesper
                     sample = Math.Tanh(sample * 2.4);
                 }
                 sample = dry * (1.0 - mix) + sample * mix;
+                double absoluteSample = Math.Abs(sample);
+                double envelopeCoefficient = absoluteSample > _dynamicsEnvelope ? 0.22 : 0.0025;
+                _dynamicsEnvelope += envelopeCoefficient * (absoluteSample - _dynamicsEnvelope);
+                if (noiseGate && _dynamicsEnvelope < 0.018) sample *= 0.12;
+                if (compressor)
+                {
+                    double magnitude = Math.Abs(sample);
+                    const double threshold = 0.58;
+                    if (magnitude > threshold) sample = Math.Sign(sample) * (threshold + (magnitude - threshold) / 3.0);
+                }
                 if (muted || pttBlocked) sample = 0.0;
                 else if (bleeping)
                 {
