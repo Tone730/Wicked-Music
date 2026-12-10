@@ -1198,8 +1198,8 @@ namespace Vesper
             }
             try
             {
-                if (toHeadphones && headphoneTarget != null) headphoneTarget.AddSamples(output, 0, output.Length);
-                if (toStream && streamTarget != null) streamTarget.AddSamples(output, 0, output.Length);
+                if (toHeadphones && headphoneTarget != null) headphoneTarget.AddSamples(output, 0, e.BytesRecorded);
+                if (toStream && streamTarget != null) streamTarget.AddSamples(output, 0, e.BytesRecorded);
             }
             catch { }
         }
