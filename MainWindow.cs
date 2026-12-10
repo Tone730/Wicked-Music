@@ -6730,6 +6730,9 @@ namespace Vesper
             var playDownloaded = CreateActionPill("▶ Play Downloaded", false, (sender, args) => PlayDownloadedPodcastEpisodes());
             playDownloaded.Margin = new Thickness(8, 0, 0, 0);
             actionRow.Children.Add(playDownloaded);
+            var playAllShows = CreateActionPill("▶ Play All Shows", false, (sender, args) => PlayAllDownloadedPodcastEpisodes());
+            playAllShows.Margin = new Thickness(8, 0, 0, 0);
+            actionRow.Children.Add(playAllShows);
             var download = CreateActionPill("↓ Download", false, (sender, args) => DownloadSelectedPodcastEpisode());
             download.Margin = new Thickness(8, 0, 0, 0);
             actionRow.Children.Add(download);
@@ -7113,6 +7116,31 @@ namespace Vesper
             _queueIndex = 0;
             PlayTrackAt(0);
             ShowToast("Playing " + queue.Count + " downloaded episodes in feed order");
+        }
+
+        private void PlayAllDownloadedPodcastEpisodes()
+        {
+            var queue = new List<Track>();
+            foreach (var subscription in _podcastSubscriptions.ToList())
+            {
+                foreach (var episode in (subscription.Episodes ?? new List<PodcastEpisode>())
+                    .Where(x => x != null && x.IsDownloaded &&
+                        !string.IsNullOrWhiteSpace(x.LocalFilePath) && File.Exists(x.LocalFilePath)))
+                {
+                    queue.Add(GetOrAddPodcastTrack(episode, subscription));
+                }
+            }
+
+            if (queue.Count == 0)
+            {
+                ShowToast("No downloaded podcast episodes were found");
+                return;
+            }
+
+            _playQueue = queue;
+            _queueIndex = 0;
+            PlayTrackAt(0);
+            ShowToast("Playing " + queue.Count + " downloaded episodes across all shows");
         }
 
         private void BuildSettingsStage()
