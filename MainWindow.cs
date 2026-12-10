@@ -1266,7 +1266,7 @@ namespace Vesper
             {
                 menu.Items.Add(CreateContextSectionHeader("MiniHUD"));
                 var miniSkinMenu = CreateContextItem(VesperIcons.Settings, "MiniHUD Skin", null);
-                foreach (string skinName in new[] { "Glass", "Midnight", "Neon", "Frost", "Ember" })
+                foreach (string skinName in new[] { "Glass", "Midnight", "Neon", "Frost", "Ember", "Minimal", "Winamp", "Xbox", "WMP 10", "iPod", "Alien", "Classic 95", "Carbon", "Ultra Bar" })
                 {
                     string selectedSkin = skinName;
                     miniSkinMenu.Items.Add(CreateContextItem(null, selectedSkin,
@@ -2712,6 +2712,69 @@ namespace Vesper
                     primary = Color.FromRgb(255, 241, 231);
                     secondary = Color.FromRgb(213, 177, 158);
                     break;
+                case "Minimal":
+                    background = Color.FromArgb(235, 12, 11, 20);
+                    border = Color.FromArgb(80, 255, 255, 255);
+                    accent = Color.FromRgb(168, 85, 247);
+                    primary = Color.FromRgb(244, 242, 255);
+                    secondary = Color.FromRgb(154, 148, 174);
+                    break;
+                case "Winamp":
+                    background = Color.FromArgb(250, 20, 23, 20);
+                    border = Color.FromArgb(255, 5, 7, 5);
+                    accent = Color.FromRgb(41, 224, 127);
+                    primary = Color.FromRgb(205, 245, 220);
+                    secondary = Color.FromRgb(133, 178, 147);
+                    break;
+                case "Xbox":
+                    background = Color.FromArgb(248, 222, 227, 233);
+                    border = Color.FromArgb(255, 130, 139, 151);
+                    accent = Color.FromRgb(48, 151, 79);
+                    primary = Color.FromRgb(24, 35, 29);
+                    secondary = Color.FromRgb(77, 89, 82);
+                    break;
+                case "WMP 10":
+                    background = Color.FromArgb(250, 13, 31, 63);
+                    border = Color.FromArgb(255, 36, 92, 158);
+                    accent = Color.FromRgb(255, 142, 44);
+                    primary = Color.FromRgb(238, 246, 255);
+                    secondary = Color.FromRgb(163, 192, 224);
+                    break;
+                case "iPod":
+                    background = Color.FromArgb(250, 215, 219, 224);
+                    border = Color.FromArgb(255, 130, 137, 146);
+                    accent = Color.FromRgb(41, 105, 181);
+                    primary = Color.FromRgb(26, 31, 39);
+                    secondary = Color.FromRgb(74, 82, 94);
+                    break;
+                case "Alien":
+                    background = Color.FromArgb(250, 5, 10, 6);
+                    border = Color.FromArgb(220, 57, 255, 20);
+                    accent = Color.FromRgb(57, 255, 20);
+                    primary = Color.FromRgb(220, 255, 211);
+                    secondary = Color.FromRgb(135, 190, 123);
+                    break;
+                case "Classic 95":
+                    background = Color.FromArgb(255, 192, 192, 192);
+                    border = Color.FromArgb(255, 255, 255, 255);
+                    accent = Color.FromRgb(0, 0, 128);
+                    primary = Color.FromRgb(0, 0, 0);
+                    secondary = Color.FromRgb(48, 48, 48);
+                    break;
+                case "Carbon":
+                    background = Color.FromArgb(250, 25, 25, 25);
+                    border = Color.FromArgb(255, 5, 5, 5);
+                    accent = Color.FromRgb(255, 102, 0);
+                    primary = Color.FromRgb(232, 232, 232);
+                    secondary = Color.FromRgb(160, 160, 160);
+                    break;
+                case "Ultra Bar":
+                    background = Color.FromArgb(246, 10, 9, 18);
+                    border = Color.FromArgb(80, 255, 255, 255);
+                    accent = Color.FromRgb(168, 85, 247);
+                    primary = Color.FromRgb(244, 242, 255);
+                    secondary = Color.FromRgb(170, 160, 190);
+                    break;
                 default:
                     background = Color.FromArgb(232, WpfTheme.IsLightTheme ? (byte)244 : (byte)20,
                         WpfTheme.IsLightTheme ? (byte)247 : (byte)25,
@@ -2725,6 +2788,7 @@ namespace Vesper
                     break;
             }
 
+            _miniHudSkinFrame.CornerRadius = skin == "Ultra Bar" ? new CornerRadius(999) : new CornerRadius(17);
             _miniHudSkinFrame.Background = new SolidColorBrush(background);
             if (_miniHudRoot != null) _miniHudRoot.Opacity = _settings.MiniHudOpacity;
             if (_miniCustomBackgroundImage != null)
@@ -6528,7 +6592,7 @@ namespace Vesper
 
             dispStack.Children.Add(new TextBlock { Text = "Independent MiniHUD Skin", FontSize = 12.5, Foreground = WpfTheme.TextSecondaryBrush, Margin = new Thickness(0, 0, 0, 7) });
             var miniSkinWrap = new WrapPanel { Margin = new Thickness(0, 0, 0, 12) };
-            foreach (string skinName in new[] { "Glass", "Midnight", "Neon", "Frost", "Ember" })
+            foreach (string skinName in new[] { "Glass", "Midnight", "Neon", "Frost", "Ember", "Minimal", "Winamp", "Xbox", "WMP 10", "iPod", "Alien", "Classic 95", "Carbon", "Ultra Bar" })
             {
                 string selectedSkin = skinName;
                 var skinButton = CreateActionPill(selectedSkin, string.Equals(_settings.MiniHudSkin, selectedSkin, StringComparison.OrdinalIgnoreCase), (s, e) =>
