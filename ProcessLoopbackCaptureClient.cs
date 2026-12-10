@@ -28,6 +28,8 @@ namespace Vesper
         private sealed class CaptureStreamMetadata
         {
             [DataMember(Name = "protocol")] public int Protocol { get; set; }
+            [DataMember(Name = "processId")] public int ProcessId { get; set; }
+            [DataMember(Name = "includeProcessTree")] public bool IncludeProcessTree { get; set; }
             [DataMember(Name = "sampleRate")] public int SampleRate { get; set; }
             [DataMember(Name = "channels")] public int Channels { get; set; }
             [DataMember(Name = "sampleFormat")] public string SampleFormat { get; set; }
@@ -104,7 +106,7 @@ namespace Vesper
                 {
                     if (_disposed || !ReferenceEquals(_host, host) || !ReferenceEquals(_stop, stop) || stopToken.IsCancellationRequested)
                         throw new OperationCanceledException("Process capture was stopped while the helper was connecting.", stopToken);
-                    _reader = Task.Run(() => ReadFramesAsync(pipe, stopToken), stopToken);
+                    _reader = Task.Run(() => ReadFramesAsync(pipe, stopToken, processId, includeTree), stopToken);
                 }
             }
             catch
@@ -129,7 +131,7 @@ namespace Vesper
             }
         }
 
-        private async Task ReadFramesAsync(NamedPipeClientStream pipe, CancellationToken cancellationToken)
+        private async Task ReadFramesAsync(NamedPipeClientStream pipe, CancellationToken cancellationToken, int expectedProcessId, bool expectedIncludeTree)
         {
             bool terminalStatusReported = false;
             bool metadataReceived = false;
@@ -168,6 +170,7 @@ namespace Vesper
                             throw new InvalidDataException("Process-capture helper sent invalid stream metadata.", ex);
                         }
                         if (streamMetadata == null || streamMetadata.Protocol != 1 ||
+                            streamMetadata.ProcessId != expectedProcessId || streamMetadata.IncludeProcessTree != expectedIncludeTree ||
                             streamMetadata.SampleRate != 44100 || streamMetadata.Channels != 1 ||
                             !string.Equals(streamMetadata.SampleFormat, "pcm_s16le", StringComparison.Ordinal))
                             throw new InvalidDataException("Process-capture helper stream format or protocol version is unsupported.");
