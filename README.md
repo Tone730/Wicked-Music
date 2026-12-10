@@ -51,6 +51,12 @@ Wicked Music includes a dependency-free Discord Rich Presence bridge. When Disco
 - Discord Rich Presence can be configured directly in Settings: enter your Discord Application ID and choose **Save & Enable Presence**, or disable it from the same card. When Discord desktop is running, your current track and playback state are shared. No bot token is required.
 
 
+## Classic desktop overlay
+
+A separate floating **Classic Desktop Overlay** window is now included alongside the original in-window MiniHUD. It can remain outside the main studio window and provides track title/artist, playback progress and seeking, previous/play-pause/next, volume, a skin selector, always-on-top pinning, windowshade mode, and a one-click return to the studio. Its initial original Wicked Music themes are Winamp 2-inspired, Windows Media Player 10-inspired, iPod Classic-inspired, Windows 95-inspired, and Carbon. The overlay is a separate WPF window in the same application process; it is not a separate executable.
+
+The first overlay milestone uses original theme styling rather than redistributing historical skin artwork. Importing arbitrary Winamp `.wsz` and modern Winamp `.wal` packs is a separate compatibility milestone and is not claimed as implemented yet. Classic Winamp 2 `.wsz` skins and Winamp Modern `.wal` skins are different formats/engines; support for one does not imply support for the other. Existing MiniHUD skins remain available and unchanged.
+
 ## Open-source feature research
 
 These projects are being used as feature references, not as code copied into Wicked Music. Review each project's current license and dependency requirements before considering any source reuse.
@@ -61,7 +67,7 @@ These projects are being used as feature references, not as code copied into Wic
 - [Audacious](https://github.com/audacious-media-player/audacious) — lightweight playback, Winamp skin support, equalizer/effects, visualizers, ReplayGain, and modular input/output plugins.
 - [DeaDBeeF](https://github.com/DeaDBeeF-Player/deadbeef) — waveform seekbar, spectrogram, VU meter, dynamic-range tools, ReplayGain scanner, and fade plugins.
 - [Astra](https://astramusic.dev/) — parametric EQ, ReplayGain, local metadata cleanup, LUFS metering, and configurable audio scopes.
-- [WaveFlow](https://github.com/instazdll/waveflow) — local-first architecture, word-synced lyrics, smart playlists, gapless playback, crossfade modes, and sandboxed WebAssembly plugins.
+- [WaveFlow](https://github.com/instazdll/waveflow) — local-first architecture, word-synced lyrics, smart playlists, gapless playback, crossfade modes, and sandboxed WebAssembly plugins.\n- [Webamp](https://github.com/captbaritone/webamp) — MIT-licensed browser reimplementation of the classic Winamp 2 interface, including main, equalizer, playlist windows, and classic `.wsz` skin loading; useful as a behavior and format reference, not a drop-in WPF control.\n- [qtWasabi](https://github.com/qtWasabi/qtWasabi) — Qt 6 renderer for Winamp Modern `.wal` skins and the Maki scripting model; technically interesting, but its Qt architecture is not a direct fit for this WPF/.NET Framework app.\n- [Rustamp](https://github.com/rust-amp/rustamp) — native Windows Winamp 2.x-style player with classic `.wsz` support, windowshade, docking, and a modern audio pipeline; use as a feature reference pending a full license audit.\n- [WimPyAmp](https://github.com/mikeypdev/wimpyamp) — open-source retro desktop player using Winamp skins; useful for reviewing skin-loader and desktop-player implementation ideas.\n- [Wamp](https://github.com/wishval/wamp) — macOS Winamp 2.x skin renderer with sprite-sheet, bitmap-font, and playlist-color handling; useful format reference, not a Windows/WPF dependency.\n- [SkinSpace](https://github.com/bitm4ncer/SkinSpace) — fan-made Windows Media Player-inspired VLC skins; historical skin artwork remains subject to its original creators’ rights.\n\nNo third-party skin artwork or upstream player code is bundled by these references. Before importing or redistributing any third-party skin, preserve its author/credit and verify the skin’s own redistribution terms; an open-source renderer does not make every skin archive open source.
 
 ## Library intelligence and extension foundations
 
