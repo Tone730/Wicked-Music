@@ -195,6 +195,7 @@ namespace Vesper
         private TextBlock _profileTagLabel;
         private Button _btnMiniToggle;
         private SoundboardWindow _soundboardWindow;
+        private VoiceChangerWindow _voiceChangerWindow;
 
         // Console Capsule Controls
         private Border _playerArtHalo;
@@ -1333,6 +1334,7 @@ namespace Vesper
                 AddNavContextItem(navSub, "Settings", ViewMode.Settings);
                 menu.Items.Add(navSub);
                 menu.Items.Add(CreateContextItem(VesperIcons.AudioWave, "Open Soundboard", () => OpenSoundboard()));
+                menu.Items.Add(CreateContextItem(VesperIcons.AudioWave, "Open Voice Changer", () => OpenVoiceChanger()));
                 menu.Items.Add(CreateContextItem(null, "Open Classic Desktop Overlay", () => OpenClassicOverlay()));
             }
             else
@@ -1480,6 +1482,20 @@ namespace Vesper
             _soundboardWindow.Closed += (s, e) => _soundboardWindow = null;
             _soundboardWindow.Show();
             _soundboardWindow.Activate();
+        }
+
+        private void OpenVoiceChanger()
+        {
+            if (_voiceChangerWindow != null && _voiceChangerWindow.IsVisible)
+            {
+                _voiceChangerWindow.Activate();
+                return;
+            }
+
+            _voiceChangerWindow = new VoiceChangerWindow { Owner = this };
+            _voiceChangerWindow.Closed += (s, e) => _voiceChangerWindow = null;
+            _voiceChangerWindow.Show();
+            _voiceChangerWindow.Activate();
         }
 
         private void AddNavContextItem(ItemsControl menu, string label, ViewMode targetMode)
