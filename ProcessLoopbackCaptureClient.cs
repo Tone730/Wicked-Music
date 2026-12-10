@@ -3,6 +3,8 @@ using System.Diagnostics;
 using System.IO;
 using System.IO.Pipes;
 using System.Text;
+using System.Runtime.Serialization;
+using System.Runtime.Serialization.Json;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -21,6 +23,15 @@ namespace Vesper
         private CancellationTokenSource _stop;
         private Task _reader;
         private bool _disposed;
+
+        [DataContract]
+        private sealed class CaptureStreamMetadata
+        {
+            [DataMember(Name = "protocol")] public int Protocol { get; set; }
+            [DataMember(Name = "sampleRate")] public int SampleRate { get; set; }
+            [DataMember(Name = "channels")] public int Channels { get; set; }
+            [DataMember(Name = "sampleFormat")] public string SampleFormat { get; set; }
+        }
 
         public event Action<byte[]> AudioPacket;
         public event Action<string> StatusChanged;
@@ -145,8 +156,21 @@ namespace Vesper
                         if (metadataReceived || audioReceived || payload.Length == 0)
                             throw new InvalidDataException("Process-capture helper sent duplicate, late, or empty stream metadata.");
                         string metadata = strictUtf8.GetString(payload);
-                        if (!metadata.TrimStart().StartsWith("{", StringComparison.Ordinal))
-                            throw new InvalidDataException("Process-capture helper sent invalid stream metadata.");
+                        CaptureStreamMetadata streamMetadata;
+                        try
+                        {
+                            var serializer = new DataContractJsonSerializer(typeof(CaptureStreamMetadata));
+                            using (var metadataStream = new MemoryStream(payload))
+                                streamMetadata = (CaptureStreamMetadata)serializer.ReadObject(metadataStream);
+                        }
+                        catch (Exception ex)
+                        {
+                            throw new InvalidDataException("Process-capture helper sent invalid stream metadata.", ex);
+                        }
+                        if (streamMetadata == null || streamMetadata.Protocol != 1 ||
+                            streamMetadata.SampleRate != 44100 || streamMetadata.Channels != 1 ||
+                            !string.Equals(streamMetadata.SampleFormat, "pcm_s16le", StringComparison.Ordinal))
+                            throw new InvalidDataException("Process-capture helper stream format or protocol version is unsupported.");
                         metadataReceived = true;
                         RaiseStatus(metadata);
                     }
