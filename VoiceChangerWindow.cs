@@ -217,6 +217,9 @@ namespace Vesper
             [DataMember] public bool NoiseGateEnabled { get; set; }
             [DataMember] public bool CompressorEnabled { get; set; }
             [DataMember] public bool LimiterEnabled { get; set; }
+            [DataMember] public int GateThresholdMilli { get; set; }
+            [DataMember] public int CompressorThresholdPercent { get; set; }
+            [DataMember] public int CompressorRatio { get; set; }
             [DataMember] public List<RoutedChannelProfile> RoutedChannels { get; set; }
         }
 
