@@ -96,3 +96,8 @@ The current playback engine is still WPF MediaPlayer. A local-file audio analyze
 ## Podcast feed foundation
 
 The codebase now includes a local-first RSS 2.0 and Atom feed service in `PodcastFeedService.cs`. It can parse podcast metadata and audio enclosures, persist subscriptions in `%AppData%\\Vesper\\Podcasts\\podcasts.json`, refresh feeds over HTTP/HTTPS, and download individual episodes for offline use. Feed parsing disables DTDs and external XML resolution, caps feed documents at 5 MB and episode lists at 500 per feed, and accepts only HTTP/HTTPS feed, enclosure, and image links. Episode downloads are capped at 1 GB. This is a service-layer foundation only: a podcast browsing/subscription window, OPML import/export, download manager UI, and integration into the playback queue are still to be built and tested; do not treat podcast subscriptions as a finished user-facing feature yet.
+
+
+### Podcast subscriptions and offline episodes
+
+The Podcasts section now has a user-facing RSS/Atom subscription screen: paste a feed URL, subscribe, refresh a show, browse episode titles/descriptions, download an episode, and play a downloaded episode through the existing player. OPML subscription import/export is also available. Subscriptions and downloaded episode metadata are stored under `%AppData%\\Vesper\\Podcasts`; downloaded audio is stored in its `Downloads` subfolder. Refreshing a feed preserves existing local downloads when episode IDs or audio URLs still match. The Windows CI build passed for the initial podcast interface; the later OPML controls and follow-up fixes are undergoing separate CI validation. No Windows desktop runtime test has been performed yet.
