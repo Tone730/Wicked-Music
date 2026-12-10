@@ -114,6 +114,7 @@ namespace Vesper
             [DataMember] public bool PushToTalkEnabled { get; set; }
             [DataMember] public bool NoiseGateEnabled { get; set; }
             [DataMember] public bool CompressorEnabled { get; set; }
+            [DataMember] public List<RoutedChannelProfile> RoutedChannels { get; set; }
         }
 
         [DataContract]
@@ -135,6 +136,19 @@ namespace Vesper
             [DataMember] public bool PushToTalkEnabled { get; set; }
             [DataMember] public bool NoiseGateEnabled { get; set; }
             [DataMember] public bool CompressorEnabled { get; set; }
+            [DataMember] public List<RoutedChannelProfile> RoutedChannels { get; set; }
+        }
+
+        [DataContract]
+        private sealed class RoutedChannelProfile
+        {
+            [DataMember] public string Name { get; set; }
+            [DataMember] public string DeviceName { get; set; }
+            [DataMember] public int GainMilli { get; set; }
+            [DataMember] public bool Muted { get; set; }
+            [DataMember] public bool Solo { get; set; }
+            [DataMember] public bool ToHeadphones { get; set; }
+            [DataMember] public bool ToStream { get; set; }
         }
 
         private sealed class AudioDevice
@@ -282,6 +296,17 @@ namespace Vesper
                 channel.Headphones.Unchecked += (sender, args) => channel.ToHeadphones = false;
                 channel.Stream.Checked += (sender, args) => channel.ToStream = true;
                 channel.Stream.Unchecked += (sender, args) => channel.ToStream = false;
+                channel.DevicePicker.SelectionChanged += (sender, args) => SaveSettings();
+                channel.Level.LostMouseCapture += (sender, args) => SaveSettings();
+                channel.Level.LostKeyboardFocus += (sender, args) => SaveSettings();
+                channel.Mute.Checked += (sender, args) => SaveSettings();
+                channel.Mute.Unchecked += (sender, args) => SaveSettings();
+                channel.Solo.Checked += (sender, args) => SaveSettings();
+                channel.Solo.Unchecked += (sender, args) => SaveSettings();
+                channel.Headphones.Checked += (sender, args) => SaveSettings();
+                channel.Headphones.Unchecked += (sender, args) => SaveSettings();
+                channel.Stream.Checked += (sender, args) => SaveSettings();
+                channel.Stream.Unchecked += (sender, args) => SaveSettings();
                 channelToggles.Children.Add(channel.Mute);
                 channelToggles.Children.Add(channel.Solo);
                 channelToggles.Children.Add(channel.Headphones);
@@ -387,6 +412,46 @@ namespace Vesper
             Closed += (s, e) => { _pushToTalkHeld = false; SaveSettings(); SaveProfiles(); _closing = true; Stop(); };
         }
 
+        private List<RoutedChannelProfile> GetRoutedChannelSettings()
+        {
+            return _routedChannels.Select(channel => new RoutedChannelProfile
+            {
+                Name = channel.Name,
+                DeviceName = (channel.DevicePicker.SelectedItem as AudioDevice)?.Name,
+                GainMilli = channel.GainMilli,
+                Muted = channel.IsMuted,
+                Solo = channel.IsSolo,
+                ToHeadphones = channel.ToHeadphones,
+                ToStream = channel.ToStream
+            }).ToList();
+        }
+
+        private bool ApplyRoutedChannelSettings(List<RoutedChannelProfile> saved)
+        {
+            if (saved == null) return false;
+            bool missingDevice = false;
+            foreach (var channel in _routedChannels)
+            {
+                var item = saved.FirstOrDefault(x => x != null && string.Equals(x.Name, channel.Name, StringComparison.OrdinalIgnoreCase));
+                if (item == null) continue;
+                var device = channel.DevicePicker.Items.OfType<AudioDevice>().FirstOrDefault(d =>
+                    string.Equals(d.Name, item.DeviceName, StringComparison.OrdinalIgnoreCase));
+                if (device != null) channel.DevicePicker.SelectedItem = device;
+                else if (!string.IsNullOrWhiteSpace(item.DeviceName)) missingDevice = true;
+                channel.Level.Value = Math.Max(channel.Level.Minimum, Math.Min(channel.Level.Maximum, item.GainMilli / 10.0));
+                channel.GainMilli = (int)Math.Round(channel.Level.Value * 10.0);
+                channel.Mute.IsChecked = item.Muted;
+                channel.IsMuted = item.Muted;
+                channel.Solo.IsChecked = item.Solo;
+                channel.IsSolo = item.Solo;
+                channel.Headphones.IsChecked = item.ToHeadphones;
+                channel.ToHeadphones = item.ToHeadphones;
+                channel.Stream.IsChecked = item.ToStream;
+                channel.ToStream = item.ToStream;
+            }
+            return missingDevice;
+        }
+
         private void LoadSettings()
         {
             _loadingSettings = true;
@@ -425,6 +490,8 @@ namespace Vesper
                             _compressorEnabled = settings.CompressorEnabled;
                             _noiseGateToggle.IsChecked = _noiseGateEnabled;
                             _compressorToggle.IsChecked = _compressorEnabled;
+                            if (settings.RoutedChannels != null && ApplyRoutedChannelSettings(settings.RoutedChannels))
+                                _statusText("Some saved auxiliary input devices are unavailable; their current selections were retained.");
                         }
                     }
                 }
@@ -510,6 +577,7 @@ namespace Vesper
             profile.PushToTalkEnabled = _pushToTalkEnabled;
             profile.NoiseGateEnabled = _noiseGateEnabled;
             profile.CompressorEnabled = _compressorEnabled;
+            profile.RoutedChannels = GetRoutedChannelSettings();
             SaveProfiles();
             RefreshProfilePicker(name);
             _statusText("Saved audio profile: " + name);
@@ -548,6 +616,7 @@ namespace Vesper
                 _compressorEnabled = profile.CompressorEnabled;
                 _noiseGateToggle.IsChecked = _noiseGateEnabled;
                 _compressorToggle.IsChecked = _compressorEnabled;
+                bool missingRoutedDevice = ApplyRoutedChannelSettings(profile.RoutedChannels);
                 var streamDevice = _streamOutputPicker.Items.OfType<AudioDevice>().FirstOrDefault(d => string.Equals(d.Name, profile.StreamDevice, StringComparison.OrdinalIgnoreCase));
                 if (streamDevice != null) _streamOutputPicker.SelectedItem = streamDevice;
                 _selectedEffect = _effectPicker.SelectedItem as string ?? "Clean";
@@ -556,7 +625,8 @@ namespace Vesper
                 _statusText("Loaded audio profile: " + profile.Name +
                     (inputDevice == null && !string.IsNullOrWhiteSpace(profile.InputDevice) ? " (saved microphone unavailable; current device retained)" : string.Empty) +
                     (headphoneDevice == null && !string.IsNullOrWhiteSpace(profile.OutputDevice) ? " (saved headphone output unavailable; current device retained)" : string.Empty) +
-                    (streamDevice == null && !string.IsNullOrWhiteSpace(profile.StreamDevice) ? " (saved stream output unavailable; current device retained)" : string.Empty));
+                    (streamDevice == null && !string.IsNullOrWhiteSpace(profile.StreamDevice) ? " (saved stream output unavailable; current device retained)" : string.Empty) +
+                    (missingRoutedDevice ? " (one or more saved auxiliary inputs unavailable; current selections retained)" : string.Empty));
             }
             finally { _loadingSettings = false; }
             SaveSettings();
@@ -723,7 +793,8 @@ namespace Vesper
                     StreamMuted = _streamMuted,
                     PushToTalkEnabled = _pushToTalkEnabled,
                     NoiseGateEnabled = _noiseGateEnabled,
-                    CompressorEnabled = _compressorEnabled
+                    CompressorEnabled = _compressorEnabled,
+                    RoutedChannels = GetRoutedChannelSettings()
                 };
                 using (var stream = File.Create(SettingsPath))
                 {
