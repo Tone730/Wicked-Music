@@ -20,6 +20,33 @@ namespace Vesper
             AddIfMissing(library, "smart-top-rated", "Top Rated", "Tracks rated 4 stars or higher", "rating", "4");
             AddIfMissing(library, "smart-most-played", "Most Played", "Your most-played tracks", "plays", "1");
             AddIfMissing(library, "smart-recently-played", "Recently Played", "Tracks played in the last 30 days", "recent", "30");
+            AddIfMissing(library, "smart-unrated", "Unrated", "Tracks without a personal rating", "unrated", "0");
+            AddIfMissing(library, "smart-never-played", "Never Played", "Tracks not yet played", "neverplayed", "0");
+
+            var sourceTracks = (library.Tracks ?? new List<Track>()).Where(t => t != null).ToList();
+            var years = sourceTracks.Where(t => t.Year > 0).Select(t => t.Year).Distinct().OrderByDescending(y => y);
+            foreach (int year in years)
+                AddIfMissing(library, "smart-year-" + year, year + " Collection", "Tracks released in " + year, "year", year.ToString());
+
+            var albumArtists = sourceTracks
+                .Select(t => string.IsNullOrWhiteSpace(t.AlbumArtist) ? t.Artist : t.AlbumArtist)
+                .Where(a => !string.IsNullOrWhiteSpace(a))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .OrderBy(a => a, StringComparer.OrdinalIgnoreCase);
+            foreach (string albumArtist in albumArtists)
+                AddIfMissing(library, "smart-album-artist-" + MakeSlug(albumArtist),
+                    albumArtist + " Albums", "Albums by " + albumArtist, "albumartist", albumArtist);
+
+            var albums = sourceTracks.Where(t => !string.IsNullOrWhiteSpace(t.Album))
+                .GroupBy(t => (string.IsNullOrWhiteSpace(t.AlbumArtist) ? t.Artist : t.AlbumArtist) + "||" + t.Album,
+                    StringComparer.OrdinalIgnoreCase);
+            foreach (var album in albums)
+            {
+                string[] parts = album.Key.Split(new[] { "||" }, StringSplitOptions.None);
+                if (parts.Length != 2 || string.IsNullOrWhiteSpace(parts[0])) continue;
+                AddIfMissing(library, "smart-album-" + MakeSlug(album.Key),
+                    parts[0] + " — " + parts[1], "Tracks from " + parts[1] + " by " + parts[0], "album", album.Key);
+            }
 
             var genres = (library.Tracks ?? new List<Track>())
                 .Where(t => t != null && !string.IsNullOrWhiteSpace(t.Genre))
@@ -74,6 +101,29 @@ namespace Vesper
                     return tracks.Where(t => string.Equals((t.Genre ?? string.Empty).Trim(),
                         (playlist.SmartRuleValue ?? string.Empty).Trim(), StringComparison.OrdinalIgnoreCase))
                         .OrderBy(t => t.Artist).ThenBy(t => t.Title).ToList();
+                case "unrated":
+                    return tracks.Where(t => t.UserRating <= 0)
+                        .OrderBy(t => t.Artist).ThenBy(t => t.Album).ThenBy(t => t.Title).ToList();
+                case "neverplayed":
+                    return tracks.Where(t => t.TimesPlayed <= 0)
+                        .OrderBy(t => t.Artist).ThenBy(t => t.Album).ThenBy(t => t.Title).ToList();
+                case "year":
+                    int year = ParseInt(playlist.SmartRuleValue, 0);
+                    return tracks.Where(t => t.Year == year && year > 0)
+                        .OrderBy(t => t.AlbumArtist ?? t.Artist).ThenBy(t => t.Album).ThenBy(t => t.TrackNumber).ToList();
+                case "albumartist":
+                    return tracks.Where(t => string.Equals(
+                        (string.IsNullOrWhiteSpace(t.AlbumArtist) ? t.Artist : t.AlbumArtist) ?? string.Empty,
+                        playlist.SmartRuleValue ?? string.Empty, StringComparison.OrdinalIgnoreCase))
+                        .OrderByDescending(t => t.Year).ThenBy(t => t.Album).ThenBy(t => t.TrackNumber).ToList();
+                case "album":
+                    string[] albumParts = (playlist.SmartRuleValue ?? string.Empty).Split(new[] { "||" }, StringSplitOptions.None);
+                    if (albumParts.Length != 2) return new List<Track>();
+                    return tracks.Where(t =>
+                        string.Equals((string.IsNullOrWhiteSpace(t.AlbumArtist) ? t.Artist : t.AlbumArtist) ?? string.Empty,
+                            albumParts[0], StringComparison.OrdinalIgnoreCase) &&
+                        string.Equals(t.Album ?? string.Empty, albumParts[1], StringComparison.OrdinalIgnoreCase))
+                        .OrderBy(t => t.DiscNumber).ThenBy(t => t.TrackNumber).ThenBy(t => t.Title).ToList();
                 default:
                     return new List<Track>();
             }
