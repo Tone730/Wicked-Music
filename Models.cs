@@ -315,6 +315,7 @@ namespace Vesper
         public bool HasSynced { get; set; }
         public List<LyricLine> Lines { get; set; }
         public string PlainText { get; set; }
+        public string Provider { get; set; }
 
         public LyricsResult()
         {
@@ -1699,7 +1700,9 @@ namespace Vesper
 
             ThreadPool.QueueUserWorkItem(_ =>
             {
-                LyricsResult result = FetchByArtistAndTitle(track.Artist, track.Title);
+                LyricsResult result = FetchLocalSidecar(track);
+                if (result == null)
+                    result = FetchByArtistAndTitle(track.Artist, track.Title);
                 // Cache successful results only. A temporary network failure must not
                 // make a track appear to have no lyrics for the rest of this session.
                 if (result != null)
@@ -1743,6 +1746,35 @@ namespace Vesper
                 catch { }
                 onLoaded(result);
             });
+        }
+
+        private static LyricsResult FetchLocalSidecar(Track track)
+        {
+            if (track == null || string.IsNullOrWhiteSpace(track.FilePath)) return null;
+            try
+            {
+                string audioPath = Path.GetFullPath(track.FilePath);
+                string[] candidates =
+                {
+                    Path.ChangeExtension(audioPath, ".lrc"),
+                    audioPath + ".lrc"
+                };
+
+                foreach (string lrcPath in candidates.Distinct(StringComparer.OrdinalIgnoreCase))
+                {
+                    if (!File.Exists(lrcPath)) continue;
+                    string text = File.ReadAllText(lrcPath);
+                    if (string.IsNullOrWhiteSpace(text)) continue;
+                    var parsed = ParseLrcItem(new LrcLibItem { SyncedLyrics = text });
+                    if (parsed != null && parsed.HasSynced)
+                    {
+                        parsed.Provider = "Local LRC";
+                        return parsed;
+                    }
+                }
+            }
+            catch { }
+            return null;
         }
 
         private static LyricsResult FetchByArtistAndTitle(string rawArtist, string rawTitle)
@@ -1813,7 +1845,7 @@ namespace Vesper
                     var ser = new DataContractJsonSerializer(typeof(LyricsOvhResponse));
                     var payload = ser.ReadObject(stream) as LyricsOvhResponse;
                     if (payload == null || string.IsNullOrWhiteSpace(payload.Lyrics)) return null;
-                    return new LyricsResult { PlainText = payload.Lyrics.Trim(), HasSynced = false };
+                    return new LyricsResult { PlainText = payload.Lyrics.Trim(), HasSynced = false, Provider = "lyrics.ovh" };
                 }
             }
             catch { return null; }
@@ -1874,7 +1906,7 @@ namespace Vesper
             if (item == null) return null;
             if (string.IsNullOrWhiteSpace(item.SyncedLyrics) && string.IsNullOrWhiteSpace(item.PlainLyrics)) return null;
 
-            var res = new LyricsResult { PlainText = item.PlainLyrics };
+            var res = new LyricsResult { PlainText = item.PlainLyrics, Provider = "LRCLIB" };
             if (!string.IsNullOrWhiteSpace(item.SyncedLyrics))
             {
                 foreach (string rawLine in item.SyncedLyrics.Split('\n'))
