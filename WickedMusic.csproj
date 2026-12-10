@@ -47,6 +47,7 @@
     <Compile Include="AssemblyInfo.cs" />
     <Compile Include="AudioAnalysisService.cs" />
     <Compile Include="AudioEngine.cs" />
+    <Compile Include="ClassicOverlayWindow.cs" />
     <Compile Include="DiscordRichPresenceService.cs" />
     <Compile Include="ExtensibilityServices.cs" />
     <Compile Include="MainWindow.cs" />
