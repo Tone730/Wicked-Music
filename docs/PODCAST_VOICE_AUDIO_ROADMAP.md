@@ -21,7 +21,7 @@ Research: PinePods (https://github.com/madeofpendletonwool/PinePods) for broad p
 
 ## 2. Custom soundboard studio
 
-The current soundboard has a local clip library with import, rename, play/stop, volume, and per-clip keyboard shortcuts. It currently uses a single WPF MediaPlayer path; it is not yet a multi-board, multi-clip live mixer or virtual microphone.
+The current soundboard has named boards, local clip import, rename/search, per-clip keyboard shortcuts, up to 12 overlapping WPF MediaPlayer instances, shared volume, and stop-all. Eight original synthesized starter effects are generated locally on first launch. It is not yet a per-pad DSP mixer, global-hotkey service, MIDI/controller surface, or virtual microphone.
 
 Next requirements:
 - Multiple named boards (Gaming, Stream, Voice Chat, Memes, Custom, etc.); create, rename, duplicate, export, import, and delete boards without unexpectedly deleting source audio.
