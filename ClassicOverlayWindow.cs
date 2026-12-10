@@ -154,7 +154,7 @@ namespace Vesper
                 else { _fxTimer.Stop(); _audioReactive.Stop(); foreach (var bar in _spectrumBars) bar.Height = 0; }
             };
             headerActions.Children.Add(effectsButton);
-            _skinPicker = new ComboBox { Width = 145, Height = 21, FontSize = 10, Margin = new Thickness(0, 0, 5, 0), ItemsSource = SkinNames };
+            _skinPicker = new ComboBox { Width = 145, Height = 21, FontSize = 10, Margin = new Thickness(0, 0, 5, 0), ItemsSource = SkinNames.Concat(CreatorStudioStore.LoadSkins().Select(x => "Custom: " + x.Name)).ToList() };
             _skinPicker.SelectionChanged += (s, e) =>
             {
                 if (_skinPicker.SelectedItem == null) return;
@@ -364,6 +364,31 @@ namespace Vesper
                     bg = Color.FromRgb(39, 28, 12); fg = Color.FromRgb(255, 242, 209); secondaryColor = Color.FromRgb(203, 171, 111); borderColor = Color.FromRgb(130, 94, 38); accentColor = Color.FromRgb(255, 197, 74); break;
                 default:
                     bg = Color.FromRgb(25, 28, 31); fg = Color.FromRgb(218, 224, 226); secondaryColor = Color.FromRgb(145, 158, 165); borderColor = Color.FromRgb(94, 112, 121); accentColor = Color.FromRgb(127, 211, 79); fontName = "Consolas"; break;
+            }
+
+            if (skin.StartsWith("Custom: ", StringComparison.Ordinal))
+            {
+                var customSkin = CreatorStudioStore.FindSkin(skin.Substring(8));
+                if (customSkin != null)
+                {
+                    Color parsed;
+                    if (TryParseHexColor(customSkin.Background, out parsed)) bg = parsed;
+                    if (TryParseHexColor(customSkin.Foreground, out parsed)) fg = parsed;
+                    if (TryParseHexColor(customSkin.Secondary, out parsed)) secondaryColor = parsed;
+                    if (TryParseHexColor(customSkin.Border, out parsed)) borderColor = parsed;
+                    if (TryParseHexColor(customSkin.Accent, out parsed)) accentColor = parsed;
+                    if (!string.IsNullOrWhiteSpace(customSkin.Font)) fontName = customSkin.Font;
+                    Opacity = Clamp(customSkin.Opacity / 100.0, 0.35, 1.0);
+                    if (_fxModePicker != null && !string.IsNullOrWhiteSpace(customSkin.Vfx))
+                    {
+                        string mode = customSkin.Vfx == "Neon Wave" ? "Neon Wave" :
+                            customSkin.Vfx == "Orbit Rings" ? "Orbit Rings" :
+                            customSkin.Vfx == "Digital Rain" ? "Digital Rain" :
+                            customSkin.Vfx == "Pulse Grid" ? "Pulse Grid" : "Spectrum";
+                        _fxModePicker.SelectedItem = mode;
+                        _settings.ClassicOverlayEffectMode = mode;
+                    }
+                }
             }
 
             Color customAccent;
