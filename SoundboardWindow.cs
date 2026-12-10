@@ -104,6 +104,14 @@ namespace Vesper
             var createBoard = MakeButton("＋ Board", false);
             createBoard.Click += (s, e) => CreateBoard();
             actions.Children.Add(createBoard);
+            var renameBoard = MakeButton("Rename", false);
+            renameBoard.ToolTip = "Rename the selected soundboard without moving or deleting its audio";
+            renameBoard.Click += (s, e) => RenameCurrentBoard();
+            actions.Children.Add(renameBoard);
+            var deleteBoard = MakeButton("Delete board", false);
+            deleteBoard.ToolTip = "Delete this board and move its sounds to Default; audio files are preserved";
+            deleteBoard.Click += (s, e) => DeleteCurrentBoard();
+            actions.Children.Add(deleteBoard);
             actions.Children.Add(new TextBlock { Text = "Volume", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 6, 0), Foreground = WpfTheme.TextSecondaryBrush });
             _volume = new Slider { Minimum = 0, Maximum = 100, Value = 85, Width = 82, VerticalAlignment = VerticalAlignment.Center };
             _volume.ValueChanged += (s, e) =>
@@ -439,6 +447,65 @@ namespace Vesper
             SaveClips();
             RenderClips();
             _status.Text = "Created board: " + name;
+        }
+
+        private void RenameCurrentBoard()
+        {
+            if (string.Equals(_currentBoard, "Default", StringComparison.OrdinalIgnoreCase))
+            {
+                _status.Text = "The Default board is protected and cannot be renamed.";
+                return;
+            }
+            string name = (_newBoardName == null ? string.Empty : _newBoardName.Text ?? string.Empty).Trim();
+            if (string.IsNullOrWhiteSpace(name)) { _status.Text = "Enter the new board name first."; return; }
+            if (name.Length > 32) name = name.Substring(0, 32);
+            if (_boards.Contains(name, StringComparer.OrdinalIgnoreCase))
+            {
+                _status.Text = "A board with that name already exists.";
+                return;
+            }
+
+            string oldName = _currentBoard;
+            for (int i = 0; i < _clips.Count; i++)
+                if (string.Equals(_clips[i].BoardName ?? "Default", oldName, StringComparison.OrdinalIgnoreCase))
+                    _clips[i].BoardName = name;
+            int boardIndex = _boards.FindIndex(b => string.Equals(b, oldName, StringComparison.OrdinalIgnoreCase));
+            if (boardIndex >= 0) _boards[boardIndex] = name;
+            _currentBoard = name;
+            _boardPicker.ItemsSource = null;
+            _boardPicker.ItemsSource = _boards;
+            _boardPicker.SelectedItem = name;
+            _newBoardName.Clear();
+            SaveClips();
+            RenderClips();
+            _status.Text = "Renamed board to " + name + ". Audio files were left untouched.";
+        }
+
+        private void DeleteCurrentBoard()
+        {
+            if (string.Equals(_currentBoard, "Default", StringComparison.OrdinalIgnoreCase))
+            {
+                _status.Text = "The Default board is protected and cannot be deleted.";
+                return;
+            }
+            var answer = MessageBox.Show(
+                "Delete the board '" + _currentBoard + "'? Its sounds will be moved to Default. No audio files will be deleted.",
+                "Delete soundboard", MessageBoxButton.YesNo, MessageBoxImage.Warning);
+            if (answer != MessageBoxResult.Yes) return;
+
+            string removedName = _currentBoard;
+            foreach (var clip in _clips)
+                if (string.Equals(clip.BoardName ?? "Default", removedName, StringComparison.OrdinalIgnoreCase))
+                    clip.BoardName = "Default";
+            _boards.RemoveAll(b => string.Equals(b, removedName, StringComparison.OrdinalIgnoreCase));
+            if (!_boards.Contains("Default", StringComparer.OrdinalIgnoreCase)) _boards.Insert(0, "Default");
+            _currentBoard = "Default";
+            _boardPicker.ItemsSource = null;
+            _boardPicker.ItemsSource = _boards;
+            _boardPicker.SelectedItem = "Default";
+            SaveClips();
+            RenderClips();
+            _status.Text = "Deleted board. Its sounds were moved to Default; audio files were preserved.";
         }
 
         private void EnsureStarterSounds()
