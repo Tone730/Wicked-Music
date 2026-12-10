@@ -64,6 +64,7 @@ namespace Vesper
         private ListBox _podcastEpisodeList;
         private ComboBox _podcastSubscriptionPicker;
         private TextBox _podcastFeedUrlBox;
+        private TextBox _podcastSearchBox;
         private TextBlock _podcastStatusText;
         private AppSettings _settings;
         private readonly AudioEngine _audio;
@@ -6712,6 +6713,22 @@ namespace Vesper
             };
             _stageStack.Children.Add(_podcastStatusText);
 
+            _podcastSearchBox = new TextBox
+            {
+                Height = 34,
+                Padding = new Thickness(10, 7, 10, 7),
+                FontSize = 11.5,
+                Foreground = WpfTheme.TextPrimaryBrush,
+                Background = WpfTheme.InputSurfaceBrush,
+                BorderBrush = WpfTheme.HairlineBrush,
+                BorderThickness = new Thickness(1),
+                VerticalContentAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(0, 0, 0, 8),
+                ToolTip = "Search this show's episode titles and descriptions"
+            };
+            _podcastSearchBox.TextChanged += (sender, args) => RefreshPodcastEpisodes();
+            _stageStack.Children.Add(_podcastSearchBox);
+
             _podcastEpisodeList = new ListBox
             {
                 MinHeight = 260,
@@ -6934,11 +6951,21 @@ namespace Vesper
         private void RefreshPodcastEpisodes()
         {
             if (_podcastEpisodeList == null) return;
-            _podcastEpisodeList.ItemsSource = _selectedPodcast == null ? null : _selectedPodcast.Episodes;
+            var episodes = _selectedPodcast == null
+                ? new List<PodcastEpisode>()
+                : (_selectedPodcast.Episodes ?? new List<PodcastEpisode>());
+            string query = _podcastSearchBox == null ? "" : _podcastSearchBox.Text.Trim();
+            var visible = string.IsNullOrWhiteSpace(query) ? episodes : episodes.Where(x =>
+                x != null &&
+                ((x.Title ?? "").IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0 ||
+                 (x.Description ?? "").IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0)).ToList();
+            _podcastEpisodeList.ItemsSource = visible;
             if (_podcastStatusText != null)
                 _podcastStatusText.Text = _selectedPodcast == null
                     ? "No subscriptions yet. Paste a feed URL above to get started."
-                    : _selectedPodcast.Episodes.Count + " episodes • " + _selectedPodcast.Title;
+                    : (string.IsNullOrWhiteSpace(query)
+                        ? episodes.Count + " episodes • " + _selectedPodcast.Title
+                        : visible.Count + " of " + episodes.Count + " episodes match • " + _selectedPodcast.Title);
         }
 
         private void SetPodcastStatus(string message)
