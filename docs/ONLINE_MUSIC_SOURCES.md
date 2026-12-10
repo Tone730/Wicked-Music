@@ -26,7 +26,7 @@ The SoundCloud and external-source download path validates HTTP/HTTPS URLs, uses
 - **Jellyfin:** separate user-authorized server integration; do not conflate it with the Subsonic API.
 - **Jamendo:** possible catalog integration subject to a registered client ID and the provider's applicable usage terms.
 - **ListenBrainz / MusicBrainz:** discovery, scrobbling, and metadata enrichment—not a full music-streaming catalog.
-- **Bandcamp / Mixcloud / Audiomack:** yt-dlp can support user-supplied public media URLs where the current extractor allows it; do not claim broad search integration until a supported search API/prefix is verified and tested.
+- **Bandcamp / Mixcloud / Audiomack and other yt-dlp extractors:** users can paste a public media URL into the Wicked Music search field; the app asks the installed yt-dlp to resolve metadata, then uses the same external-source cache/playback path. This is URL-based, not catalog search, and support varies by extractor/version.
 - **Spotify, Apple Music full playback, TIDAL, Qobuz:** require provider-approved authorization and applicable subscriptions/terms. No credentials, premium entitlements, or DRM circumvention are included.
 
 ## Engineering guardrails
