@@ -70,7 +70,8 @@ namespace Vesper
         {
             var root = new DockPanel { Margin = new Thickness(22) };
             var header = new StackPanel { Margin = new Thickness(0, 0, 0, 14) };
-            header.Children.Add(new TextBlock { Text = "WICKED CREATOR STUDIO", FontSize = 23, FontWeight = FontWeights.Bold, Foreground = WpfTheme.TextPrimaryBrush });
+            header.Children.Add(new TextBlock { Text = "WICKED CREATOR STUDIO", FontSize = 24, FontWeight = FontWeights.Bold, Foreground = new SolidColorBrush(Color.FromRgb(255, 112, 82)) });
+            header.Children.Add(new TextBlock { Text = "CREATIVE SYSTEMS // PROFILE • SKINS • MEDIA", FontSize = 9, FontWeight = FontWeights.Bold, Foreground = new SolidColorBrush(Color.FromRgb(73, 220, 255)), Margin = new Thickness(0, 3, 0, 0) });
             header.Children.Add(new TextBlock { Text = "Build a personal look, save your media, and design your own player skins — all stored locally.", FontSize = 12, Foreground = WpfTheme.TextMutedBrush, Margin = new Thickness(0, 4, 0, 0) });
             DockPanel.SetDock(header, Dock.Top);
             root.Children.Add(header);
@@ -81,7 +82,15 @@ namespace Vesper
             tabs.Items.Add(BuildVaultTab());
             tabs.Items.Add(BuildPremiumTab());
             root.Children.Add(tabs);
-            Content = root;
+            Content = new Border
+            {
+                Child = root,
+                Padding = new Thickness(2),
+                CornerRadius = new CornerRadius(18),
+                BorderThickness = new Thickness(1),
+                BorderBrush = new LinearGradientBrush(Color.FromRgb(69, 218, 255), Color.FromRgb(255, 92, 70), 35),
+                Background = new LinearGradientBrush(Color.FromRgb(18, 23, 37), Color.FromRgb(35, 19, 32), 35)
+            };
         }
 
         private TabItem BuildProfileTab()
