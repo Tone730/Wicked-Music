@@ -115,3 +115,10 @@ The Classic Desktop Overlay's Spectrum and Neon Wave modes now use NAudio WASAPI
 
 
 The Classic Desktop Overlay includes 50 built-in visual themes, plus saved custom Creator Studio skins; the 14 MiniHUD presets remain separate.
+
+
+### Live microphone voice effects
+
+The Voice Changer window is available from the app context menu. It captures a selected Windows microphone through NAudio, applies local real-time Clean, Robot, Radio, or Monster processing, and can monitor the processed signal through the default Windows playback device. Input gain is adjustable, and capture/playback are stopped and disposed when the window closes. Use headphones to prevent acoustic feedback.
+
+**Important integration boundary:** this first microphone module is a live effects monitor, not a system-wide virtual microphone driver. It does not yet appear as a selectable microphone in Discord, games, or other applications. That requires a virtual audio endpoint/driver or a supported virtual-cable integration, plus device-routing validation on Windows. The current effects are modulation/filter/saturation effects; they are not pitch-shifting. Actual microphone hardware and Windows privacy behavior still require desktop runtime testing.
