@@ -494,7 +494,10 @@ namespace Vesper
                 _selectedEffect = _effectPicker.SelectedItem as string ?? "Clean";
                 _gainMilli = (int)Math.Round(_gain.Value * 1000.0);
                 _mixPercent = (int)Math.Round(_mix.Value);
-                _statusText("Loaded audio profile: " + profile.Name + (inputDevice == null && !string.IsNullOrWhiteSpace(profile.InputDevice) ? " (saved microphone unavailable; current device retained)" : string.Empty) + (headphoneDevice == null && !string.IsNullOrWhiteSpace(profile.OutputDevice) ? " (saved headphone output unavailable; current device retained)" : string.Empty));
+                _statusText("Loaded audio profile: " + profile.Name +
+                    (inputDevice == null && !string.IsNullOrWhiteSpace(profile.InputDevice) ? " (saved microphone unavailable; current device retained)" : string.Empty) +
+                    (headphoneDevice == null && !string.IsNullOrWhiteSpace(profile.OutputDevice) ? " (saved headphone output unavailable; current device retained)" : string.Empty) +
+                    (streamDevice == null && !string.IsNullOrWhiteSpace(profile.StreamDevice) ? " (saved stream output unavailable; current device retained)" : string.Empty));
             }
             finally { _loadingSettings = false; }
             SaveSettings();
