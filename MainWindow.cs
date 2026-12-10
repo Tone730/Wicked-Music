@@ -7010,11 +7010,11 @@ namespace Vesper
 
         private Track GetOrAddPodcastTrack(PodcastEpisode episode, PodcastSubscription subscription)
         {
-            string fullPath = Path.GetFullPath(episode.LocalFilePath);
+            string fullPath = System.IO.Path.GetFullPath(episode.LocalFilePath);
             var existing = _library.Tracks.FirstOrDefault(x =>
             {
                 if (x == null || string.IsNullOrWhiteSpace(x.FilePath)) return false;
-                try { return string.Equals(Path.GetFullPath(x.FilePath), fullPath, StringComparison.OrdinalIgnoreCase); }
+                try { return string.Equals(System.IO.Path.GetFullPath(x.FilePath), fullPath, StringComparison.OrdinalIgnoreCase); }
                 catch { return false; }
             });
             if (existing != null) return existing;
