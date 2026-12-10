@@ -18,6 +18,8 @@ namespace Vesper
         private readonly Slider _mix;
         private readonly CheckBox _monitor;
         private readonly TextBlock _status;
+        private readonly ProgressBar _inputLevel;
+        private int _lastMeterUpdate;
         private WaveInEvent _capture;
         private WaveOutEvent _output;
         private BufferedWaveProvider _buffer;
@@ -76,6 +78,10 @@ namespace Vesper
             _effectPicker.SelectedIndex = 0;
             _effectPicker.SelectionChanged += (s, e) => _selectedEffect = _effectPicker.SelectedItem as string ?? "Clean";
             root.Children.Add(_effectPicker);
+
+            root.Children.Add(Label("LIVE INPUT LEVEL"));
+            _inputLevel = new ProgressBar { Minimum = 0, Maximum = 100, Height = 12, Margin = new Thickness(0, 6, 0, 12), Value = 0 };
+            root.Children.Add(_inputLevel);
 
             root.Children.Add(Label("MICROPHONE GAIN"));
             _gain = new Slider { Minimum = 0, Maximum = 2, Value = 1, TickFrequency = 0.1, IsSnapToTickEnabled = false, Margin = new Thickness(0, 6, 0, 2) };
@@ -210,10 +216,13 @@ namespace Vesper
             string effect = _selectedEffect;
             double gain = _gainMilli / 1000.0;
             double mix = _mixPercent / 100.0;
+            double peakLevel = 0.0;
 
             for (int i = 0; i + 1 < e.BytesRecorded; i += 2)
             {
                 short raw = BitConverter.ToInt16(e.Buffer, i);
+                double inputLevel = Math.Abs(raw / 32768.0);
+                if (inputLevel > peakLevel) peakLevel = inputLevel;
                 double dry = raw / 32768.0 * gain;
                 double sample = dry;
                 if (effect == "Robot")
@@ -253,6 +262,13 @@ namespace Vesper
                 processed[i + 1] = (byte)((value >> 8) & 0xff);
             }
             try { target.AddSamples(processed, 0, processed.Length); } catch { }
+            int now = Environment.TickCount;
+            if (!_closing && now - _lastMeterUpdate >= 80)
+            {
+                _lastMeterUpdate = now;
+                double meterValue = peakLevel * 100.0;
+                Dispatcher.BeginInvoke(new Action(() => { if (!_closing) _inputLevel.Value = meterValue; }));
+            }
         }
 
         private void OnRecordingStopped(object sender, StoppedEventArgs e)
