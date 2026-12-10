@@ -75,6 +75,53 @@ namespace Vesper
         private readonly List<VoiceLabProfile> _profiles = new List<VoiceLabProfile>();
         private readonly List<RoutedInputChannel> _routedChannels = new List<RoutedInputChannel>();
 
+        // Mixes independent PCM16 mono inputs into one bus. Each source keeps its own
+        // FIFO so simultaneous microphone and auxiliary callbacks are summed, not queued
+        // one after another into a single BufferedWaveProvider.
+        private sealed class Pcm16Mixer : IWaveProvider
+        {
+            private readonly List<BufferedWaveProvider> _inputs = new List<BufferedWaveProvider>();
+            private readonly object _sync = new object();
+            private byte[] _scratch = new byte[0];
+            public WaveFormat WaveFormat { get; private set; }
+
+            public Pcm16Mixer(WaveFormat format) { WaveFormat = format; }
+
+            public void AddInput(BufferedWaveProvider input)
+            {
+                if (input == null) throw new ArgumentNullException(nameof(input));
+                if (!input.WaveFormat.Equals(WaveFormat)) throw new ArgumentException("Mixer inputs must use the same audio format.");
+                lock (_sync) _inputs.Add(input);
+            }
+
+            public int Read(byte[] buffer, int offset, int count)
+            {
+                if (buffer == null) throw new ArgumentNullException(nameof(buffer));
+                if (offset < 0 || count < 0 || offset + count > buffer.Length) throw new ArgumentOutOfRangeException();
+                if ((count & 1) != 0) count--;
+                List<BufferedWaveProvider> inputs;
+                lock (_sync) inputs = _inputs.ToList();
+                if (_scratch.Length < count) _scratch = new byte[count];
+                var mixed = new int[count / 2];
+                foreach (var input in inputs)
+                {
+                    int read = input.Read(_scratch, 0, count);
+                    for (int i = 0; i + 1 < read; i += 2)
+                    {
+                        short sample = (short)(_scratch[i] | (_scratch[i + 1] << 8));
+                        mixed[i / 2] += sample;
+                    }
+                }
+                for (int i = 0; i < mixed.Length; i++)
+                {
+                    short sample = (short)Math.Max(short.MinValue, Math.Min(short.MaxValue, mixed[i]));
+                    buffer[offset + i * 2] = (byte)(sample & 0xff);
+                    buffer[offset + i * 2 + 1] = (byte)((sample >> 8) & 0xff);
+                }
+                return count;
+            }
+        }
+
         private sealed class RoutedInputChannel
         {
             public string Name;
@@ -87,6 +134,8 @@ namespace Vesper
             public CheckBox Headphones;
             public CheckBox Stream;
             public WaveInEvent Capture;
+            public BufferedWaveProvider HeadphoneBuffer;
+            public BufferedWaveProvider StreamBuffer;
             public volatile int GainMilli = 1000;
             public volatile bool IsMuted;
             public volatile bool IsSolo;
@@ -927,13 +976,24 @@ namespace Vesper
                     DiscardOnBufferOverflow = true,
                     ReadFully = true
                 };
+                var headphoneMixer = new Pcm16Mixer(_format);
+                var streamMixer = new Pcm16Mixer(_format);
+                headphoneMixer.AddInput(buffer);
+                streamMixer.AddInput(streamBuffer);
+                foreach (var channel in _routedChannels)
+                {
+                    channel.HeadphoneBuffer = new BufferedWaveProvider(_format) { BufferDuration = TimeSpan.FromMilliseconds(500), DiscardOnBufferOverflow = true, ReadFully = true };
+                    channel.StreamBuffer = new BufferedWaveProvider(_format) { BufferDuration = TimeSpan.FromMilliseconds(500), DiscardOnBufferOverflow = true, ReadFully = true };
+                    headphoneMixer.AddInput(channel.HeadphoneBuffer);
+                    streamMixer.AddInput(channel.StreamBuffer);
+                }
                 WaveOutEvent output = null;
                 WaveOutEvent streamOutput = null;
                 if (_outputPicker.SelectedItem != null)
                 {
                     var outputDevice = (AudioDevice)_outputPicker.SelectedItem;
                     output = new WaveOutEvent { DeviceNumber = outputDevice.Index, DesiredLatency = 80, NumberOfBuffers = 3 };
-                    output.Init(buffer);
+                    output.Init(headphoneMixer);
                     output.Play();
                 }
                 else if (_monitor.IsChecked == true) throw new InvalidOperationException("Select a headphone playback device first.");
@@ -942,7 +1002,7 @@ namespace Vesper
                     if (_streamOutputPicker.SelectedItem == null) throw new InvalidOperationException("Select a stream output device (for example, a virtual audio cable).");
                     var streamDevice = (AudioDevice)_streamOutputPicker.SelectedItem;
                     streamOutput = new WaveOutEvent { DeviceNumber = streamDevice.Index, DesiredLatency = 80, NumberOfBuffers = 3 };
-                    streamOutput.Init(streamBuffer);
+                    streamOutput.Init(streamMixer);
                     streamOutput.Play();
                 }
                 capture.DataAvailable += OnDataAvailable;
@@ -1007,8 +1067,8 @@ namespace Vesper
 
         private void OnRoutedChannelDataAvailable(RoutedInputChannel channel, WaveInEventArgs e)
         {
-            var headphoneTarget = _buffer;
-            var streamTarget = _streamBuffer;
+            var headphoneTarget = channel.HeadphoneBuffer;
+            var streamTarget = channel.StreamBuffer;
             if (e.BytesRecorded <= 0 || (headphoneTarget == null && streamTarget == null)) return;
             bool soloActive = AnyRoutedChannelSolo();
             bool audible = !channel.IsMuted && (!soloActive || channel.IsSolo);
@@ -1334,6 +1394,7 @@ namespace Vesper
             StopRoutedChannels();
             _buffer = null;
             _streamBuffer = null;
+            foreach (var channel in _routedChannels) { channel.HeadphoneBuffer = null; channel.StreamBuffer = null; }
             StopTestRecording();
             if (_inputPicker != null) _inputPicker.IsEnabled = true;
             if (_outputPicker != null) _outputPicker.IsEnabled = true;
