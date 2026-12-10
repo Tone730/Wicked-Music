@@ -114,6 +114,7 @@ namespace Vesper
         private int _lyricsSeq;
         private int _activeLyricIndex = -1;
         private readonly List<TextBlock> _lyricLineBlocks = new List<TextBlock>();
+        private readonly List<List<System.Windows.Documents.Run>> _lyricWordRuns = new List<List<System.Windows.Documents.Run>>();
         private readonly List<TranslateTransform> _lyricTransforms = new List<TranslateTransform>();
         private readonly List<ScaleTransform> _lyricScales = new List<ScaleTransform>();
         private readonly List<TrackRowRef> _renderedRows = new List<TrackRowRef>();
@@ -4676,7 +4677,6 @@ namespace Vesper
                     tg.Children.Add(tr);
                     var tb = new TextBlock
                     {
-                        Text = line.Text,
                         FontFamily = WpfTheme.DisplayFont,
                         FontSize = 22,
                         FontWeight = FontWeights.SemiBold,
@@ -4688,9 +4688,27 @@ namespace Vesper
                         RenderTransformOrigin = new Point(0.0, 0.5),
                         RenderTransform = tg
                     };
+                    var wordRuns = new List<System.Windows.Documents.Run>();
+                    if (line.Words != null && line.Words.Count > 0)
+                    {
+                        foreach (var word in line.Words)
+                        {
+                            var run = new System.Windows.Documents.Run(word.Text)
+                            {
+                                Foreground = WpfTheme.TextMutedBrush
+                            };
+                            tb.Inlines.Add(run);
+                            wordRuns.Add(run);
+                        }
+                    }
+                    else
+                    {
+                        tb.Text = line.Text;
+                    }
                     double seekTarget = line.TimeSeconds + (_settings.LyricsOffsetMs / 1000.0);
                     tb.MouseLeftButtonUp += (s, e) => SeekAbsolute(Math.Max(0, seekTarget));
                     _lyricLineBlocks.Add(tb);
+                    _lyricWordRuns.Add(wordRuns);
                     _lyricTransforms.Add(tr);
                     _lyricScales.Add(sc);
                     lStack.Children.Add(tb);
@@ -7848,14 +7866,20 @@ namespace Vesper
             if (_currentLyrics == null || !_currentLyrics.HasSynced || _currentLyrics.Lines.Count == 0) return;
             double pos = overridePos ?? _audio.GetPositionSeconds();
 
+            double lyricTime = pos - (_settings.LyricsOffsetMs / 1000.0);
             int active = -1;
             for (int i = 0; i < _currentLyrics.Lines.Count; i++)
             {
-                if (_currentLyrics.Lines[i].TimeSeconds <= pos - (_settings.LyricsOffsetMs / 1000.0) + 0.25) active = i;
+                if (_currentLyrics.Lines[i].TimeSeconds <= lyricTime + 0.25) active = i;
                 else break;
             }
-            if (active == _activeLyricIndex) return;
+            if (active == _activeLyricIndex)
+            {
+                UpdateActiveLyricWord(active, lyricTime);
+                return;
+            }
             _activeLyricIndex = active;
+            UpdateActiveLyricWord(active, lyricTime);
 
             if (_miniLyricText != null)
             {
@@ -7913,6 +7937,31 @@ namespace Vesper
                         sc.ScaleY = 1.0;
                     }
                 }
+            }
+        }
+
+        private void UpdateActiveLyricWord(int activeLine, double lyricTime)
+        {
+            if (activeLine < 0 || activeLine >= _currentLyrics.Lines.Count ||
+                activeLine >= _lyricWordRuns.Count) return;
+
+            var line = _currentLyrics.Lines[activeLine];
+            var runs = _lyricWordRuns[activeLine];
+            if (line.Words == null || line.Words.Count == 0 || runs.Count != line.Words.Count) return;
+
+            int activeWord = -1;
+            for (int i = 0; i < line.Words.Count; i++)
+            {
+                if (line.Words[i].TimeSeconds <= lyricTime) activeWord = i;
+                else break;
+            }
+
+            for (int i = 0; i < runs.Count; i++)
+            {
+                bool isWord = !string.IsNullOrWhiteSpace(line.Words[i].Text);
+                runs[i].Foreground = isWord && i == activeWord
+                    ? (WpfTheme.IsLightTheme ? (Brush)WpfTheme.AccentBrush : WpfTheme.TextPrimaryBrush)
+                    : (Brush)WpfTheme.TextMutedBrush;
             }
         }
 
