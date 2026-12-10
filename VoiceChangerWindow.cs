@@ -1015,7 +1015,6 @@ namespace Vesper
             double peak = 0.0;
             bool toHeadphones = audible && channel.ToHeadphones && _monitorEnabled;
             bool toStream = audible && channel.ToStream && _streamRoutingEnabled && !_streamMuted;
-            if (!toHeadphones && !toStream) return;
             var output = new byte[e.BytesRecorded];
             double gain = gainMilli / 1000.0;
             for (int i = 0; i + 1 < e.BytesRecorded; i += 2)
