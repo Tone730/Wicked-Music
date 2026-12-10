@@ -58,6 +58,7 @@
     <Compile Include="PodcastFeedService.cs" />
     <Compile Include="SoundboardWindow.cs" />
     <Compile Include="VideoSyncWindow.cs" />
+    <Compile Include="VoiceChangerWindow.cs" />
     <Compile Include="Models.cs" />
     <Compile Include="WpfArtGenerator.cs" />
   </ItemGroup>
