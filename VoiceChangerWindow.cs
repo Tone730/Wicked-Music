@@ -6,6 +6,7 @@ using System.Runtime.Serialization.Json;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using Microsoft.Win32;
 using NAudio.Wave;
 
 namespace Vesper
@@ -40,6 +41,10 @@ namespace Vesper
         private volatile bool _bleepActive;
         private volatile bool _fxEnabled = true;
         private double _bleepPhase;
+        private readonly object _recordLock = new object();
+        private WaveFileWriter _recordWriter;
+        private string _recordPath;
+        private Button _recordButton;
         private bool _loadingSettings;
         private static readonly string SettingsPath = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Vesper", "voice-lab.json");
@@ -168,10 +173,14 @@ namespace Vesper
             var fxToggle = new CheckBox { Content = "Voice FX enabled", IsChecked = true, VerticalAlignment = VerticalAlignment.Center, Foreground = Brushes.White, Margin = new Thickness(8, 0, 0, 0) };
             fxToggle.Checked += (s, e) => { _fxEnabled = true; };
             fxToggle.Unchecked += (s, e) => { _fxEnabled = false; };
+            var record = new Button { Content = "Record processed WAV", Padding = new Thickness(14, 9, 14, 9), Margin = new Thickness(0, 8, 8, 0) };
+            record.Click += (s, e) => ToggleTestRecording();
+            _recordButton = record;
             liveControls.Children.Add(cough);
             liveControls.Children.Add(bleep);
             liveControls.Children.Add(fxToggle);
             root.Children.Add(liveControls);
+            root.Children.Add(record);
 
             _status = new TextBlock { Text = "Stopped", Margin = new Thickness(0, 16, 0, 0), Foreground = Brushes.LightGreen, TextWrapping = TextWrapping.Wrap };
             root.Children.Add(_status);
@@ -475,6 +484,14 @@ namespace Vesper
                 processed[i + 1] = (byte)((value >> 8) & 0xff);
             }
             try { target.AddSamples(processed, 0, processed.Length); } catch { }
+            try
+            {
+                lock (_recordLock)
+                {
+                    if (_recordWriter != null) _recordWriter.Write(processed, 0, processed.Length);
+                }
+            }
+            catch { }
             int now = Environment.TickCount;
             if (!_closing && now - _lastMeterUpdate >= 80)
             {
@@ -482,6 +499,68 @@ namespace Vesper
                 double meterValue = peakLevel * 100.0;
                 Dispatcher.BeginInvoke(new Action(() => { if (!_closing) _inputLevel.Value = meterValue; }));
             }
+        }
+
+        private void ToggleTestRecording()
+        {
+            lock (_recordLock)
+            {
+                if (_recordWriter != null)
+                {
+                    _recordWriter.Dispose();
+                    _recordWriter = null;
+                    _recordPath = null;
+                    _recordButton.Content = "Record processed WAV";
+                    _statusText("Test recording saved.");
+                    return;
+                }
+            }
+
+            if (_capture == null)
+            {
+                _statusText("Start the microphone before recording a processed-voice test.");
+                return;
+            }
+
+            var dialog = new SaveFileDialog
+            {
+                Title = "Save Wicked Voice Lab test recording",
+                Filter = "WAV audio (*.wav)|*.wav",
+                DefaultExt = ".wav",
+                AddExtension = true,
+                FileName = "Wicked-Voice-Test.wav"
+            };
+            if (dialog.ShowDialog(this) != true) return;
+
+            try
+            {
+                lock (_recordLock)
+                {
+                    if (_recordWriter != null) return;
+                    _recordPath = dialog.FileName;
+                    _recordWriter = new WaveFileWriter(_recordPath, _format);
+                }
+                _recordButton.Content = "Stop test recording";
+                _statusText("Recording processed microphone audio to " + Path.GetFileName(dialog.FileName));
+            }
+            catch (Exception ex)
+            {
+                _statusText("Could not start test recording: " + ex.Message);
+            }
+        }
+
+        private void StopTestRecording()
+        {
+            lock (_recordLock)
+            {
+                if (_recordWriter != null)
+                {
+                    try { _recordWriter.Dispose(); } catch { }
+                    _recordWriter = null;
+                }
+                _recordPath = null;
+            }
+            if (_recordButton != null) _recordButton.Content = "Record processed WAV";
         }
 
         private void OnRecordingStopped(object sender, StoppedEventArgs e)
@@ -516,6 +595,7 @@ namespace Vesper
                 try { output.Dispose(); } catch { }
             }
             _buffer = null;
+            StopTestRecording();
             if (_inputPicker != null) _inputPicker.IsEnabled = true;
             if (_outputPicker != null) _outputPicker.IsEnabled = true;
             if (!_closing) _statusText("Stopped");
