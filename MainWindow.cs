@@ -7926,6 +7926,10 @@ namespace Vesper
                     int dist = Math.Abs(i - active);
                     double targetOp = dist == 1 ? 0.58 : (i < active ? 0.36 : 0.24);
                     tb.Foreground = i < active ? WpfTheme.TextSecondaryBrush : WpfTheme.TextMutedBrush;
+                    if (i < _lyricWordRuns.Count)
+                    {
+                        foreach (var run in _lyricWordRuns[i]) run.Foreground = WpfTheme.TextMutedBrush;
+                    }
                     tb.BeginAnimation(OpacityProperty, null);
                     tb.Opacity = targetOp;
                     tr.BeginAnimation(TranslateTransform.XProperty, null);
