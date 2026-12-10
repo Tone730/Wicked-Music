@@ -49,6 +49,7 @@ namespace Vesper
         private Button _recordButton;
         private ComboBox _profilePicker;
         private TextBox _profileName;
+        private CheckBox _fxToggle;
         private readonly List<VoiceLabProfile> _profiles = new List<VoiceLabProfile>();
         private bool _loadingSettings;
         private static readonly string SettingsPath = Path.Combine(
@@ -211,6 +212,7 @@ namespace Vesper
             var fxToggle = new CheckBox { Content = "Voice FX enabled", IsChecked = true, VerticalAlignment = VerticalAlignment.Center, Foreground = Brushes.White, Margin = new Thickness(8, 0, 0, 0) };
             fxToggle.Checked += (s, e) => { _fxEnabled = true; };
             fxToggle.Unchecked += (s, e) => { _fxEnabled = false; };
+            _fxToggle = fxToggle;
             var record = new Button { Content = "Record processed WAV", Padding = new Thickness(14, 9, 14, 9), Margin = new Thickness(0, 8, 8, 0) };
             record.Click += (s, e) => ToggleTestRecording();
             _recordButton = record;
@@ -345,13 +347,14 @@ namespace Vesper
                 _mix.Value = Math.Max(_mix.Minimum, Math.Min(_mix.Maximum, profile.MixPercent));
                 _monitor.IsChecked = profile.Monitor;
                 _fxEnabled = profile.FxEnabled;
+                if (_fxToggle != null) _fxToggle.IsChecked = _fxEnabled;
                 _selectedEffect = _effectPicker.SelectedItem as string ?? "Clean";
                 _gainMilli = (int)Math.Round(_gain.Value * 1000.0);
                 _mixPercent = (int)Math.Round(_mix.Value);
-                SaveSettings();
                 _statusText("Loaded audio profile: " + profile.Name);
             }
             finally { _loadingSettings = false; }
+            SaveSettings();
         }
 
         private void DeleteSelectedProfile()
