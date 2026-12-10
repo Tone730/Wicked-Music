@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Diagnostics;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
@@ -210,7 +211,11 @@ namespace Vesper
             _savedMedia.Height = 300;
             _savedMedia.Margin = new Thickness(0, 8, 0, 8);
             media.Children.Add(_savedMedia);
-            media.Children.Add(Action("Remove Selected Reference", RemoveSavedMedia));
+            var mediaActions = new WrapPanel();
+            mediaActions.Children.Add(Action("Play / Open Selected", OpenSelectedMedia));
+            mediaActions.Children.Add(Action("Copy Selected Path", CopySelectedMediaPath));
+            mediaActions.Children.Add(Action("Remove Selected Reference", RemoveSavedMedia));
+            media.Children.Add(mediaActions);
             Grid.SetColumn(media, 0);
             body.Children.Add(media);
 
@@ -499,6 +504,33 @@ namespace Vesper
         {
             _savedMedia.ItemsSource = null;
             _savedMedia.ItemsSource = _profile.SavedMediaPaths.Where(File.Exists).Select(System.IO.Path.GetFileName).ToList();
+        }
+
+        private string GetSelectedMediaPath()
+        {
+            int index = _savedMedia.SelectedIndex;
+            var existing = _profile.SavedMediaPaths.Where(File.Exists).ToList();
+            return index >= 0 && index < existing.Count ? existing[index] : null;
+        }
+
+        private void OpenSelectedMedia()
+        {
+            string path = GetSelectedMediaPath();
+            if (path == null) { SetStatus("Select an available saved media item first."); return; }
+            try
+            {
+                Process.Start(new ProcessStartInfo { FileName = path, UseShellExecute = true });
+                SetStatus("Opened selected media with its Windows default application.");
+            }
+            catch (Exception ex) { SetStatus("Could not open selected media: " + ex.Message); }
+        }
+
+        private void CopySelectedMediaPath()
+        {
+            string path = GetSelectedMediaPath();
+            if (path == null) { SetStatus("Select an available saved media item first."); return; }
+            try { Clipboard.SetText(path); SetStatus("Saved media path copied."); }
+            catch (Exception ex) { SetStatus("Could not copy media path: " + ex.Message); }
         }
 
         private void RemoveSavedMedia()
