@@ -80,6 +80,7 @@ Podcast:
 - Named audio profiles can be exported to and imported from JSON files. Import merges by profile name, replacing matching names and adding new ones; it does not apply an imported profile automatically.
 - Profiles preserve effect selection, gain, dry/effect mix, microphone and headphone device names, monitor/stream levels and routing, push-to-talk, noise gate, and compressor settings. Device names are matched against endpoints available on the destination PC when a profile is loaded.
 - Noise gate and peak compressor are lightweight microphone-chain controls, not studio-grade noise suppression or loudness mastering.
+- Main microphone and auxiliary capture callbacks reuse their PCM output buffers instead of allocating three fresh arrays for every callback. This reduces recurring managed allocations; CPU, latency, and device behavior still require Windows runtime measurement.
 - The gate threshold is adjustable from 0.5% to 10% of full scale. Compressor threshold is adjustable from 20% to 90% with a 2:1–10:1 ratio. An optional peak limiter applies a -1 dBFS ceiling with fast attack and an approximately 50 ms release. These are simple sample-domain controls, not lookahead mastering or adaptive noise suppression.
 - Gate/compressor controls and limiter state are persisted in local settings and named profile JSON; older profiles without the new fields use safe defaults.
 - The live Voice Lab controls wrap for narrow Windows layouts, including 1280×800 Steam Deck desktop mode. SteamOS/Linux remains unsupported.
