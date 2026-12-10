@@ -15,6 +15,7 @@ namespace Vesper
         private readonly Func<double> _getAudioPosition;
         private readonly Func<bool> _getAudioPlaying;
         private string _loadedPath;
+        private bool _videoPlaying;
 
         public VideoSyncWindow(Func<double> getAudioPosition, Func<bool> getAudioPlaying)
         {
@@ -96,6 +97,7 @@ namespace Vesper
             try
             {
                 _video.Stop();
+                _videoPlaying = false;
                 _video.Source = new Uri(path, UriKind.Absolute);
             }
             catch
@@ -123,11 +125,11 @@ namespace Vesper
 
                 if (_getAudioPlaying != null && _getAudioPlaying())
                 {
-                    if (_video.Clock == null) _video.Play();
+                    if (!_videoPlaying) { _video.Play(); _videoPlaying = true; }
                 }
                 else
                 {
-                    _video.Pause();
+                    if (_videoPlaying) { _video.Pause(); _videoPlaying = false; }
                 }
             }
             catch { }
