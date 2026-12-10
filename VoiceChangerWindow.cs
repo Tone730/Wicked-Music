@@ -270,7 +270,7 @@ namespace Vesper
             buttons.Children.Add(stop);
             root.Children.Add(buttons);
 
-            var liveControls = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 10, 0, 0) };
+            var liveControls = new WrapPanel { Margin = new Thickness(0, 10, 0, 0) };
             var cough = new Button { Content = "MIC MUTE", Padding = new Thickness(14, 9, 14, 9), Margin = new Thickness(0, 0, 8, 0) };
             cough.Click += (s, e) =>
             {
