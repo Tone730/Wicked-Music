@@ -32,9 +32,9 @@ Remaining requirements:
 
 ## 3. Audio routing and microphone mixer
 
-Current implementation: Wicked Voice Lab now enumerates Windows microphone inputs and playback outputs, captures a selected mic with NAudio, applies live Clean/Robot/Radio/Monster/Alien/Echo processing, and monitors through a selected playback device. Gain and dry/effect blend are adjustable. The audio callback reads cached control values rather than synchronously blocking on the UI thread. This is a local monitor/effects path, not yet a system-wide virtual microphone or shared soundboard/PC-loopback mixer.
+Current implementation: Wicked Voice Lab enumerates Windows microphone inputs and playback outputs, captures a selected mic with NAudio, applies live Clean, Robot, Radio, Monster, Alien, Echo, Telephone, Underwater, Megaphone, Demon, Space, Vintage, Cyborg, and Deep Radio processing, and monitors through a selected playback device. Gain and dry/effect blend are adjustable; the selected devices can be refreshed after plugging hardware in, provided capture is stopped. Effect/device/gain/blend/monitor preferences persist locally. These are classic DSP character effects, not AI voice identities or true pitch/formant shifting. The audio callback reads cached control values rather than synchronously blocking on the UI thread. This is a local monitor/effects path, not yet a system-wide virtual microphone or shared soundboard/PC-loopback mixer.
 
-Remaining target: a routing matrix for headphones/monitor, speakers, physical microphone, optional PC loopback, and a virtual microphone output for Discord, games, OBS, calls, and other apps.
+Remaining target: a GoXLR-inspired software mixer with independently controlled Mic, Chat, Game, Music, System, Console/Line-In, Sample/Soundboard, and Stream/Broadcast buses; per-channel faders, mute/solo, meters, pan/balance, routing matrix, monitor mix versus stream mix, submixes, and saved routing profiles. Add headphone/speaker monitor selection, physical microphone, optional PC loopback, and a virtual microphone/stream output for Discord, games, OBS, calls, and other apps. Hardware-specific motorized faders, physical buttons, analog preamps, XLR phantom power, and onboard processing cannot be reproduced by software alone.
 
 Target signal path: physical microphone -> input gate/noise reduction -> voice effects -> compressor/level -> mixer <- soundboard clips and optional PC loopback. Send the mixed signal to selected monitor outputs and, when configured, a virtual microphone endpoint.
 
@@ -49,13 +49,13 @@ Windows technical boundary:
 
 Implemented first DSP milestone: Clean bypass, Robot amplitude modulation, Radio filtering/quantization, Monster saturation/filtering, Alien ring modulation, and Echo delay. The window supports selectable input/output devices, start/stop, adjustable input gain, adjustable dry/effect blend, a live input-level meter, processed-voice monitoring, and local persistence of effect/device/gain/blend/monitor preferences. The current effects are fixed selectable modes, not a reorderable rack. Windows CI validates compilation, but physical microphone/output behavior and end-to-end latency have not yet been runtime-tested on a Windows device.
 
-Remaining DSP work: true pitch and formant shift; telephone and megaphone voicings; reverb and chorus; noise gate, high-pass filter, EQ, compressor, limiter and noise suppression; reorderable effect chains, bypass/presets, local test recording, level/clipping meters, and clear recording/streaming indicators.
+Remaining DSP work: true pitch and formant shift; high-quality reverb, chorus, flanger, phaser, delay and doubling; noise gate/expander, high-pass/low-pass filters, parametric EQ, compressor, limiter, de-esser and noise suppression; reorderable effect chains, per-effect bypass and wet/dry controls, local test recording, input/output/clip meters, and clear recording/streaming indicators. Add named voice presets and user-saveable preset files. Do not label basic modulation/filter presets as true pitch shifting.
 
 AI voice conversion is a later optional module. Keep it local/offline where feasible; show model size, GPU/CPU requirements, latency and quality before download. Check model provenance and licenses. Only use voices the user owns or has permission to use; do not support impersonation, deception, harassment, or non-consensual voice cloning.
 
 ## 5. Global controls and integrations
 
-System-tray controls and configurable global hotkeys for mute, push-to-talk, play/stop sound, board selection, and voice preset changes. Save audio device profiles for headphones, speakers, streaming, and voice chat. Include a setup guide for selecting the virtual endpoint in Discord/OBS/games. Provide safe startup/shutdown, device-disconnect recovery, and a prominent stop-all control.
+GoXLR-style controls to implement in software: configurable global hotkeys; mic mute/cough; push-to-talk; mute-all/panic; sampler playback/stop; per-bus mute/solo; bleep/voice censor; instant voice-preset switching; soundboard banks; stream/monitor mix selection; and saved profiles for headphones, speakers, streaming, and voice chat. Add system-tray controls and a setup guide for selecting a virtual endpoint in Discord/OBS/games. Provide safe startup/shutdown, device-disconnect recovery, and a prominent stop-all control. Hardware-only controls (physical faders, scribble strips, RGB hardware lighting, XLR gain/phantom power, and onboard hardware effects) will be represented only where software equivalents are possible.
 
 ## Open-source research
 
@@ -80,9 +80,10 @@ Podcast:
 1. Continue stabilizing the audio capture/output path and add real Windows device/runtime validation without replacing the existing playback engine all at once.
 2. Complete podcast RSS/Atom subscriptions, episode library, streaming/downloads, queue and OPML.
 3. Expand the existing named-board soundboard with board import/export, pad layouts, per-pad controls, and a dedicated multi-channel mixer while preserving the existing local clip library.
-4. Add a virtual-mic output adapter for a user-installed compatible device; do not bundle or silently install a driver.
-5. Expand the DSP rack with pitch/formant processing, noise controls, reverb/chorus, presets, meters, and push-to-talk/global hotkeys.
-6. Evaluate optional AI voice conversion after classic DSP and routing are stable.
+4. Build the GoXLR-style software mixer and routing model (channel strips, stream/monitor buses, mute/solo, submixes, meters and saved profiles).
+5. Add a virtual-mic output adapter for a user-installed compatible device; do not bundle or silently install a driver.
+6. Expand the DSP rack with true pitch/formant processing, noise controls, reverb/chorus, presets, meters, and push-to-talk/global hotkeys.
+7. Evaluate optional AI voice conversion after classic DSP and routing are stable.
 
 ## Validation gates
 
