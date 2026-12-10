@@ -1,0 +1,202 @@
+using System.Buffers.Binary;
+using System.Diagnostics;
+using System.IO.Pipes;
+using System.Runtime.InteropServices;
+using System.Text.Json;
+using System.Threading.Channels;
+using NAudio.CoreAudioApi;
+using NAudio.Wave;
+
+namespace WickedMusic.VoiceCaptureHost;
+
+internal static class Program
+{
+    private const int SampleRate = 44100;
+    private const int Channels = 2;
+    private const int MaxQueuedPackets = 12;
+
+    private static async Task<int> Main(string[] args)
+    {
+        if (!TryReadArguments(args, out string pipeName, out int processId, out bool includeTree))
+        {
+            Console.Error.WriteLine("Usage: WickedMusic.VoiceCaptureHost.exe --pipe <name> --pid <process-id> [--include-tree true|false]");
+            return 2;
+        }
+
+        if (!OperatingSystem.IsWindows())
+        {
+            Console.Error.WriteLine("Process loopback capture is available only on Windows.");
+            return 3;
+        }
+
+        if (Environment.OSVersion.Version.Build < 20348)
+        {
+            Console.Error.WriteLine("This helper requires Windows 10 build 20348 or later for the documented process-loopback activation path.");
+            return 4;
+        }
+
+        using Process target = GetTargetProcess(processId);
+        using var shutdown = new CancellationTokenSource();
+        Console.CancelKeyPress += (_, eventArgs) =>
+        {
+            eventArgs.Cancel = true;
+            shutdown.Cancel();
+        };
+
+        await using var pipe = new NamedPipeServerStream(
+            pipeName, PipeDirection.Out, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
+
+        try
+        {
+            await pipe.WaitForConnectionAsync(shutdown.Token);
+            await WriteFrameAsync(pipe, 1, JsonSerializer.SerializeToUtf8Bytes(new
+            {
+                protocol = 1,
+                processId,
+                includeProcessTree = includeTree,
+                sampleRate = SampleRate,
+                channels = 1,
+                sampleFormat = "pcm_s16le",
+                note = "Audio packets are emitted only while the target process renders audio."
+            }), shutdown.Token);
+
+            var queue = Channel.CreateBounded<byte[]>(new BoundedChannelOptions(MaxQueuedPackets)
+            {
+                SingleReader = true,
+                SingleWriter = false,
+                FullMode = BoundedChannelFullMode.Wait
+            });
+
+            long droppedPackets = 0;
+            WaveFormat captureFormat = WaveFormat.CreateIeeeFloatWaveFormat(SampleRate, Channels);
+            ProcessLoopbackMode mode = includeTree
+                ? ProcessLoopbackMode.IncludeTargetProcessTree
+                : ProcessLoopbackMode.ExcludeTargetProcessTree;
+
+            await using WasapiRecorder recorder = await new WasapiRecorderBuilder()
+                .WithProcessLoopback((uint)processId, mode)
+                .WithFormat(captureFormat)
+                .WithMmcssThreadPriority("Audio")
+                .BuildAsync();
+
+            recorder.DataAvailable += (buffer, flags, devicePosition, qpcPosition) =>
+            {
+                try
+                {
+                    byte[] pcm = ConvertStereoFloatToMonoPcm16(buffer);
+                    if (pcm.Length > 0 && !queue.Writer.TryWrite(pcm))
+                        Interlocked.Increment(ref droppedPackets);
+                }
+                catch (Exception ex)
+                {
+                    Console.Error.WriteLine("Audio packet conversion failed: " + ex.Message);
+                }
+            };
+
+            recorder.StartRecording();
+            Task writer = WriteAudioQueueAsync(pipe, queue.Reader, shutdown.Token);
+            try
+            {
+                while (!shutdown.IsCancellationRequested && !target.HasExited)
+                    await Task.Delay(100, shutdown.Token);
+            }
+            catch (OperationCanceledException) { }
+            finally
+            {
+                recorder.StopRecording();
+                queue.Writer.TryComplete();
+                try { await writer; } catch (OperationCanceledException) { }
+                await WriteFrameAsync(pipe, 3, JsonSerializer.SerializeToUtf8Bytes(new
+                {
+                    status = target.HasExited ? "target-exited" : "stopped",
+                    droppedPackets = Interlocked.Read(ref droppedPackets)
+                }), CancellationToken.None);
+            }
+            return 0;
+        }
+        catch (OperationCanceledException)
+        {
+            return 0;
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine(ex);
+            try
+            {
+                if (pipe.IsConnected)
+                    await WriteFrameAsync(pipe, 3, JsonSerializer.SerializeToUtf8Bytes(new { status = "error", message = ex.Message }), CancellationToken.None);
+            }
+            catch { }
+            return 1;
+        }
+    }
+
+    private static Process GetTargetProcess(int processId)
+    {
+        try
+        {
+            Process process = Process.GetProcessById(processId);
+            if (process.HasExited)
+            {
+                process.Dispose();
+                throw new InvalidOperationException("The target process has already exited.");
+            }
+            return process;
+        }
+        catch (ArgumentException)
+        {
+            throw new InvalidOperationException("The requested target process was not found.");
+        }
+    }
+
+    private static bool TryReadArguments(string[] args, out string pipeName, out int processId, out bool includeTree)
+    {
+        pipeName = string.Empty;
+        processId = 0;
+        includeTree = true;
+        for (int i = 0; i < args.Length; i++)
+        {
+            if (args[i] == "--pipe" && i + 1 < args.Length) pipeName = args[++i];
+            else if (args[i] == "--pid" && i + 1 < args.Length && int.TryParse(args[++i], out int pid)) processId = pid;
+            else if (args[i] == "--include-tree" && i + 1 < args.Length && bool.TryParse(args[++i], out bool tree)) includeTree = tree;
+            else return false;
+        }
+        return !string.IsNullOrWhiteSpace(pipeName) && pipeName.Length <= 200 && processId > 0;
+    }
+
+    private static byte[] ConvertStereoFloatToMonoPcm16(ReadOnlySpan<byte> bytes)
+    {
+        ReadOnlySpan<float> samples = MemoryMarshal.Cast<byte, float>(bytes);
+        int frames = samples.Length / Channels;
+        if (frames == 0) return Array.Empty<byte>();
+
+        byte[] output = new byte[frames * 2];
+        for (int frame = 0; frame < frames; frame++)
+        {
+            float left = float.IsFinite(samples[frame * 2]) ? samples[frame * 2] : 0f;
+            float right = float.IsFinite(samples[frame * 2 + 1]) ? samples[frame * 2 + 1] : 0f;
+            float mono = Math.Clamp((left + right) * 0.5f, -1f, 1f);
+            short value = (short)Math.Round(mono * 32767f);
+            BinaryPrimitives.WriteInt16LittleEndian(output.AsSpan(frame * 2, 2), value);
+        }
+        return output;
+    }
+
+    // Frame format: int32 little-endian payload length (including type byte), type byte, payload.
+    // 1 = JSON metadata, 2 = raw PCM16 mono 44.1 kHz, 3 = JSON status/end message.
+    private static async Task WriteFrameAsync(Stream stream, byte type, byte[] payload, CancellationToken cancellationToken)
+    {
+        byte[] header = new byte[5];
+        BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(0, 4), checked(payload.Length + 1));
+        header[4] = type;
+        await stream.WriteAsync(header, cancellationToken);
+        if (payload.Length > 0) await stream.WriteAsync(payload, cancellationToken);
+        await stream.FlushAsync(cancellationToken);
+    }
+
+    private static async Task WriteAudioQueueAsync(Stream pipe, ChannelReader<byte[]> reader, CancellationToken cancellationToken)
+    {
+        await foreach (byte[] packet in reader.ReadAllAsync(cancellationToken))
+            await WriteFrameAsync(pipe, 2, packet, cancellationToken);
+    }
+}
