@@ -73,6 +73,20 @@ namespace Vesper
         private CheckBox _noiseGateToggle;
         private CheckBox _compressorToggle;
         private readonly List<VoiceLabProfile> _profiles = new List<VoiceLabProfile>();
+        private readonly List<RoutedInputChannel> _routedChannels = new List<RoutedInputChannel>();
+
+        private sealed class RoutedInputChannel
+        {
+            public string Name;
+            public ComboBox DevicePicker;
+            public Slider Level;
+            public CheckBox Mute;
+            public CheckBox Solo;
+            public CheckBox Headphones;
+            public CheckBox Stream;
+            public WaveInEvent Capture;
+            public int GainPercent { get { return Level == null ? 100 : (int)Math.Round(Level.Value); } }
+        }
         private bool _loadingSettings;
         private static readonly string SettingsPath = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Vesper", "voice-lab.json");
@@ -231,6 +245,38 @@ namespace Vesper
             root.Children.Add(Label("STREAM BUS METER"));
             _streamBusLevel = new ProgressBar { Minimum = 0, Maximum = 100, Height = 10, Margin = new Thickness(0, 5, 0, 12), Value = 0 };
             root.Children.Add(_streamBusLevel);
+
+            root.Children.Add(Label("INDEPENDENT INPUT CHANNELS"));
+            root.Children.Add(new TextBlock { Text = "Assign a separate Windows recording endpoint to each channel (typically the capture side of a virtual audio cable). These channels have independent faders, mute/solo and headphone/stream routing. They do not automatically isolate individual apps.", FontSize = 11, Foreground = Brushes.LightGray, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) });
+            foreach (string channelName in new[] { "CHAT", "GAME", "MUSIC", "SYSTEM / LINE-IN" })
+            {
+                var channelPanel = new StackPanel { Margin = new Thickness(0, 5, 0, 10) };
+                channelPanel.Children.Add(new TextBlock { Text = channelName, FontWeight = FontWeights.Bold, Foreground = new SolidColorBrush(Color.FromRgb(70, 220, 255)) });
+                var channel = new RoutedInputChannel { Name = channelName };
+                channel.DevicePicker = new ComboBox { Height = 30, Margin = new Thickness(0, 4, 0, 4), Background = Brushes.White, Foreground = Brushes.Black };
+                channel.DevicePicker.Items.Add(new AudioDevice { Index = -1, Name = "Disabled — choose a recording endpoint" });
+                for (int deviceIndex = 0; deviceIndex < WaveIn.DeviceCount; deviceIndex++)
+                {
+                    var caps = WaveIn.GetCapabilities(deviceIndex);
+                    channel.DevicePicker.Items.Add(new AudioDevice { Index = deviceIndex, Name = caps.ProductName });
+                }
+                channel.DevicePicker.SelectedIndex = 0;
+                channelPanel.Children.Add(channel.DevicePicker);
+                channel.Level = new Slider { Minimum = 0, Maximum = 200, Value = 100, TickFrequency = 10, Margin = new Thickness(0, 0, 0, 3) };
+                channelPanel.Children.Add(channel.Level);
+                var channelToggles = new WrapPanel();
+                channel.Mute = new CheckBox { Content = "Mute", Foreground = Brushes.White, Margin = new Thickness(0, 0, 12, 0) };
+                channel.Solo = new CheckBox { Content = "Solo", Foreground = Brushes.White, Margin = new Thickness(0, 0, 12, 0) };
+                channel.Headphones = new CheckBox { Content = "Headphones", IsChecked = true, Foreground = Brushes.White, Margin = new Thickness(0, 0, 12, 0) };
+                channel.Stream = new CheckBox { Content = "Stream", IsChecked = true, Foreground = Brushes.White };
+                channelToggles.Children.Add(channel.Mute);
+                channelToggles.Children.Add(channel.Solo);
+                channelToggles.Children.Add(channel.Headphones);
+                channelToggles.Children.Add(channel.Stream);
+                channelPanel.Children.Add(channelToggles);
+                _routedChannels.Add(channel);
+                root.Children.Add(channelPanel);
+            }
 
             root.Children.Add(Label("MICROPHONE GAIN"));
             _gain = new Slider { Minimum = 0, Maximum = 2, Value = 1, TickFrequency = 0.1, IsSnapToTickEnabled = false, Margin = new Thickness(0, 6, 0, 2) };
@@ -819,6 +865,7 @@ namespace Vesper
                 _streamOutput = streamOutput;
                 _capture = capture;
                 capture.StartRecording();
+                StartRoutedChannels(selected.Index);
                 _inputPicker.IsEnabled = false;
                 _outputPicker.IsEnabled = false;
                 _streamOutputPicker.IsEnabled = false;
@@ -829,6 +876,83 @@ namespace Vesper
             {
                 Stop();
                 _statusText("Microphone could not start: " + ex.Message + " Check Windows microphone privacy permissions and device availability.");
+            }
+        }
+
+        private bool AnyRoutedChannelSolo()
+        {
+            return _routedChannels.Any(channel => channel.Solo != null && channel.Solo.IsChecked == true);
+        }
+
+        private void StartRoutedChannels(int microphoneDeviceIndex)
+        {
+            var usedDevices = new HashSet<int> { microphoneDeviceIndex };
+            foreach (var channel in _routedChannels)
+            {
+                var selected = channel.DevicePicker.SelectedItem as AudioDevice;
+                if (selected == null || selected.Index < 0) continue;
+                if (!usedDevices.Add(selected.Index))
+                {
+                    _statusText(channel.Name + " skipped: each live input channel needs a different recording endpoint.");
+                    continue;
+                }
+                try
+                {
+                    var input = new WaveInEvent { DeviceNumber = selected.Index, WaveFormat = _format, BufferMilliseconds = 20, NumberOfBuffers = 3 };
+                    input.DataAvailable += (sender, args) => OnRoutedChannelDataAvailable(channel, args);
+                    input.RecordingStopped += (sender, args) =>
+                    {
+                        if (args.Exception != null && !_closing)
+                            Dispatcher.BeginInvoke(new Action(() => _statusText(channel.Name + " input stopped: " + args.Exception.Message)));
+                    };
+                    channel.Capture = input;
+                    input.StartRecording();
+                }
+                catch (Exception ex)
+                {
+                    if (channel.Capture != null) { try { channel.Capture.Dispose(); } catch { } channel.Capture = null; }
+                    _statusText(channel.Name + " could not start: " + ex.Message);
+                }
+            }
+        }
+
+        private void OnRoutedChannelDataAvailable(RoutedInputChannel channel, WaveInEventArgs e)
+        {
+            var headphoneTarget = _buffer;
+            var streamTarget = _streamBuffer;
+            if (e.BytesRecorded <= 0 || (headphoneTarget == null && streamTarget == null)) return;
+            bool soloActive = AnyRoutedChannelSolo();
+            bool audible = channel.Mute.IsChecked != true && (!soloActive || channel.Solo.IsChecked == true);
+            int gainMilli = channel.GainPercent * 10;
+            bool toHeadphones = audible && channel.Headphones.IsChecked == true && _monitorEnabled;
+            bool toStream = audible && channel.Stream.IsChecked == true && _streamRoutingEnabled && !_streamMuted;
+            if (!toHeadphones && !toStream) return;
+            var output = new byte[e.BytesRecorded];
+            double gain = gainMilli / 1000.0;
+            for (int i = 0; i + 1 < e.BytesRecorded; i += 2)
+            {
+                short raw = BitConverter.ToInt16(e.Buffer, i);
+                short value = (short)(Math.Max(-1.0, Math.Min(1.0, raw / 32768.0 * gain)) * 32767.0);
+                output[i] = (byte)(value & 0xff);
+                output[i + 1] = (byte)((value >> 8) & 0xff);
+            }
+            try
+            {
+                if (toHeadphones && headphoneTarget != null) headphoneTarget.AddSamples(output, 0, output.Length);
+                if (toStream && streamTarget != null) streamTarget.AddSamples(output, 0, output.Length);
+            }
+            catch { }
+        }
+
+        private void StopRoutedChannels()
+        {
+            foreach (var channel in _routedChannels)
+            {
+                var input = channel.Capture;
+                channel.Capture = null;
+                if (input == null) continue;
+                try { input.StopRecording(); } catch { }
+                try { input.Dispose(); } catch { }
             }
         }
 
@@ -1110,6 +1234,7 @@ namespace Vesper
                 try { output.Stop(); } catch { }
                 try { output.Dispose(); } catch { }
             }
+            StopRoutedChannels();
             _buffer = null;
             _streamBuffer = null;
             StopTestRecording();
