@@ -93,6 +93,18 @@ internal static class Program
                 }
             };
 
+            string captureError = null;
+            int stopping = 0;
+            recorder.RecordingStopped += (_, stopped) =>
+            {
+                if (Volatile.Read(ref stopping) != 0) return;
+                string message = stopped.Exception != null
+                    ? stopped.Exception.Message
+                    : "The process audio capture stopped unexpectedly.";
+                Interlocked.CompareExchange(ref captureError, message, null);
+                shutdown.Cancel();
+            };
+
             recorder.StartRecording();
             Task writer = WriteAudioQueueAsync(pipe, queue.Reader, shutdown.Token);
             try
@@ -108,6 +120,7 @@ internal static class Program
             catch (OperationCanceledException) { }
             finally
             {
+                Interlocked.Exchange(ref stopping, 1);
                 recorder.StopRecording();
                 queue.Writer.TryComplete();
                 try { await writer; }
@@ -122,14 +135,15 @@ internal static class Program
                     {
                         await WriteFrameAsync(pipe, 3, JsonSerializer.SerializeToUtf8Bytes(new
                         {
-                            status = target.HasExited ? "target-exited" : "stopped",
+                            status = captureError != null ? "error" : (target.HasExited ? "target-exited" : "stopped"),
+                            message = captureError,
                             droppedPackets = Interlocked.Read(ref droppedPackets)
                         }), CancellationToken.None);
                     }
                     catch (IOException ex) { Console.Error.WriteLine("Could not send final capture status: " + ex.Message); }
                 }
             }
-            return 0;
+            return captureError == null ? 0 : 5;
         }
         catch (OperationCanceledException)
         {
