@@ -14,6 +14,9 @@ jobs:
         shell: pwsh
         run: '[IO.File]::WriteAllBytes("WickedMusic.ico", [Convert]::FromBase64String((Get-Content "WickedMusic.ico.base64" -Raw)))'
       - uses: microsoft/setup-msbuild@v2
+      - name: Restore NuGet packages
+        shell: pwsh
+        run: msbuild WickedMusic.csproj /t:Restore /p:Configuration=Release /p:Platform=x64
       - name: Build Wicked Music
         shell: pwsh
         run: msbuild WickedMusic.csproj /m /p:Configuration=Release /p:Platform=x64
