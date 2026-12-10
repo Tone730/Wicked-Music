@@ -85,6 +85,7 @@ namespace Vesper
 
         private async Task ReadFramesAsync(NamedPipeClientStream pipe, CancellationToken cancellationToken)
         {
+            bool terminalStatusReported = false;
             try
             {
                 byte[] header = new byte[5];
@@ -108,18 +109,37 @@ namespace Vesper
                     else if (frameType == 1 || frameType == 3)
                     {
                         RaiseStatus(Encoding.UTF8.GetString(payload));
-                        if (frameType == 3) break;
+                        if (frameType == 3)
+                        {
+                            terminalStatusReported = true;
+                            break;
+                        }
                     }
                     else throw new InvalidDataException("Process-capture helper sent an unknown frame type.");
                 }
             }
             catch (OperationCanceledException) { }
             catch (ObjectDisposedException) { }
-            catch (IOException ex) { if (!cancellationToken.IsCancellationRequested) RaiseStatus("Process capture connection ended: " + ex.Message); }
-            catch (Exception ex) { if (!cancellationToken.IsCancellationRequested) RaiseStatus("Process capture failed: " + ex.Message); }
+            catch (IOException ex)
+            {
+                if (!cancellationToken.IsCancellationRequested)
+                {
+                    terminalStatusReported = true;
+                    RaiseStatus("Process capture connection ended: " + ex.Message);
+                }
+            }
+            catch (Exception ex)
+            {
+                if (!cancellationToken.IsCancellationRequested)
+                {
+                    terminalStatusReported = true;
+                    RaiseStatus("Process capture failed: " + ex.Message);
+                }
+            }
             finally
             {
-                if (!cancellationToken.IsCancellationRequested) RaiseStatus("Process capture stopped.");
+                if (!cancellationToken.IsCancellationRequested && !terminalStatusReported)
+                    RaiseStatus("Process capture stopped.");
             }
         }
 
