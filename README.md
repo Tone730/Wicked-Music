@@ -122,3 +122,10 @@ The Classic Desktop Overlay includes 50 built-in visual themes, plus saved custo
 The Voice Changer window is available from the app context menu. It captures a selected Windows microphone through NAudio, applies local real-time Clean, Robot, Radio, or Monster processing, and can monitor the processed signal through the default Windows playback device. Input gain is adjustable, and capture/playback are stopped and disposed when the window closes. Use headphones to prevent acoustic feedback.
 
 **Important integration boundary:** this first microphone module is a live effects monitor, not a system-wide virtual microphone driver. It does not yet appear as a selectable microphone in Discord, games, or other applications. That requires a virtual audio endpoint/driver or a supported virtual-cable integration, plus device-routing validation on Windows. The current effects are modulation/filter/saturation effects; they are not pitch-shifting. Actual microphone hardware and Windows privacy behavior still require desktop runtime testing.
+
+
+### Wicked Voice Lab and expanded skin designer
+
+Wicked Voice Lab now has an adjustable dry/effect blend, so the microphone signal can be mixed with the selected effect instead of forcing a fully processed signal. Its window uses the Wicked dark glass / cyan-and-fire accent treatment. Creator Studio's custom skin editor also adds saved font sizing and neon-glow intensity controls with a live preview; older skin JSON files remain compatible through sensible editor defaults.
+
+The microphone feature remains a local monitor/effects path. A true system-wide Wicked virtual microphone endpoint, low-latency device routing, pitch shifting, and device-by-device runtime verification remain separate unfinished milestones. Windows CI verifies compilation, not microphone hardware behavior.
