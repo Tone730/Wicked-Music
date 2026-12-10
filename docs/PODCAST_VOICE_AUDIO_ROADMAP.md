@@ -32,9 +32,11 @@ Remaining requirements:
 
 ## 3. Audio routing and microphone mixer
 
-Provide a routing matrix for headphones/monitor, speakers, physical microphone, optional PC loopback, and a virtual microphone output for Discord, games, OBS, calls, and other apps.
+Current implementation: Wicked Voice Lab now enumerates Windows microphone inputs and playback outputs, captures a selected mic with NAudio, applies live Clean/Robot/Radio/Monster/Alien/Echo processing, and monitors through a selected playback device. Gain and dry/effect blend are adjustable. The audio callback reads cached control values rather than synchronously blocking on the UI thread. This is a local monitor/effects path, not yet a system-wide virtual microphone or shared soundboard/PC-loopback mixer.
 
-Signal path: physical microphone -> input gate/noise reduction -> voice effects -> compressor/level -> mixer <- soundboard clips and optional PC loopback. Send the mixed signal to selected monitor outputs and, when configured, a virtual microphone endpoint.
+Remaining target: a routing matrix for headphones/monitor, speakers, physical microphone, optional PC loopback, and a virtual microphone output for Discord, games, OBS, calls, and other apps.
+
+Target signal path: physical microphone -> input gate/noise reduction -> voice effects -> compressor/level -> mixer <- soundboard clips and optional PC loopback. Send the mixed signal to selected monitor outputs and, when configured, a virtual microphone endpoint.
 
 Windows technical boundary:
 - A normal WPF app cannot create a new system-wide microphone endpoint just by playing audio. Virtual-microphone routing requires a virtual audio driver/device or a separately built and signed virtual audio driver.
@@ -45,7 +47,9 @@ Windows technical boundary:
 
 ## 4. Voice changer and microphone effects
 
-Build a conventional low-latency DSP rack first: pitch and formant shift; robot, radio, telephone, megaphone, monster, chipmunk, echo, reverb, chorus, distortion and modulation; noise gate, high-pass filter, EQ, compressor, limiter and noise suppression. Support reorderable effect chains, bypass, presets, processed-voice monitoring, local test recording, unprocessed bypass, and clear recording/streaming indicators.
+Implemented first DSP milestone: Clean bypass, Robot amplitude modulation, Radio filtering/quantization, Monster saturation/filtering, Alien ring modulation, and Echo delay. The window supports selectable input/output devices, start/stop, adjustable input gain, adjustable dry/effect blend, and processed-voice monitoring. The current effects are fixed selectable modes, not a reorderable rack. Windows CI validates compilation, but physical microphone/output behavior and end-to-end latency have not yet been runtime-tested on a Windows device.
+
+Remaining DSP work: true pitch and formant shift; telephone and megaphone voicings; reverb and chorus; noise gate, high-pass filter, EQ, compressor, limiter and noise suppression; reorderable effect chains, bypass/presets, local test recording, level/clipping meters, and clear recording/streaming indicators.
 
 AI voice conversion is a later optional module. Keep it local/offline where feasible; show model size, GPU/CPU requirements, latency and quality before download. Check model provenance and licenses. Only use voices the user owns or has permission to use; do not support impersonation, deception, harassment, or non-consensual voice cloning.
 
@@ -73,11 +77,11 @@ Podcast:
 
 ## Recommended implementation order
 
-1. Stabilize a shared audio-engine abstraction and device enumeration without replacing the existing playback engine all at once.
-2. Build podcast RSS/Atom subscriptions, episode library, streaming/downloads, queue and OPML.
+1. Continue stabilizing the audio capture/output path and add real Windows device/runtime validation without replacing the existing playback engine all at once.
+2. Complete podcast RSS/Atom subscriptions, episode library, streaming/downloads, queue and OPML.
 3. Expand the existing named-board soundboard with board import/export, pad layouts, per-pad controls, and a dedicated multi-channel mixer while preserving the existing local clip library.
-4. Add selectable headphone monitoring and a virtual-mic output adapter for a user-installed compatible device.
-5. Add low-latency DSP effects, profiles, meters, and push-to-talk/global hotkeys.
+4. Add a virtual-mic output adapter for a user-installed compatible device; do not bundle or silently install a driver.
+5. Expand the DSP rack with pitch/formant processing, noise controls, reverb/chorus, presets, meters, and push-to-talk/global hotkeys.
 6. Evaluate optional AI voice conversion after classic DSP and routing are stable.
 
 ## Validation gates
