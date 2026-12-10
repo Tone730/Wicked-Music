@@ -107,12 +107,16 @@ namespace Vesper
 
             root.Children.Add(Label("MICROPHONE GAIN"));
             _gain = new Slider { Minimum = 0, Maximum = 2, Value = 1, TickFrequency = 0.1, IsSnapToTickEnabled = false, Margin = new Thickness(0, 6, 0, 2) };
-            _gain.ValueChanged += (s, e) => { _gainMilli = (int)Math.Round(_gain.Value * 1000.0); SaveSettings(); };
+            _gain.ValueChanged += (s, e) => _gainMilli = (int)Math.Round(_gain.Value * 1000.0);
+            _gain.LostMouseCapture += (s, e) => SaveSettings();
+            _gain.LostKeyboardFocus += (s, e) => SaveSettings();
             root.Children.Add(_gain);
             root.Children.Add(new TextBlock { Text = "0%                         100%                         200%", FontSize = 10, Foreground = Brushes.LightGray });
             root.Children.Add(Label("EFFECT MIX"));
             _mix = new Slider { Minimum = 0, Maximum = 100, Value = 100, TickFrequency = 5, Margin = new Thickness(0, 6, 0, 2) };
-            _mix.ValueChanged += (s, e) => { _mixPercent = (int)Math.Round(_mix.Value); SaveSettings(); };
+            _mix.ValueChanged += (s, e) => _mixPercent = (int)Math.Round(_mix.Value);
+            _mix.LostMouseCapture += (s, e) => SaveSettings();
+            _mix.LostKeyboardFocus += (s, e) => SaveSettings();
             root.Children.Add(_mix);
             root.Children.Add(new TextBlock { Text = "0% dry                         50%                         100% effect", FontSize = 10, Foreground = Brushes.LightGray });
 
