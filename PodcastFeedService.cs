@@ -1,0 +1,268 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Net;
+using System.Runtime.Serialization;
+using System.Runtime.Serialization.Json;
+using System.Text;
+using System.Xml;
+using System.Xml.Linq;
+
+namespace Vesper
+{
+    [DataContract]
+    public sealed class PodcastSubscription
+    {
+        [DataMember] public string FeedUrl { get; set; }
+        [DataMember] public string Title { get; set; }
+        [DataMember] public string WebsiteUrl { get; set; }
+        [DataMember] public string Description { get; set; }
+        [DataMember] public string ImageUrl { get; set; }
+        [DataMember] public string LastRefreshedUtc { get; set; }
+        [DataMember] public List<PodcastEpisode> Episodes { get; set; }
+
+        public PodcastSubscription() { Episodes = new List<PodcastEpisode>(); }
+    }
+
+    [DataContract]
+    public sealed class PodcastEpisode
+    {
+        [DataMember] public string Id { get; set; }
+        [DataMember] public string Title { get; set; }
+        [DataMember] public string Description { get; set; }
+        [DataMember] public string AudioUrl { get; set; }
+        [DataMember] public string WebPageUrl { get; set; }
+        [DataMember] public string PublishedUtc { get; set; }
+        [DataMember] public long DurationSeconds { get; set; }
+        [DataMember] public long FileSizeBytes { get; set; }
+        [DataMember] public string LocalFilePath { get; set; }
+        [DataMember] public bool IsDownloaded { get; set; }
+    }
+
+    [DataContract]
+    internal sealed class PodcastLibraryData
+    {
+        [DataMember] public List<PodcastSubscription> Subscriptions { get; set; }
+        public PodcastLibraryData() { Subscriptions = new List<PodcastSubscription>(); }
+    }
+
+    // Local-first RSS 2.0 / Atom feed reader. XML external entities and DTDs are disabled.
+    public static class PodcastFeedService
+    {
+        private static readonly string Root = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Vesper", "Podcasts");
+        private static readonly string LibraryPath = Path.Combine(Root, "podcasts.json");
+        private const int MaxFeedBytes = 5 * 1024 * 1024;
+        private const int MaxEpisodesPerFeed = 500;
+
+        public static List<PodcastSubscription> Load()
+        {
+            try
+            {
+                if (!File.Exists(LibraryPath)) return new List<PodcastSubscription>();
+                using (var stream = File.OpenRead(LibraryPath))
+                {
+                    var serializer = new DataContractJsonSerializer(typeof(PodcastLibraryData));
+                    var data = serializer.ReadObject(stream) as PodcastLibraryData;
+                    return data == null || data.Subscriptions == null
+                        ? new List<PodcastSubscription>() : data.Subscriptions;
+                }
+            }
+            catch { return new List<PodcastSubscription>(); }
+        }
+
+        public static void Save(IEnumerable<PodcastSubscription> subscriptions)
+        {
+            Directory.CreateDirectory(Root);
+            string temp = LibraryPath + ".tmp";
+            var data = new PodcastLibraryData
+            {
+                Subscriptions = (subscriptions ?? Enumerable.Empty<PodcastSubscription>())
+                    .Where(x => x != null && IsHttpUrl(x.FeedUrl)).ToList()
+            };
+            using (var stream = File.Create(temp))
+                new DataContractJsonSerializer(typeof(PodcastLibraryData)).WriteObject(stream, data);
+            if (File.Exists(LibraryPath)) File.Replace(temp, LibraryPath, null);
+            else File.Move(temp, LibraryPath);
+        }
+
+        public static PodcastSubscription Refresh(string feedUrl)
+        {
+            if (!IsHttpUrl(feedUrl)) throw new ArgumentException("Podcast feeds must use HTTP or HTTPS.");
+            var request = (HttpWebRequest)WebRequest.Create(feedUrl);
+            request.UserAgent = "WickedMusic/1.0 (Podcast RSS reader)";
+            request.Timeout = 12000;
+            request.ReadWriteTimeout = 12000;
+            request.AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate;
+            request.AllowAutoRedirect = true;
+            using (var response = (HttpWebResponse)request.GetResponse())
+            using (var input = response.GetResponseStream())
+            using (var memory = new MemoryStream())
+            {
+                byte[] buffer = new byte[16384];
+                int read;
+                while ((read = input.Read(buffer, 0, buffer.Length)) > 0)
+                {
+                    if (memory.Length + read > MaxFeedBytes)
+                        throw new InvalidDataException("Podcast feed exceeds the 5 MB safety limit.");
+                    memory.Write(buffer, 0, read);
+                }
+                memory.Position = 0;
+                var settings = new XmlReaderSettings
+                {
+                    DtdProcessing = DtdProcessing.Prohibit,
+                    XmlResolver = null,
+                    MaxCharactersInDocument = MaxFeedBytes,
+                    IgnoreComments = true,
+                    IgnoreWhitespace = true
+                };
+                XDocument doc;
+                using (var reader = XmlReader.Create(memory, settings)) doc = XDocument.Load(reader);
+                return ParseFeed(doc, feedUrl);
+            }
+        }
+
+        public static PodcastSubscription ParseFeed(XDocument doc, string feedUrl)
+        {
+            if (doc == null || doc.Root == null) throw new InvalidDataException("The feed has no document root.");
+            XNamespace atom = "http://www.w3.org/2005/Atom";
+            var root = doc.Root;
+            var channel = root.Name.LocalName.Equals("rss", StringComparison.OrdinalIgnoreCase)
+                ? root.Element("channel") : null;
+            var result = new PodcastSubscription { FeedUrl = feedUrl, Episodes = new List<PodcastEpisode>() };
+
+            if (channel != null)
+            {
+                result.Title = Value(channel, "title");
+                result.Description = Value(channel, "description");
+                result.WebsiteUrl = SafeUrl(Value(channel, "link"));
+                var image = channel.Element("image");
+                result.ImageUrl = image == null ? null : SafeUrl(Value(image, "url"));
+                foreach (var item in channel.Elements("item").Take(MaxEpisodesPerFeed))
+                {
+                    var enclosure = item.Elements("enclosure").FirstOrDefault();
+                    if (enclosure == null) continue;
+                    string audio = SafeUrl((string)enclosure.Attribute("url"));
+                    if (audio == null) continue;
+                    string guid = Value(item, "guid");
+                    result.Episodes.Add(new PodcastEpisode
+                    {
+                        Id = !string.IsNullOrWhiteSpace(guid) ? guid : audio,
+                        Title = Clean(Value(item, "title"), 300),
+                        Description = Clean(Value(item, "description"), 12000),
+                        AudioUrl = audio,
+                        WebPageUrl = SafeUrl(Value(item, "link")),
+                        PublishedUtc = Value(item, "pubDate"),
+                        FileSizeBytes = ParseLong((string)enclosure.Attribute("length")),
+                        DurationSeconds = ParseDuration(Value(item, "duration"))
+                    });
+                }
+            }
+            else if (root.Name == atom + "feed")
+            {
+                result.Title = Clean((string)root.Element(atom + "title"), 300);
+                result.Description = Clean((string)root.Element(atom + "subtitle"), 12000);
+                result.WebsiteUrl = SafeUrl((string)root.Elements(atom + "link")
+                    .Where(x => (string)x.Attribute("rel") == "alternate" || x.Attribute("rel") == null)
+                    .Select(x => (string)x.Attribute("href")).FirstOrDefault());
+                var logo = (string)root.Element(atom + "logo") ?? (string)root.Element(atom + "icon");
+                result.ImageUrl = SafeUrl(logo);
+                foreach (var entry in root.Elements(atom + "entry").Take(MaxEpisodesPerFeed))
+                {
+                    string audio = null;
+                    foreach (var link in entry.Elements(atom + "link"))
+                    {
+                        string rel = (string)link.Attribute("rel");
+                        string type = (string)link.Attribute("type");
+                        if ((rel == "enclosure" || (type != null && type.StartsWith("audio/", StringComparison.OrdinalIgnoreCase))))
+                        { audio = SafeUrl((string)link.Attribute("href")); if (audio != null) break; }
+                    }
+                    if (audio == null) continue;
+                    result.Episodes.Add(new PodcastEpisode
+                    {
+                        Id = (string)entry.Element(atom + "id") ?? audio,
+                        Title = Clean((string)entry.Element(atom + "title"), 300),
+                        Description = Clean((string)entry.Element(atom + "summary") ?? (string)entry.Element(atom + "content"), 12000),
+                        AudioUrl = audio,
+                        WebPageUrl = SafeUrl((string)entry.Elements(atom + "link")
+                            .Where(x => (string)x.Attribute("rel") == "alternate" || x.Attribute("rel") == null)
+                            .Select(x => (string)x.Attribute("href")).FirstOrDefault()),
+                        PublishedUtc = (string)entry.Element(atom + "published") ?? (string)entry.Element(atom + "updated")
+                    });
+                }
+            }
+            else throw new InvalidDataException("Unsupported feed format. Use RSS 2.0 or Atom.");
+
+            if (string.IsNullOrWhiteSpace(result.Title)) result.Title = new Uri(feedUrl).Host;
+            result.LastRefreshedUtc = DateTime.UtcNow.ToString("o");
+            return result;
+        }
+
+        public static string DownloadEpisode(PodcastEpisode episode)
+        {
+            if (episode == null || !IsHttpUrl(episode.AudioUrl))
+                throw new ArgumentException("Episode audio URL is invalid.");
+            Directory.CreateDirectory(Path.Combine(Root, "Downloads"));
+            string extension = Path.GetExtension(new Uri(episode.AudioUrl).AbsolutePath);
+            if (string.IsNullOrEmpty(extension) || extension.Length > 8) extension = ".mp3";
+            string safeId = new string((episode.Id ?? episode.AudioUrl).Where(c => char.IsLetterOrDigit(c) || c == '-' || c == '_').Take(48).ToArray());
+            if (safeId.Length == 0) safeId = Guid.NewGuid().ToString("N");
+            string target = Path.Combine(Root, "Downloads", safeId + extension);
+            if (File.Exists(target)) return target;
+
+            var request = (HttpWebRequest)WebRequest.Create(episode.AudioUrl);
+            request.UserAgent = "WickedMusic/1.0";
+            request.Timeout = 15000;
+            request.ReadWriteTimeout = 15000;
+            using (var response = (HttpWebResponse)request.GetResponse())
+            {
+                if (response.ContentLength > 0 && response.ContentLength > 1024L * 1024L * 1024L)
+                    throw new InvalidDataException("Episode is larger than the 1 GB download limit.");
+                using (var input = response.GetResponseStream())
+                using (var output = new FileStream(target, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                {
+                    byte[] buffer = new byte[65536];
+                    long total = 0;
+                    int read;
+                    while ((read = input.Read(buffer, 0, buffer.Length)) > 0)
+                    {
+                        total += read;
+                        if (total > 1024L * 1024L * 1024L)
+                            throw new InvalidDataException("Episode exceeded the 1 GB download limit.");
+                        output.Write(buffer, 0, read);
+                    }
+                }
+            }
+            episode.LocalFilePath = target;
+            episode.IsDownloaded = true;
+            return target;
+        }
+
+        private static bool IsHttpUrl(string value)
+        {
+            Uri uri;
+            return Uri.TryCreate(value, UriKind.Absolute, out uri) &&
+                (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps);
+        }
+        private static string SafeUrl(string value) { return IsHttpUrl(value) ? value : null; }
+        private static string Value(XElement parent, string name) { return parent.Element(name) == null ? null : parent.Element(name).Value; }
+        private static string Clean(string value, int max)
+        {
+            if (string.IsNullOrWhiteSpace(value)) return string.Empty;
+            string clean = System.Text.RegularExpressions.Regex.Replace(value, "<[^>]+>", " ");
+            clean = System.Net.WebUtility.HtmlDecode(clean);
+            clean = System.Text.RegularExpressions.Regex.Replace(clean, "\\s+", " ").Trim();
+            return clean.Length > max ? clean.Substring(0, max) : clean;
+        }
+        private static long ParseLong(string value) { long n; return long.TryParse(value, out n) ? Math.Max(0, n) : 0; }
+        private static long ParseDuration(string value)
+        {
+            if (string.IsNullOrWhiteSpace(value)) return 0;
+            TimeSpan ts;
+            if (TimeSpan.TryParse(value, out ts)) return Math.Max(0, (long)ts.TotalSeconds);
+            long seconds;
+            return long.TryParse(value, out seconds) ? Math.Max(0, seconds) : 0;
+        }
+    }
+}
