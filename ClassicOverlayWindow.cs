@@ -14,6 +14,7 @@ using Forms = System.Windows.Forms;
 
 namespace Vesper
 {
+    // User-selectable skins, backgrounds, accent colors, and procedural overlay VFX.
     public sealed class ClassicOverlayWindow : Window
     {
         private readonly AppSettings _settings;
