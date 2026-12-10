@@ -213,7 +213,7 @@ namespace Vesper
                     FontSize = 12,
                     Padding = new Thickness(10, 8, 10, 8),
                     VerticalContentAlignment = VerticalAlignment.Center,
-                    Background = WpfTheme.CardBgBrush,
+                    Background = WpfTheme.CardSurfaceBrush,
                     Foreground = WpfTheme.TextPrimaryBrush,
                     BorderBrush = WpfTheme.HairlineBrush,
                     BorderThickness = new Thickness(1),
