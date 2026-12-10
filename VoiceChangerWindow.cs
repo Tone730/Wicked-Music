@@ -1,4 +1,8 @@
 using System;
+using System.IO;
+using System.Linq;
+using System.Runtime.Serialization;
+using System.Runtime.Serialization.Json;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -32,6 +36,20 @@ namespace Vesper
         private volatile string _selectedEffect = "Clean";
         private volatile int _gainMilli = 1000;
         private volatile int _mixPercent = 100;
+        private bool _loadingSettings;
+        private static readonly string SettingsPath = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Vesper", "voice-lab.json");
+
+        [DataContract]
+        private sealed class VoiceLabSettings
+        {
+            [DataMember] public string Effect { get; set; }
+            [DataMember] public int GainMilli { get; set; }
+            [DataMember] public int MixPercent { get; set; }
+            [DataMember] public bool Monitor { get; set; }
+            [DataMember] public string InputDevice { get; set; }
+            [DataMember] public string OutputDevice { get; set; }
+        }
 
         private sealed class AudioDevice
         {
@@ -76,7 +94,11 @@ namespace Vesper
             _effectPicker.Items.Add("Alien");
             _effectPicker.Items.Add("Echo");
             _effectPicker.SelectedIndex = 0;
-            _effectPicker.SelectionChanged += (s, e) => _selectedEffect = _effectPicker.SelectedItem as string ?? "Clean";
+            _effectPicker.SelectionChanged += (s, e) =>
+            {
+                _selectedEffect = _effectPicker.SelectedItem as string ?? "Clean";
+                SaveSettings();
+            };
             root.Children.Add(_effectPicker);
 
             root.Children.Add(Label("LIVE INPUT LEVEL"));
@@ -85,16 +107,20 @@ namespace Vesper
 
             root.Children.Add(Label("MICROPHONE GAIN"));
             _gain = new Slider { Minimum = 0, Maximum = 2, Value = 1, TickFrequency = 0.1, IsSnapToTickEnabled = false, Margin = new Thickness(0, 6, 0, 2) };
-            _gain.ValueChanged += (s, e) => _gainMilli = (int)Math.Round(_gain.Value * 1000.0);
+            _gain.ValueChanged += (s, e) => { _gainMilli = (int)Math.Round(_gain.Value * 1000.0); SaveSettings(); };
             root.Children.Add(_gain);
             root.Children.Add(new TextBlock { Text = "0%                         100%                         200%", FontSize = 10, Foreground = Brushes.LightGray });
             root.Children.Add(Label("EFFECT MIX"));
             _mix = new Slider { Minimum = 0, Maximum = 100, Value = 100, TickFrequency = 5, Margin = new Thickness(0, 6, 0, 2) };
-            _mix.ValueChanged += (s, e) => _mixPercent = (int)Math.Round(_mix.Value);
+            _mix.ValueChanged += (s, e) => { _mixPercent = (int)Math.Round(_mix.Value); SaveSettings(); };
             root.Children.Add(_mix);
             root.Children.Add(new TextBlock { Text = "0% dry                         50%                         100% effect", FontSize = 10, Foreground = Brushes.LightGray });
 
             _monitor = new CheckBox { Content = "Monitor processed microphone through the selected Windows playback device", IsChecked = true, Margin = new Thickness(0, 18, 0, 14), Foreground = Brushes.White };
+            _monitor.Checked += (s, e) => SaveSettings();
+            _monitor.Unchecked += (s, e) => SaveSettings();
+            _inputPicker.SelectionChanged += (s, e) => SaveSettings();
+            _outputPicker.SelectionChanged += (s, e) => SaveSettings();
             root.Children.Add(_monitor);
 
             var buttons = new StackPanel { Orientation = Orientation.Horizontal };
@@ -114,7 +140,73 @@ namespace Vesper
                 Margin = new Thickness(0, 12, 0, 0), Foreground = Brushes.LightGray, FontSize = 11, TextWrapping = TextWrapping.Wrap
             });
             Content = new Border { Child = root, Padding = new Thickness(2), CornerRadius = new CornerRadius(18), BorderThickness = new Thickness(1), BorderBrush = new LinearGradientBrush(Color.FromRgb(70, 220, 255), Color.FromRgb(255, 80, 65), 35), Background = new LinearGradientBrush(Color.FromRgb(24, 29, 45), Color.FromRgb(30, 18, 32), 35) };
-            Closed += (s, e) => { _closing = true; Stop(); };
+            LoadSettings();
+            Closed += (s, e) => { SaveSettings(); _closing = true; Stop(); };
+        }
+
+        private void LoadSettings()
+        {
+            _loadingSettings = true;
+            try
+            {
+                if (File.Exists(SettingsPath))
+                {
+                    using (var stream = File.OpenRead(SettingsPath))
+                    {
+                        var serializer = new DataContractJsonSerializer(typeof(VoiceLabSettings));
+                        var settings = serializer.ReadObject(stream) as VoiceLabSettings;
+                        if (settings != null)
+                        {
+                            if (!string.IsNullOrWhiteSpace(settings.Effect) && _effectPicker.Items.Contains(settings.Effect))
+                                _effectPicker.SelectedItem = settings.Effect;
+                            _gain.Value = Math.Max(_gain.Minimum, Math.Min(_gain.Maximum, settings.GainMilli / 1000.0));
+                            _mix.Value = Math.Max(_mix.Minimum, Math.Min(_mix.Maximum, settings.MixPercent));
+                            _monitor.IsChecked = settings.Monitor;
+                            var input = _inputPicker.Items.OfType<AudioDevice>().FirstOrDefault(d =>
+                                string.Equals(d.Name, settings.InputDevice, StringComparison.OrdinalIgnoreCase));
+                            var output = _outputPicker.Items.OfType<AudioDevice>().FirstOrDefault(d =>
+                                string.Equals(d.Name, settings.OutputDevice, StringComparison.OrdinalIgnoreCase));
+                            if (input != null) _inputPicker.SelectedItem = input;
+                            if (output != null) _outputPicker.SelectedItem = output;
+                        }
+                    }
+                }
+            }
+            catch { _statusText("Voice Lab settings could not be loaded; defaults are active."); }
+            finally
+            {
+                _selectedEffect = _effectPicker.SelectedItem as string ?? "Clean";
+                _gainMilli = (int)Math.Round(_gain.Value * 1000.0);
+                _mixPercent = (int)Math.Round(_mix.Value);
+                _loadingSettings = false;
+            }
+        }
+
+        private void SaveSettings()
+        {
+            if (_loadingSettings || _effectPicker == null || _gain == null || _mix == null) return;
+            try
+            {
+                string directory = Path.GetDirectoryName(SettingsPath);
+                if (!Directory.Exists(directory)) Directory.CreateDirectory(directory);
+                var input = _inputPicker.SelectedItem as AudioDevice;
+                var output = _outputPicker.SelectedItem as AudioDevice;
+                var settings = new VoiceLabSettings
+                {
+                    Effect = _effectPicker.SelectedItem as string ?? "Clean",
+                    GainMilli = (int)Math.Round(_gain.Value * 1000.0),
+                    MixPercent = (int)Math.Round(_mix.Value),
+                    Monitor = _monitor.IsChecked == true,
+                    InputDevice = input == null ? null : input.Name,
+                    OutputDevice = output == null ? null : output.Name
+                };
+                using (var stream = File.Create(SettingsPath))
+                {
+                    var serializer = new DataContractJsonSerializer(typeof(VoiceLabSettings));
+                    serializer.WriteObject(stream, settings);
+                }
+            }
+            catch { _statusText("Could not save Voice Lab preferences."); }
         }
 
         private static TextBlock Label(string value)
