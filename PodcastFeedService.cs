@@ -199,6 +199,41 @@ namespace Vesper
             return result;
         }
 
+
+        public static List<PodcastSubscription> ImportOpml(string path)
+        {
+            var settings = new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null, MaxCharactersInDocument = MaxFeedBytes };
+            XDocument doc;
+            using (var reader = XmlReader.Create(path, settings)) doc = XDocument.Load(reader);
+            var imported = new List<PodcastSubscription>();
+            foreach (var outline in doc.Descendants().Where(x => x.Name.LocalName == "outline"))
+            {
+                string url = SafeUrl((string)outline.Attribute("xmlUrl"));
+                if (url == null) continue;
+                string title = Clean((string)outline.Attribute("title") ?? (string)outline.Attribute("text"), 300);
+                imported.Add(new PodcastSubscription { FeedUrl = url, Title = string.IsNullOrWhiteSpace(title) ? new Uri(url).Host : title });
+            }
+            return imported.GroupBy(x => x.FeedUrl, StringComparer.OrdinalIgnoreCase).Select(x => x.First()).ToList();
+        }
+
+        public static void ExportOpml(string path, IEnumerable<PodcastSubscription> subscriptions)
+        {
+            var body = new XElement("body");
+            foreach (var sub in subscriptions ?? Enumerable.Empty<PodcastSubscription>())
+            {
+                if (sub == null || !IsHttpUrl(sub.FeedUrl)) continue;
+                body.Add(new XElement("outline",
+                    new XAttribute("type", "rss"),
+                    new XAttribute("text", Clean(sub.Title, 300)),
+                    new XAttribute("title", Clean(sub.Title, 300)),
+                    new XAttribute("xmlUrl", sub.FeedUrl)));
+            }
+            var doc = new XDocument(new XDeclaration("1.0", "utf-8", "yes"),
+                new XElement("opml", new XAttribute("version", "2.0"),
+                    new XElement("head", new XElement("title", "Wicked Music Podcast Subscriptions")), body));
+            doc.Save(path);
+        }
+
         public static string DownloadEpisode(PodcastEpisode episode)
         {
             if (episode == null || !IsHttpUrl(episode.AudioUrl))
