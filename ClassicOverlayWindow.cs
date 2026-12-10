@@ -39,7 +39,13 @@ namespace Vesper
 
         private static readonly string[] SkinNames =
         {
-            "Winamp 2", "Windows Media Player 10", "iPod Classic", "Windows 95", "Carbon"
+            "Winamp 2", "Windows Media Player 10", "iPod Classic", "Windows 95", "Carbon",
+            "Matrix Terminal", "Cyberpunk Neon", "Synthwave Sunset", "Vaporwave", "Arctic Ice",
+            "Blood Moon", "Toxic Waste", "Ocean Deep", "Royal Purple", "Rose Gold",
+            "Amber CRT", "Solarized Light", "Midnight Blue", "Sakura", "Dracula",
+            "Nord Frost", "Forest Green", "Lava Flow", "Monochrome", "Retro Beige",
+            "Electric Blue", "Ghost White", "Pumpkin Spice", "Emerald City", "Chrome Silver",
+            "Deep Space", "Miami Vice", "Raspberry", "Golden Hour", "Terminal Amber"
         };
 
         public ClassicOverlayWindow(
@@ -233,57 +239,92 @@ namespace Vesper
         private void ApplySkin(string name)
         {
             string skin = string.IsNullOrWhiteSpace(name) ? "Winamp 2" : name;
-            Brush background;
-            Brush foreground;
-            Brush secondary;
-            Brush border;
-            Brush accent;
-            FontFamily font;
-            if (skin == "Windows Media Player 10")
+            Color bg = Color.FromRgb(25, 28, 31);
+            Color fg = Color.FromRgb(218, 224, 226);
+            Color secondaryColor = Color.FromRgb(145, 158, 165);
+            Color borderColor = Color.FromRgb(94, 112, 121);
+            Color accentColor = Color.FromRgb(127, 211, 79);
+            string fontName = "Consolas";
+
+            switch (skin)
             {
-                background = new SolidColorBrush(Color.FromRgb(22, 39, 55));
-                foreground = Brushes.White;
-                secondary = new SolidColorBrush(Color.FromRgb(172, 205, 226));
-                border = new SolidColorBrush(Color.FromRgb(73, 137, 176));
-                accent = new SolidColorBrush(Color.FromRgb(57, 174, 226));
-                font = new FontFamily("Segoe UI");
+                case "Windows Media Player 10":
+                    bg = Color.FromRgb(22, 39, 55); fg = Colors.White; secondaryColor = Color.FromRgb(172, 205, 226); borderColor = Color.FromRgb(73, 137, 176); accentColor = Color.FromRgb(57, 174, 226); fontName = "Segoe UI"; break;
+                case "iPod Classic":
+                    bg = Color.FromRgb(211, 216, 218); fg = Color.FromRgb(24, 30, 34); secondaryColor = Color.FromRgb(71, 81, 86); borderColor = Color.FromRgb(111, 121, 126); accentColor = Color.FromRgb(55, 91, 118); fontName = "Arial"; break;
+                case "Windows 95":
+                    bg = Color.FromRgb(192, 192, 192); fg = Colors.Black; secondaryColor = Color.FromRgb(48, 48, 48); borderColor = Colors.White; accentColor = Color.FromRgb(0, 0, 128); fontName = "Tahoma"; break;
+                case "Carbon":
+                    bg = Color.FromRgb(28, 30, 33); fg = Color.FromRgb(232, 234, 237); secondaryColor = Color.FromRgb(158, 164, 170); borderColor = Color.FromRgb(80, 85, 91); accentColor = Color.FromRgb(126, 190, 84); break;
+                case "Matrix Terminal":
+                    bg = Color.FromRgb(3, 18, 8); fg = Color.FromRgb(172, 255, 178); secondaryColor = Color.FromRgb(79, 190, 100); borderColor = Color.FromRgb(22, 110, 48); accentColor = Color.FromRgb(57, 255, 20); break;
+                case "Cyberpunk Neon":
+                    bg = Color.FromRgb(20, 10, 34); fg = Color.FromRgb(255, 236, 250); secondaryColor = Color.FromRgb(191, 132, 211); borderColor = Color.FromRgb(255, 42, 166); accentColor = Color.FromRgb(0, 240, 255); break;
+                case "Synthwave Sunset":
+                    bg = Color.FromRgb(34, 14, 54); fg = Color.FromRgb(255, 220, 238); secondaryColor = Color.FromRgb(208, 139, 202); borderColor = Color.FromRgb(166, 74, 180); accentColor = Color.FromRgb(255, 117, 82); break;
+                case "Vaporwave":
+                    bg = Color.FromRgb(35, 28, 65); fg = Color.FromRgb(247, 224, 255); secondaryColor = Color.FromRgb(171, 166, 225); borderColor = Color.FromRgb(113, 94, 180); accentColor = Color.FromRgb(95, 242, 226); break;
+                case "Arctic Ice":
+                    bg = Color.FromRgb(222, 239, 247); fg = Color.FromRgb(28, 53, 69); secondaryColor = Color.FromRgb(82, 116, 137); borderColor = Color.FromRgb(139, 185, 207); accentColor = Color.FromRgb(0, 133, 181); fontName = "Segoe UI"; break;
+                case "Blood Moon":
+                    bg = Color.FromRgb(30, 9, 13); fg = Color.FromRgb(255, 224, 221); secondaryColor = Color.FromRgb(197, 129, 127); borderColor = Color.FromRgb(119, 30, 39); accentColor = Color.FromRgb(255, 56, 70); break;
+                case "Toxic Waste":
+                    bg = Color.FromRgb(23, 29, 8); fg = Color.FromRgb(239, 255, 191); secondaryColor = Color.FromRgb(166, 190, 103); borderColor = Color.FromRgb(91, 125, 25); accentColor = Color.FromRgb(190, 255, 0); break;
+                case "Ocean Deep":
+                    bg = Color.FromRgb(7, 28, 43); fg = Color.FromRgb(218, 246, 255); secondaryColor = Color.FromRgb(111, 174, 194); borderColor = Color.FromRgb(23, 92, 119); accentColor = Color.FromRgb(0, 203, 220); break;
+                case "Royal Purple":
+                    bg = Color.FromRgb(30, 15, 48); fg = Color.FromRgb(244, 230, 255); secondaryColor = Color.FromRgb(180, 151, 208); borderColor = Color.FromRgb(104, 62, 145); accentColor = Color.FromRgb(197, 125, 255); break;
+                case "Rose Gold":
+                    bg = Color.FromRgb(48, 30, 33); fg = Color.FromRgb(255, 236, 228); secondaryColor = Color.FromRgb(206, 166, 158); borderColor = Color.FromRgb(147, 94, 91); accentColor = Color.FromRgb(239, 174, 151); fontName = "Segoe UI"; break;
+                case "Amber CRT":
+                case "Terminal Amber":
+                    bg = Color.FromRgb(25, 17, 5); fg = Color.FromRgb(255, 221, 143); secondaryColor = Color.FromRgb(185, 137, 65); borderColor = Color.FromRgb(111, 72, 20); accentColor = Color.FromRgb(255, 176, 0); break;
+                case "Solarized Light":
+                    bg = Color.FromRgb(253, 246, 227); fg = Color.FromRgb(88, 110, 117); secondaryColor = Color.FromRgb(101, 123, 131); borderColor = Color.FromRgb(200, 190, 160); accentColor = Color.FromRgb(38, 139, 210); fontName = "Segoe UI"; break;
+                case "Midnight Blue":
+                    bg = Color.FromRgb(9, 18, 42); fg = Color.FromRgb(224, 235, 255); secondaryColor = Color.FromRgb(132, 155, 195); borderColor = Color.FromRgb(44, 68, 117); accentColor = Color.FromRgb(73, 145, 255); break;
+                case "Sakura":
+                    bg = Color.FromRgb(48, 24, 39); fg = Color.FromRgb(255, 230, 241); secondaryColor = Color.FromRgb(214, 158, 185); borderColor = Color.FromRgb(135, 70, 104); accentColor = Color.FromRgb(255, 130, 183); fontName = "Segoe UI"; break;
+                case "Dracula":
+                    bg = Color.FromRgb(40, 42, 54); fg = Color.FromRgb(248, 248, 242); secondaryColor = Color.FromRgb(189, 147, 249); borderColor = Color.FromRgb(98, 87, 128); accentColor = Color.FromRgb(80, 250, 123); break;
+                case "Nord Frost":
+                    bg = Color.FromRgb(46, 52, 64); fg = Color.FromRgb(236, 239, 244); secondaryColor = Color.FromRgb(216, 222, 233); borderColor = Color.FromRgb(76, 86, 106); accentColor = Color.FromRgb(136, 192, 208); break;
+                case "Forest Green":
+                    bg = Color.FromRgb(15, 34, 25); fg = Color.FromRgb(226, 243, 226); secondaryColor = Color.FromRgb(145, 183, 151); borderColor = Color.FromRgb(57, 103, 73); accentColor = Color.FromRgb(121, 214, 137); break;
+                case "Lava Flow":
+                    bg = Color.FromRgb(35, 12, 8); fg = Color.FromRgb(255, 232, 211); secondaryColor = Color.FromRgb(205, 128, 91); borderColor = Color.FromRgb(135, 49, 25); accentColor = Color.FromRgb(255, 106, 0); break;
+                case "Monochrome":
+                    bg = Color.FromRgb(18, 18, 18); fg = Color.FromRgb(245, 245, 245); secondaryColor = Color.FromRgb(164, 164, 164); borderColor = Color.FromRgb(91, 91, 91); accentColor = Color.FromRgb(255, 255, 255); break;
+                case "Retro Beige":
+                    bg = Color.FromRgb(218, 205, 174); fg = Color.FromRgb(53, 47, 35); secondaryColor = Color.FromRgb(102, 91, 69); borderColor = Color.FromRgb(139, 122, 89); accentColor = Color.FromRgb(130, 77, 28); fontName = "Tahoma"; break;
+                case "Electric Blue":
+                    bg = Color.FromRgb(7, 20, 42); fg = Color.FromRgb(223, 243, 255); secondaryColor = Color.FromRgb(105, 164, 210); borderColor = Color.FromRgb(24, 90, 160); accentColor = Color.FromRgb(0, 170, 255); break;
+                case "Ghost White":
+                    bg = Color.FromRgb(239, 242, 247); fg = Color.FromRgb(39, 48, 61); secondaryColor = Color.FromRgb(105, 117, 133); borderColor = Color.FromRgb(179, 190, 204); accentColor = Color.FromRgb(94, 112, 145); fontName = "Segoe UI"; break;
+                case "Pumpkin Spice":
+                    bg = Color.FromRgb(42, 22, 10); fg = Color.FromRgb(255, 235, 207); secondaryColor = Color.FromRgb(204, 151, 103); borderColor = Color.FromRgb(126, 72, 29); accentColor = Color.FromRgb(255, 145, 43); break;
+                case "Emerald City":
+                    bg = Color.FromRgb(8, 34, 31); fg = Color.FromRgb(225, 255, 244); secondaryColor = Color.FromRgb(122, 190, 170); borderColor = Color.FromRgb(34, 111, 91); accentColor = Color.FromRgb(0, 230, 158); break;
+                case "Chrome Silver":
+                    bg = Color.FromRgb(55, 61, 68); fg = Color.FromRgb(246, 248, 250); secondaryColor = Color.FromRgb(185, 193, 201); borderColor = Color.FromRgb(123, 133, 144); accentColor = Color.FromRgb(210, 225, 239); fontName = "Segoe UI"; break;
+                case "Deep Space":
+                    bg = Color.FromRgb(9, 8, 23); fg = Color.FromRgb(232, 230, 255); secondaryColor = Color.FromRgb(146, 137, 196); borderColor = Color.FromRgb(63, 52, 113); accentColor = Color.FromRgb(164, 111, 255); break;
+                case "Miami Vice":
+                    bg = Color.FromRgb(24, 30, 54); fg = Color.FromRgb(255, 230, 239); secondaryColor = Color.FromRgb(177, 172, 210); borderColor = Color.FromRgb(68, 89, 139); accentColor = Color.FromRgb(255, 89, 164); break;
+                case "Raspberry":
+                    bg = Color.FromRgb(43, 13, 30); fg = Color.FromRgb(255, 230, 243); secondaryColor = Color.FromRgb(201, 137, 169); borderColor = Color.FromRgb(121, 47, 83); accentColor = Color.FromRgb(255, 72, 151); break;
+                case "Golden Hour":
+                    bg = Color.FromRgb(39, 28, 12); fg = Color.FromRgb(255, 242, 209); secondaryColor = Color.FromRgb(203, 171, 111); borderColor = Color.FromRgb(130, 94, 38); accentColor = Color.FromRgb(255, 197, 74); break;
+                default:
+                    bg = Color.FromRgb(25, 28, 31); fg = Color.FromRgb(218, 224, 226); secondaryColor = Color.FromRgb(145, 158, 165); borderColor = Color.FromRgb(94, 112, 121); accentColor = Color.FromRgb(127, 211, 79); fontName = "Consolas"; break;
             }
-            else if (skin == "iPod Classic")
-            {
-                background = new SolidColorBrush(Color.FromRgb(211, 216, 218));
-                foreground = new SolidColorBrush(Color.FromRgb(24, 30, 34));
-                secondary = new SolidColorBrush(Color.FromRgb(71, 81, 86));
-                border = new SolidColorBrush(Color.FromRgb(111, 121, 126));
-                accent = new SolidColorBrush(Color.FromRgb(55, 91, 118));
-                font = new FontFamily("Arial");
-            }
-            else if (skin == "Windows 95")
-            {
-                background = new SolidColorBrush(Color.FromRgb(192, 192, 192));
-                foreground = new SolidColorBrush(Color.FromRgb(0, 0, 0));
-                secondary = new SolidColorBrush(Color.FromRgb(48, 48, 48));
-                border = new SolidColorBrush(Color.FromRgb(255, 255, 255));
-                accent = new SolidColorBrush(Color.FromRgb(0, 0, 128));
-                font = new FontFamily("Tahoma");
-            }
-            else if (skin == "Carbon")
-            {
-                background = new SolidColorBrush(Color.FromRgb(28, 30, 33));
-                foreground = new SolidColorBrush(Color.FromRgb(232, 234, 237));
-                secondary = new SolidColorBrush(Color.FromRgb(158, 164, 170));
-                border = new SolidColorBrush(Color.FromRgb(80, 85, 91));
-                accent = new SolidColorBrush(Color.FromRgb(126, 190, 84));
-                font = new FontFamily("Consolas");
-            }
-            else
-            {
-                background = new SolidColorBrush(Color.FromRgb(25, 28, 31));
-                foreground = new SolidColorBrush(Color.FromRgb(218, 224, 226));
-                secondary = new SolidColorBrush(Color.FromRgb(145, 158, 165));
-                border = new SolidColorBrush(Color.FromRgb(94, 112, 121));
-                accent = new SolidColorBrush(Color.FromRgb(127, 211, 79));
-                font = new FontFamily("Consolas");
-            }
+
+            Brush background = new SolidColorBrush(bg);
+            Brush foreground = new SolidColorBrush(fg);
+            Brush secondary = new SolidColorBrush(secondaryColor);
+            Brush border = new SolidColorBrush(borderColor);
+            Brush accent = new SolidColorBrush(accentColor);
+            FontFamily font = new FontFamily(fontName);
 
             _frame.Background = background;
             _frame.BorderBrush = border;
