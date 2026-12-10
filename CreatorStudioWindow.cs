@@ -39,6 +39,8 @@ namespace Vesper
         private readonly ComboBox _savedSkinPicker = new ComboBox();
         private readonly Slider _skinRadius = new Slider();
         private readonly Slider _skinOpacity = new Slider();
+        private readonly Slider _skinFontSize = new Slider();
+        private readonly Slider _skinGlow = new Slider();
         private readonly Border _skinPreview = new Border();
         private TextBlock _profileStatus;
         private string _avatarFrame = "Neon Ring";
@@ -183,6 +185,12 @@ namespace Vesper
             options.Children.Add(FieldLabel("Opacity"));
             _skinOpacity.Width = 100; _skinOpacity.Minimum = 35; _skinOpacity.Maximum = 100; _skinOpacity.Value = 96;
             options.Children.Add(_skinOpacity);
+            options.Children.Add(FieldLabel("Font size"));
+            _skinFontSize.Width = 100; _skinFontSize.Minimum = 10; _skinFontSize.Maximum = 32; _skinFontSize.Value = 18;
+            options.Children.Add(_skinFontSize);
+            options.Children.Add(FieldLabel("Glow"));
+            _skinGlow.Width = 100; _skinGlow.Minimum = 0; _skinGlow.Maximum = 100; _skinGlow.Value = 65;
+            options.Children.Add(_skinGlow);
             body.Children.Add(options);
             _skinPreview.Height = 115;
             _skinPreview.Margin = new Thickness(0, 10, 0, 12);
@@ -596,7 +604,16 @@ namespace Vesper
                 var label = _skinPreview.Child as TextBlock;
                 label.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString(skin.Foreground));
                 label.FontFamily = new FontFamily(skin.Font);
+                label.FontSize = skin.FontSize > 0 ? skin.FontSize : 18;
                 _skinPreview.Opacity = skin.Opacity / 100.0;
+                int glow = Math.Max(0, Math.Min(100, skin.GlowIntensity));
+                _skinPreview.Effect = glow == 0 ? null : new System.Windows.Media.Effects.DropShadowEffect
+                {
+                    Color = (Color)ColorConverter.ConvertFromString(skin.Accent),
+                    BlurRadius = 4 + glow * 0.22,
+                    ShadowDepth = 0,
+                    Opacity = glow / 100.0
+                };
             }
             catch (Exception ex) { SetStatus("Skin preview error: " + ex.Message); }
         }
@@ -614,7 +631,9 @@ namespace Vesper
                 Font = string.IsNullOrWhiteSpace(_skinFont.Text) ? "Segoe UI" : _skinFont.Text.Trim(),
                 Vfx = _skinVfx.SelectedItem == null ? "None" : _skinVfx.SelectedItem.ToString(),
                 CornerRadius = (int)_skinRadius.Value,
-                Opacity = (int)_skinOpacity.Value
+                Opacity = (int)_skinOpacity.Value,
+                FontSize = (int)_skinFontSize.Value,
+                GlowIntensity = (int)_skinGlow.Value
             };
         }
 
@@ -651,7 +670,9 @@ namespace Vesper
             _skinFont.Text = skin.Font;
             _skinVfx.SelectedItem = skin.Vfx;
             _skinRadius.Value = skin.CornerRadius;
-            _skinOpacity.Value = skin.Opacity;
+            _skinOpacity.Value = skin.Opacity <= 0 ? 96 : skin.Opacity;
+            _skinFontSize.Value = skin.FontSize <= 0 ? 18 : Math.Max(10, Math.Min(32, skin.FontSize));
+            _skinGlow.Value = Math.Max(0, Math.Min(100, skin.GlowIntensity));
             PreviewSkin();
         }
 
