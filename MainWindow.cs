@@ -6726,6 +6726,9 @@ namespace Vesper
 
             var actionRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 12, 0, 0) };
             actionRow.Children.Add(CreateActionPill("▶ Play Episode", true, (sender, args) => PlaySelectedPodcastEpisode()));
+            var playDownloaded = CreateActionPill("▶ Play Downloaded", false, (sender, args) => PlayDownloadedPodcastEpisodes());
+            playDownloaded.Margin = new Thickness(8, 0, 0, 0);
+            actionRow.Children.Add(playDownloaded);
             var download = CreateActionPill("↓ Download", false, (sender, args) => DownloadSelectedPodcastEpisode());
             download.Margin = new Thickness(8, 0, 0, 0);
             actionRow.Children.Add(download);
@@ -6991,6 +6994,20 @@ namespace Vesper
             catch (Exception ex) { ShowToast("Could not delete download: " + ex.Message); }
         }
 
+        private Track CreatePodcastTrack(PodcastEpisode episode, PodcastSubscription subscription)
+        {
+            return new Track
+            {
+                Id = "podcast_" + Guid.NewGuid().ToString("N"),
+                Title = string.IsNullOrWhiteSpace(episode.Title) ? "Podcast Episode" : episode.Title,
+                Artist = subscription == null || string.IsNullOrWhiteSpace(subscription.Title) ? "Podcast" : subscription.Title,
+                Album = "Podcast",
+                FilePath = episode.LocalFilePath,
+                IsOnline = false,
+                DurationSeconds = (int)Math.Min(int.MaxValue, Math.Max(0, episode.DurationSeconds))
+            };
+        }
+
         private void PlaySelectedPodcastEpisode()
         {
             var episode = _podcastEpisodeList == null ? null : _podcastEpisodeList.SelectedItem as PodcastEpisode;
@@ -7000,21 +7017,36 @@ namespace Vesper
                 ShowToast("Download this episode first to play it in Wicked Music");
                 return;
             }
-            var track = new Track
-            {
-                Id = "podcast_" + Guid.NewGuid().ToString("N"),
-                Title = episode.Title,
-                Artist = _selectedPodcast == null ? "Podcast" : _selectedPodcast.Title,
-                Album = "Podcast",
-                FilePath = episode.LocalFilePath,
-                IsOnline = false,
-                DurationSeconds = (int)Math.Min(int.MaxValue, episode.DurationSeconds)
-            };
-            if (!_library.Tracks.Any(x => x.Id == track.Id)) _library.Tracks.Insert(0, track);
+            var track = CreatePodcastTrack(episode, _selectedPodcast);
+            _library.Tracks.Insert(0, track);
             _playQueue = new List<Track> { track };
             _queueIndex = 0;
             PlayTrackAt(0);
             ShowToast("Playing downloaded podcast episode");
+        }
+
+        private void PlayDownloadedPodcastEpisodes()
+        {
+            if (_selectedPodcast == null)
+            {
+                ShowToast("Choose a podcast show first");
+                return;
+            }
+            var episodes = (_selectedPodcast.Episodes ?? new List<PodcastEpisode>())
+                .Where(x => x != null && x.IsDownloaded &&
+                    !string.IsNullOrWhiteSpace(x.LocalFilePath) && File.Exists(x.LocalFilePath))
+                .ToList();
+            if (episodes.Count == 0)
+            {
+                ShowToast("This show has no downloaded episodes yet");
+                return;
+            }
+            var queue = episodes.Select(x => CreatePodcastTrack(x, _selectedPodcast)).ToList();
+            foreach (var track in queue) _library.Tracks.Insert(0, track);
+            _playQueue = queue;
+            _queueIndex = 0;
+            PlayTrackAt(0);
+            ShowToast("Playing " + queue.Count + " downloaded episodes in feed order");
         }
 
         private void BuildSettingsStage()
