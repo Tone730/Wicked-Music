@@ -418,6 +418,7 @@ namespace Vesper
         [DataMember(Name = "webpage_url")] public string WebpageUrl { get; set; }
         [DataMember(Name = "url")] public string Url { get; set; }
         [DataMember(Name = "thumbnail")] public string Thumbnail { get; set; }
+        [DataMember(Name = "extractor_key")] public string ExtractorKey { get; set; }
     }
 
     [DataContract]
