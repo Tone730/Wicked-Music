@@ -57,6 +57,12 @@ A separate floating **Classic Desktop Overlay** window is now included alongside
 
 The first overlay milestone uses original theme styling rather than redistributing historical skin artwork. Importing arbitrary Winamp `.wsz` and modern Winamp `.wal` packs is a separate compatibility milestone and is not claimed as implemented yet. Classic Winamp 2 `.wsz` skins and Winamp Modern `.wal` skins are different formats/engines; support for one does not imply support for the other. Existing MiniHUD skins remain available and unchanged.
 
+## Podcast, soundboard and voice studio roadmap
+
+Wicked Music's scope also includes a native podcast library, custom multi-board soundboard studio, microphone mixer, virtual-microphone routing, and real-time voice effects. The detailed feature scope, open-source research, Windows audio-driver boundaries, and implementation order are documented in [Podcast, Soundboard, and Voice Studio Roadmap](docs/PODCAST_VOICE_AUDIO_ROADMAP.md).
+
+**Current vs planned:** the existing soundboard imports and stores local clips, supports rename/play/stop, volume, and per-clip keyboard shortcuts. It does not yet provide multiple named boards, overlapping multi-channel playback, global hotkeys, or virtual-microphone routing. Podcast subscriptions and the microphone/voice changer studio are roadmap items, not implemented features yet. Sending audio into Discord, games, or OBS requires a compatible virtual audio device/driver; Wicked Music will not silently install one.
+
 ## Open-source feature research
 
 These projects are being used as feature references, not as code copied into Wicked Music. Review each project's current license and dependency requirements before considering any source reuse.
