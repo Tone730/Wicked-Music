@@ -63,6 +63,8 @@ namespace Vesper
         private volatile bool _fxEnabled = true;
         private volatile bool _noiseGateEnabled;
         private volatile bool _compressorEnabled;
+        private volatile bool _limiterEnabled;
+        private double _limiterGain = 1.0;
         private double _dynamicsEnvelope;
         private double _bleepPhase;
         private readonly object _recordLock = new object();
@@ -74,6 +76,7 @@ namespace Vesper
         private CheckBox _fxToggle;
         private CheckBox _noiseGateToggle;
         private CheckBox _compressorToggle;
+        private CheckBox _limiterToggle;
         private readonly List<VoiceLabProfile> _profiles = new List<VoiceLabProfile>();
         private readonly List<RoutedInputChannel> _routedChannels = new List<RoutedInputChannel>();
 
@@ -181,6 +184,7 @@ namespace Vesper
             [DataMember] public bool PushToTalkEnabled { get; set; }
             [DataMember] public bool NoiseGateEnabled { get; set; }
             [DataMember] public bool CompressorEnabled { get; set; }
+            [DataMember] public bool LimiterEnabled { get; set; }
             [DataMember] public List<RoutedChannelProfile> RoutedChannels { get; set; }
         }
 
@@ -461,6 +465,10 @@ namespace Vesper
             _compressorToggle.Checked += (s, e) => { _compressorEnabled = true; SaveSettings(); };
             _compressorToggle.Unchecked += (s, e) => { _compressorEnabled = false; SaveSettings(); };
             liveControls.Children.Add(_compressorToggle);
+            _limiterToggle = new CheckBox { Content = "Peak limiter (-1 dB)", IsChecked = false, VerticalAlignment = VerticalAlignment.Center, Foreground = Brushes.White, Margin = new Thickness(8, 0, 0, 0), ToolTip = "Fast peak control with smooth release to reduce digital clipping." };
+            _limiterToggle.Checked += (s, e) => { _limiterEnabled = true; SaveSettings(); };
+            _limiterToggle.Unchecked += (s, e) => { _limiterEnabled = false; SaveSettings(); };
+            liveControls.Children.Add(_limiterToggle);
             root.Children.Add(liveControls);
             root.Children.Add(record);
 
@@ -557,8 +565,10 @@ namespace Vesper
                             _pushToTalkEnabled = settings.PushToTalkEnabled;
                             _noiseGateEnabled = settings.NoiseGateEnabled;
                             _compressorEnabled = settings.CompressorEnabled;
+                            _limiterEnabled = settings.LimiterEnabled;
                             _noiseGateToggle.IsChecked = _noiseGateEnabled;
                             _compressorToggle.IsChecked = _compressorEnabled;
+                            _limiterToggle.IsChecked = _limiterEnabled;
                             if (settings.RoutedChannels != null && ApplyRoutedChannelSettings(settings.RoutedChannels))
                                 _statusText("Some saved auxiliary input devices are unavailable; their current selections were retained.");
                         }
@@ -646,6 +656,7 @@ namespace Vesper
             profile.PushToTalkEnabled = _pushToTalkEnabled;
             profile.NoiseGateEnabled = _noiseGateEnabled;
             profile.CompressorEnabled = _compressorEnabled;
+            profile.LimiterEnabled = _limiterEnabled;
             profile.RoutedChannels = GetRoutedChannelSettings();
             SaveProfiles();
             RefreshProfilePicker(name);
@@ -683,8 +694,10 @@ namespace Vesper
                 _pushToTalkHeld = false;
                 _noiseGateEnabled = profile.NoiseGateEnabled;
                 _compressorEnabled = profile.CompressorEnabled;
+                _limiterEnabled = profile.LimiterEnabled;
                 _noiseGateToggle.IsChecked = _noiseGateEnabled;
                 _compressorToggle.IsChecked = _compressorEnabled;
+                _limiterToggle.IsChecked = _limiterEnabled;
                 bool missingRoutedDevice = ApplyRoutedChannelSettings(profile.RoutedChannels);
                 var streamDevice = _streamOutputPicker.Items.OfType<AudioDevice>().FirstOrDefault(d => string.Equals(d.Name, profile.StreamDevice, StringComparison.OrdinalIgnoreCase));
                 if (streamDevice != null) _streamOutputPicker.SelectedItem = streamDevice;
@@ -1255,6 +1268,16 @@ namespace Vesper
                     _bleepPhase += 2.0 * Math.PI * 1000.0 / _format.SampleRate;
                     if (_bleepPhase >= 2.0 * Math.PI) _bleepPhase -= 2.0 * Math.PI;
                 }
+                if (_limiterEnabled)
+                {
+                    const double ceiling = 0.891250938; // -1 dBFS
+                    double magnitude = Math.Abs(sample);
+                    double targetGain = magnitude > ceiling ? ceiling / magnitude : 1.0;
+                    if (targetGain < _limiterGain) _limiterGain = targetGain;
+                    else _limiterGain += (targetGain - _limiterGain) * 0.000453; // approximately 50 ms release at 44.1 kHz
+                    sample *= _limiterGain;
+                }
+                else _limiterGain = 1.0;
                 sample = Math.Max(-1.0, Math.Min(1.0, sample));
                 double outputMagnitude = Math.Abs(sample);
                 if (outputMagnitude > outputPeakLevel) outputPeakLevel = outputMagnitude;
