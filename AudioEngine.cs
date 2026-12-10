@@ -129,7 +129,8 @@ namespace Vesper
                         if (StreamCache.GetCachedFilePathIfPresent(nextTrack) != null) continue;
                         try
                         {
-                            if (!string.IsNullOrEmpty(nextTrack.YouTubeId)) StreamCache.DownloadYouTubeAudio(nextTrack.YouTubeId);
+                            if (!string.IsNullOrEmpty(nextTrack.SourceUrl)) StreamCache.DownloadExternalAudio(nextTrack);
+                            else if (!string.IsNullOrEmpty(nextTrack.YouTubeId)) StreamCache.DownloadYouTubeAudio(nextTrack.YouTubeId);
                             else if (!string.IsNullOrEmpty(nextTrack.PreviewUrl)) StreamCache.DownloadTrackToCache(nextTrack);
                             else
                             {
@@ -158,7 +159,8 @@ namespace Vesper
             {
                 try
                 {
-                    if (!string.IsNullOrEmpty(nextTrack.YouTubeId)) StreamCache.DownloadYouTubeAudio(nextTrack.YouTubeId);
+                    if (!string.IsNullOrEmpty(nextTrack.SourceUrl)) StreamCache.DownloadExternalAudio(nextTrack);
+                    else if (!string.IsNullOrEmpty(nextTrack.YouTubeId)) StreamCache.DownloadYouTubeAudio(nextTrack.YouTubeId);
                     else if (!string.IsNullOrEmpty(nextTrack.PreviewUrl)) StreamCache.DownloadTrackToCache(nextTrack);
                     else
                     {
@@ -219,6 +221,16 @@ namespace Vesper
                     if (isLocal)
                     {
                         baseFile = track.FilePath;
+                    }
+                    else if (!string.IsNullOrEmpty(track.SourceUrl))
+                    {
+                        baseFile = StreamCache.DownloadExternalAudio(track, pct =>
+                        {
+                            if (gen == _loadGeneration && StreamBuffering != null)
+                            {
+                                _dispatcher.BeginInvoke((Action)(() => { if (gen == _loadGeneration) StreamBuffering(this, pct); }));
+                            }
+                        });
                     }
                     else if (!string.IsNullOrEmpty(track.YouTubeId))
                     {
@@ -469,6 +481,17 @@ namespace Vesper
             {
                 string p = Path.Combine(CacheDir, track.Id + ".mp3");
                 if (File.Exists(p)) return p;
+            }
+            if (!string.IsNullOrEmpty(track.SourceUrl) && !string.IsNullOrEmpty(track.Id))
+            {
+                try
+                {
+                    string safeId = track.Id;
+                    foreach (char ch in Path.GetInvalidFileNameChars()) safeId = safeId.Replace(ch, '_');
+                    string p = Directory.GetFiles(CacheDir, "src_" + safeId + ".*").FirstOrDefault(x => !x.EndsWith(".part", StringComparison.OrdinalIgnoreCase));
+                    if (!string.IsNullOrEmpty(p) && new FileInfo(p).Length > 4096) return p;
+                }
+                catch { }
             }
             return null;
         }
@@ -961,6 +984,53 @@ namespace Vesper
         public static string ResolveYtDlp()
         {
             return ResolveTool("yt-dlp.exe");
+        }
+
+        public static string DownloadExternalAudio(Track track, Action<int> onProgress = null)
+        {
+            if (track == null || string.IsNullOrWhiteSpace(track.SourceUrl)) throw new InvalidOperationException("External source URL is missing.");
+            Uri uri;
+            if (!Uri.TryCreate(track.SourceUrl, UriKind.Absolute, out uri) ||
+                (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
+                throw new InvalidOperationException("Only HTTP and HTTPS audio sources are supported.");
+
+            string ytDlp = ResolveYtDlp();
+            if (string.IsNullOrEmpty(ytDlp)) throw new InvalidOperationException("Install yt-dlp to play SoundCloud and Bandcamp results.");
+            if (!Directory.Exists(CacheDir)) Directory.CreateDirectory(CacheDir);
+            string safeId = string.IsNullOrWhiteSpace(track.Id) ? Guid.NewGuid().ToString("N") : track.Id;
+            foreach (char ch in Path.GetInvalidFileNameChars()) safeId = safeId.Replace(ch, '_');
+            string prefix = Path.Combine(CacheDir, "src_" + safeId);
+            string existing = Directory.GetFiles(CacheDir, "src_" + safeId + ".*").FirstOrDefault(p => !p.EndsWith(".part", StringComparison.OrdinalIgnoreCase));
+            if (!string.IsNullOrEmpty(existing) && new FileInfo(existing).Length > 4096) return existing;
+
+            string outputTemplate = prefix + ".%(ext)s";
+            string safeUrl = uri.AbsoluteUri.Replace("\"", "");
+            var psi = new ProcessStartInfo
+            {
+                FileName = ytDlp,
+                Arguments = string.Format("--no-config --no-warnings --no-playlist --no-part --socket-timeout 12 -f \"bestaudio[ext=m4a]/bestaudio[ext=mp3]\" -o \"{0}\" \"{1}\"", outputTemplate, safeUrl),
+                CreateNoWindow = true,
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true
+            };
+            using (var proc = Process.Start(psi))
+            {
+                proc.StandardOutput.ReadToEnd();
+                string error = proc.StandardError.ReadToEnd();
+                if (!proc.WaitForExit(45000))
+                {
+                    try { proc.Kill(); } catch { }
+                    throw new TimeoutException("External audio download timed out.");
+                }
+                if (proc.ExitCode != 0)
+                    throw new InvalidOperationException(string.IsNullOrWhiteSpace(error) ? "The source could not provide a downloadable audio stream." : error.Trim());
+            }
+            string downloaded = Directory.GetFiles(CacheDir, "src_" + safeId + ".*").FirstOrDefault(p => !p.EndsWith(".part", StringComparison.OrdinalIgnoreCase));
+            if (string.IsNullOrEmpty(downloaded) || new FileInfo(downloaded).Length <= 4096)
+                throw new InvalidOperationException("The source returned no playable audio file.");
+            TrimCacheToMaxSize();
+            return downloaded;
         }
 
         public static string DownloadTrackToCache(Track track, Action<int> onProgress = null)
