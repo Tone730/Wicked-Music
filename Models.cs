@@ -292,10 +292,22 @@ namespace Vesper
         [DataMember] public LibraryData Library { get; set; }
     }
 
+    public class LyricWord
+    {
+        public double TimeSeconds { get; set; }
+        public string Text { get; set; }
+    }
+
     public class LyricLine
     {
         public double TimeSeconds { get; set; }
         public string Text { get; set; }
+        public List<LyricWord> Words { get; set; }
+
+        public LyricLine()
+        {
+            Words = new List<LyricWord>();
+        }
     }
 
     public class LyricsResult
@@ -1669,6 +1681,7 @@ namespace Vesper
         private static readonly Queue<string> CacheOrder = new Queue<string>();
         private const int MaxCachedLyrics = 500;
         private static readonly Regex LrcTimestampRegex = new Regex(@"\[(\d+):(\d+(?:\.\d+)?)\]", RegexOptions.Compiled);
+        private static readonly Regex LrcWordTimestampRegex = new Regex(@"<(\d+):(\d+(?:\.\d+)?)>", RegexOptions.Compiled);
 
         public static void FetchLyricsAsync(Track track, Action<LyricsResult> onLoaded)
         {
@@ -1873,11 +1886,44 @@ namespace Vesper
                     string text = line.Substring(timestamps[timestamps.Count - 1].Index +
                         timestamps[timestamps.Count - 1].Length).Trim();
                     if (string.IsNullOrEmpty(text)) continue;
+
+                    var wordMatches = LrcWordTimestampRegex.Matches(text);
+                    var parsedWords = new List<LyricWord>();
+                    if (wordMatches.Count > 0)
+                    {
+                        for (int w = 0; w < wordMatches.Count; w++)
+                        {
+                            Match wordStamp = wordMatches[w];
+                            double wordMinutes = double.Parse(wordStamp.Groups[1].Value, CultureInfo.InvariantCulture);
+                            double wordSeconds = double.Parse(wordStamp.Groups[2].Value, CultureInfo.InvariantCulture);
+                            int segmentStart = wordStamp.Index + wordStamp.Length;
+                            int segmentEnd = w + 1 < wordMatches.Count ? wordMatches[w + 1].Index : text.Length;
+                            string segment = text.Substring(segmentStart, Math.Max(0, segmentEnd - segmentStart));
+                            foreach (Match token in Regex.Matches(segment, @"\S+|\s+"))
+                            {
+                                parsedWords.Add(new LyricWord
+                                {
+                                    TimeSeconds = wordMinutes * 60.0 + wordSeconds,
+                                    Text = token.Value
+                                });
+                            }
+                        }
+                    }
+
+                    string displayText = parsedWords.Count > 0
+                        ? string.Concat(parsedWords.Select(word => word.Text)).Trim()
+                        : text;
+                    if (string.IsNullOrWhiteSpace(displayText)) continue;
                     foreach (Match stamp in timestamps)
                     {
                         double mins = double.Parse(stamp.Groups[1].Value, CultureInfo.InvariantCulture);
                         double secs = double.Parse(stamp.Groups[2].Value, CultureInfo.InvariantCulture);
-                        res.Lines.Add(new LyricLine { TimeSeconds = mins * 60.0 + secs, Text = text });
+                        res.Lines.Add(new LyricLine
+                        {
+                            TimeSeconds = mins * 60.0 + secs,
+                            Text = displayText,
+                            Words = parsedWords.Select(word => new LyricWord { TimeSeconds = word.TimeSeconds, Text = word.Text }).ToList()
+                        });
                     }
                 }
                 res.Lines = res.Lines.OrderBy(line => line.TimeSeconds).ToList();
