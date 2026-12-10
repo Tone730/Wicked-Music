@@ -100,7 +100,7 @@ The codebase now includes a local-first RSS 2.0 and Atom feed service in `Podcas
 
 ### Podcast subscriptions and offline episodes
 
-The Podcasts section now has a user-facing RSS/Atom subscription screen: paste a feed URL, subscribe, refresh a show, browse episode titles/descriptions, download an episode, and play a downloaded episode through the existing player. OPML subscription import/export is also available. Subscriptions and downloaded episode metadata are stored under `%AppData%\\Vesper\\Podcasts`; downloaded audio is stored in its `Downloads` subfolder. Refreshing a feed preserves existing local downloads when episode IDs or audio URLs still match. The initial interface and follow-up podcast changes are being validated by separate Windows CI runs. No Windows desktop runtime test has been performed yet.
+The Podcasts section now has a user-facing RSS/Atom subscription screen: paste a feed URL, subscribe, refresh a show, browse episode titles/descriptions, download an episode, and play a downloaded episode through the existing player. **Play Downloaded** queues all available offline episodes from the selected show in feed order. OPML subscription import/export is also available. Subscriptions and downloaded episode metadata are stored under `%AppData%\\Vesper\\Podcasts`; downloaded audio is stored in its `Downloads` subfolder. Refreshing a feed preserves existing local downloads when episode IDs or audio URLs still match. The initial interface and follow-up podcast changes are being validated by separate Windows CI runs. No Windows desktop runtime test has been performed yet.
 
 
 ### Live audio-reactive overlay visualizer
