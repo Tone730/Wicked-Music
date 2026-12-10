@@ -558,6 +558,7 @@ namespace Vesper
         [DataMember(Name = "lyrics")] public string Lyrics { get; set; }
     }
 
+    // Search supports provider catalogs and user-pasted public media URLs.
     public static class OnlineSearchService
     {
         private static readonly Dictionary<string, ImageSource> ArtCache = new Dictionary<string, ImageSource>();
