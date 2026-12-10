@@ -740,7 +740,7 @@ namespace Vesper
                     finally { SafeSignal(done); }
                 });
 
-                done.Wait(9000);
+                done.Wait(13000);
 
                 List<Track> ranked;
                 lock (poolLock)
