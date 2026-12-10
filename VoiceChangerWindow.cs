@@ -107,10 +107,10 @@ namespace Vesper
         public VoiceChangerWindow()
         {
             Title = "Wicked Voice Changer";
-            Width = 520;
-            Height = 440;
-            MinWidth = 460;
-            MinHeight = 400;
+            Width = 600;
+            Height = 760;
+            MinWidth = 500;
+            MinHeight = 520;
             WindowStartupLocation = WindowStartupLocation.CenterOwner;
             Background = new LinearGradientBrush(Color.FromRgb(10, 13, 25), Color.FromRgb(35, 13, 28), 35);
             Foreground = Brushes.White;
@@ -268,7 +268,8 @@ namespace Vesper
                 Text = "Use headphones to prevent speaker feedback. To route into Discord or a game, select a virtual-cable playback endpoint here (if installed), then choose that cable's matching recording endpoint in the target app. Wicked Music does not install a virtual audio driver.",
                 Margin = new Thickness(0, 12, 0, 0), Foreground = Brushes.LightGray, FontSize = 11, TextWrapping = TextWrapping.Wrap
             });
-            Content = new Border { Child = root, Padding = new Thickness(2), CornerRadius = new CornerRadius(18), BorderThickness = new Thickness(1), BorderBrush = new LinearGradientBrush(Color.FromRgb(70, 220, 255), Color.FromRgb(255, 80, 65), 35), Background = new LinearGradientBrush(Color.FromRgb(24, 29, 45), Color.FromRgb(30, 18, 32), 35) };
+            var scroll = new ScrollViewer { Content = root, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
+            Content = new Border { Child = scroll, Padding = new Thickness(2), CornerRadius = new CornerRadius(18), BorderThickness = new Thickness(1), BorderBrush = new LinearGradientBrush(Color.FromRgb(70, 220, 255), Color.FromRgb(255, 80, 65), 35), Background = new LinearGradientBrush(Color.FromRgb(24, 29, 45), Color.FromRgb(30, 18, 32), 35) };
             LoadSettings();
             LoadProfiles();
             PreviewKeyDown += HandleDeckShortcut;
