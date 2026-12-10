@@ -44,7 +44,8 @@ internal static class Program
         };
 
         await using var pipe = new NamedPipeServerStream(
-            pipeName, PipeDirection.Out, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
+            pipeName, PipeDirection.Out, 1, PipeTransmissionMode.Byte,
+            PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
 
         try
         {
