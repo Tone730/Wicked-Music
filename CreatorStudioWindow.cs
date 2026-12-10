@@ -446,7 +446,7 @@ namespace Vesper
         private void RefreshSavedMedia()
         {
             _savedMedia.ItemsSource = null;
-            _savedMedia.ItemsSource = _profile.SavedMediaPaths.Where(File.Exists).Select(Path.GetFileName).ToList();
+            _savedMedia.ItemsSource = _profile.SavedMediaPaths.Where(File.Exists).Select(System.IO.Path.GetFileName).ToList();
         }
 
         private void RemoveSavedMedia()
