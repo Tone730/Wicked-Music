@@ -47,6 +47,7 @@
   <ItemGroup>
     <Compile Include="AssemblyInfo.cs" />
     <Compile Include="AudioAnalysisService.cs" />
+    <Compile Include="AudioReactiveCapture.cs" />
     <Compile Include="AudioEngine.cs" />
     <Compile Include="ClassicOverlayWindow.cs" />
     <Compile Include="DiscordRichPresenceService.cs" />
