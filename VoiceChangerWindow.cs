@@ -1146,6 +1146,14 @@ namespace Vesper
                     headphoneMixer.AddInput(channel.HeadphoneBuffer);
                     streamMixer.AddInput(channel.StreamBuffer);
                 }
+                var selectedProcess = _processPicker == null ? null : _processPicker.SelectedItem as RunningAudioProcess;
+                if (selectedProcess != null)
+                {
+                    _processHeadphoneBuffer = new BufferedWaveProvider(_format) { BufferDuration = TimeSpan.FromMilliseconds(500), DiscardOnBufferOverflow = true, ReadFully = true };
+                    _processStreamBuffer = new BufferedWaveProvider(_format) { BufferDuration = TimeSpan.FromMilliseconds(500), DiscardOnBufferOverflow = true, ReadFully = true };
+                    headphoneMixer.AddInput(_processHeadphoneBuffer);
+                    streamMixer.AddInput(_processStreamBuffer);
+                }
                 WaveOutEvent output = null;
                 WaveOutEvent streamOutput = null;
                 if (_outputPicker.SelectedItem != null)
@@ -1175,12 +1183,15 @@ namespace Vesper
                 _capture = capture;
                 capture.StartRecording();
                 StartRoutedChannels(selected.Index);
+                if (selectedProcess != null) StartProcessLoopback(selectedProcess);
                 _inputPicker.IsEnabled = false;
                 _outputPicker.IsEnabled = false;
                 _streamOutputPicker.IsEnabled = false;
                 _streamEnabled.IsEnabled = false;
                 foreach (var channel in _routedChannels) channel.DevicePicker.IsEnabled = false;
-                _statusText("Microphone active: " + selected.Name + (_monitor.IsChecked == true ? " • headphones: " + _outputPicker.SelectedItem : " • headphones off") + (_streamEnabled.IsChecked == true ? " • stream: " + _streamOutputPicker.SelectedItem : " • stream off"));
+                if (_processPicker != null) _processPicker.IsEnabled = false;
+                if (_processIncludeTree != null) _processIncludeTree.IsEnabled = false;
+                _statusText("Microphone active:  + selected.Name + (_monitor.IsChecked == true ? " • headphones: " + _outputPicker.SelectedItem : " • headphones off") + (_streamEnabled.IsChecked == true ? " • stream: " + _streamOutputPicker.SelectedItem : " • stream off"));
             }
             catch (Exception ex)
             {
@@ -1220,6 +1231,79 @@ namespace Vesper
         private bool AnyRoutedChannelSolo()
         {
             return _processIsSolo || _routedChannels.Any(channel => channel.IsSolo);
+        }
+
+        private async void StartProcessLoopback(RunningAudioProcess target)
+        {
+            var client = new ProcessLoopbackCaptureClient();
+            client.AudioPacket += OnProcessAudioPacket;
+            client.StatusChanged += message =>
+            {
+                if (!_closing) Dispatcher.BeginInvoke(new Action(() => { if (!_closing) _statusText("App capture: " + message); }));
+            };
+            _processCapture = client;
+            string helperPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "VoiceCaptureHost", "WickedMusic.VoiceCaptureHost.exe");
+            try
+            {
+                await client.StartAsync(helperPath, target.Id, _processIncludeTree.IsChecked == true, System.Threading.CancellationToken.None);
+                if (_capture == null)
+                {
+                    if (ReferenceEquals(_processCapture, client)) _processCapture = null;
+                    client.Dispose();
+                    return;
+                }
+                _statusText("Capturing application audio: " + target.Name + " (PID " + target.Id + ").");
+            }
+            catch (Exception ex)
+            {
+                if (ReferenceEquals(_processCapture, client)) _processCapture = null;
+                client.Dispose();
+                if (!_closing) _statusText("Application capture unavailable: " + ex.Message);
+            }
+        }
+
+        private void OnProcessAudioPacket(byte[] packet)
+        {
+            var headphoneTarget = _processHeadphoneBuffer;
+            var streamTarget = _processStreamBuffer;
+            if (packet == null || packet.Length < 2 || (headphoneTarget == null && streamTarget == null)) return;
+            bool soloActive = AnyRoutedChannelSolo();
+            bool audible = !_processIsMuted && (!soloActive || _processIsSolo);
+            bool toHeadphones = audible && _processToHeadphones && _monitorEnabled && headphoneTarget != null;
+            bool toStream = audible && _processToStream && _streamRoutingEnabled && !_streamMuted && streamTarget != null;
+            if (_processHeadphoneScratch.Length < packet.Length) _processHeadphoneScratch = new byte[packet.Length];
+            if (_processStreamScratch.Length < packet.Length) _processStreamScratch = new byte[packet.Length];
+            byte[] headphoneBytes = _processHeadphoneScratch;
+            byte[] streamBytes = _processStreamScratch;
+            double targetGain = _processGainMilli / 1000.0;
+            double currentGain = _processCurrentGain;
+            const double gainRampStep = 2.0 / 441.0;
+            double peak = 0.0;
+            for (int i = 0; i + 1 < packet.Length; i += 2)
+            {
+                if (currentGain < targetGain) currentGain = Math.Min(targetGain, currentGain + gainRampStep);
+                else if (currentGain > targetGain) currentGain = Math.Max(targetGain, currentGain - gainRampStep);
+                short raw = (short)(packet[i] | (packet[i + 1] << 8));
+                double scaled = raw / 32768.0 * currentGain;
+                peak = Math.Max(peak, Math.Abs(scaled));
+                short value = (short)(Math.Max(-1.0, Math.Min(1.0, scaled)) * 32767.0);
+                headphoneBytes[i] = streamBytes[i] = (byte)(value & 0xff);
+                headphoneBytes[i + 1] = streamBytes[i + 1] = (byte)((value >> 8) & 0xff);
+            }
+            _processCurrentGain = currentGain;
+            try
+            {
+                if (toHeadphones) headphoneTarget.AddSamples(headphoneBytes, 0, packet.Length);
+                if (toStream) streamTarget.AddSamples(streamBytes, 0, packet.Length);
+            }
+            catch { }
+            int now = Environment.TickCount;
+            if (!_closing && now - _processLastMeterUpdate >= 80)
+            {
+                _processLastMeterUpdate = now;
+                double meter = audible ? Math.Min(100.0, peak * 100.0) : 0.0;
+                Dispatcher.BeginInvoke(new Action(() => { if (!_closing && _processMeter != null) _processMeter.Value = meter; }));
+            }
         }
 
         private void StartRoutedChannels(int microphoneDeviceIndex)
@@ -1604,6 +1688,13 @@ namespace Vesper
                 try { output.Dispose(); } catch { }
             }
             StopRoutedChannels();
+            var processCapture = _processCapture;
+            _processCapture = null;
+            if (processCapture != null) processCapture.Dispose();
+            _processHeadphoneBuffer = null;
+            _processStreamBuffer = null;
+            _processHeadphoneScratch = new byte[0];
+            _processStreamScratch = new byte[0];
             _buffer = null;
             _streamBuffer = null;
             _headphoneMixer = null;
@@ -1615,6 +1706,9 @@ namespace Vesper
             if (_streamOutputPicker != null) _streamOutputPicker.IsEnabled = true;
             if (_streamEnabled != null) _streamEnabled.IsEnabled = true;
             foreach (var channel in _routedChannels) { channel.DevicePicker.IsEnabled = true; if (channel.Meter != null) channel.Meter.Value = 0; }
+            if (_processPicker != null) _processPicker.IsEnabled = true;
+            if (_processIncludeTree != null) _processIncludeTree.IsEnabled = true;
+            if (_processMeter != null) _processMeter.Value = 0;
             if (!_closing) _statusText("Stopped");
         }
     }
