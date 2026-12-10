@@ -620,6 +620,9 @@ namespace Vesper
                     BufferMilliseconds = 20,
                     NumberOfBuffers = 3
                 };
+                if (_monitor.IsChecked == true && _streamEnabled.IsChecked == true && _outputPicker.SelectedItem is AudioDevice headphoneDevice && _streamOutputPicker.SelectedItem is AudioDevice streamDeviceSelected && headphoneDevice.Index == streamDeviceSelected.Index)
+                    throw new InvalidOperationException("Choose different devices for headphones and stream output so the two mixes do not play twice through the same endpoint.");
+
                 var buffer = new BufferedWaveProvider(_format)
                 {
                     BufferDuration = TimeSpan.FromMilliseconds(500),
@@ -799,6 +802,8 @@ namespace Vesper
                 streamBytes[i] = (byte)(streamValue & 0xff);
                 streamBytes[i + 1] = (byte)((streamValue >> 8) & 0xff);
             }
+            if (!_monitorEnabled) headphonePeakLevel = 0.0;
+            if (!_streamRoutingEnabled || _streamMuted) streamPeakLevel = 0.0;
             try
             {
                 if (_monitorEnabled) target.AddSamples(headphoneBytes, 0, headphoneBytes.Length);
