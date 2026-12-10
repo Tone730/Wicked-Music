@@ -3,7 +3,12 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Shapes;
 using System.Windows.Threading;
+using Microsoft.Win32;
+using System.IO;
+using System.Collections.Generic;
 
 namespace Vesper
 {
@@ -32,6 +37,11 @@ namespace Vesper
         private ComboBox _skinPicker;
         private Border _frame;
         private Grid _content;
+        private Canvas _fxCanvas;
+        private Image _backgroundImage;
+        private readonly List<Rectangle> _spectrumBars = new List<Rectangle>();
+        private DispatcherTimer _fxTimer;
+        private double _fxPhase;
         private bool _syncing;
         private bool _seeking;
         private bool _windowShade;
@@ -94,13 +104,15 @@ namespace Vesper
 
             _timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
             _timer.Tick += (s, e) => RefreshPlaybackState();
-            Loaded += (s, e) => { RefreshPlaybackState(); _timer.Start(); };
-            Closed += (s, e) => _timer.Stop();
+            _fxTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(45) };
+            _fxTimer.Tick += (s, e) => RenderEffects();
+            Loaded += (s, e) => { RefreshPlaybackState(); _timer.Start(); if (_settings.ClassicOverlayEffectsEnabled) _fxTimer.Start(); LoadCustomBackground(); };
+            Closed += (s, e) => { _timer.Stop(); _fxTimer.Stop(); };
         }
 
         private void BuildInterface()
         {
-            _frame = new Border { CornerRadius = new CornerRadius(7), BorderThickness = new Thickness(2), Padding = new Thickness(8), SnapsToDevicePixels = true };
+            _frame = new Border { CornerRadius = new CornerRadius(7), BorderThickness = new Thickness(2), Padding = new Thickness(8), SnapsToDevicePixels = true, ClipToBounds = true };
             var root = new Grid();
             root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(25) });
             root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -113,6 +125,21 @@ namespace Vesper
             var brand = new TextBlock { Text = "WICKED MUSIC  //  CLASSIC DECK", FontFamily = new FontFamily("Consolas"), FontSize = 10, FontWeight = FontWeights.Bold, VerticalAlignment = VerticalAlignment.Center };
             header.Children.Add(brand);
             var headerActions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
+            var backgroundButton = MakeButton("BG", 28, 19);
+            backgroundButton.ToolTip = "Choose a custom background picture";
+            backgroundButton.Click += (s, e) => ChooseBackground();
+            headerActions.Children.Add(backgroundButton);
+            var effectsButton = MakeButton(_settings.ClassicOverlayEffectsEnabled ? "FX ON" : "FX OFF", 44, 19);
+            effectsButton.ToolTip = "Toggle animated spectrum effects";
+            effectsButton.Click += (s, e) =>
+            {
+                _settings.ClassicOverlayEffectsEnabled = !_settings.ClassicOverlayEffectsEnabled;
+                SettingsStore.Save(_settings);
+                effectsButton.Content = new TextBlock { Text = _settings.ClassicOverlayEffectsEnabled ? "FX ON" : "FX OFF", FontFamily = new FontFamily("Consolas"), FontWeight = FontWeights.Bold, FontSize = 12, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+                if (_settings.ClassicOverlayEffectsEnabled) _fxTimer.Start();
+                else { _fxTimer.Stop(); foreach (var bar in _spectrumBars) bar.Height = 0; }
+            };
+            headerActions.Children.Add(effectsButton);
             _skinPicker = new ComboBox { Width = 145, Height = 21, FontSize = 10, Margin = new Thickness(0, 0, 5, 0), ItemsSource = SkinNames };
             _skinPicker.SelectionChanged += (s, e) =>
             {
@@ -144,6 +171,11 @@ namespace Vesper
             {
                 if (e.LeftButton == MouseButtonState.Pressed) DragMove();
             };
+            _backgroundImage = new Image { Stretch = Stretch.UniformToFill, Opacity = 0.38, IsHitTestVisible = false };
+            root.Children.Add(_backgroundImage);
+            _fxCanvas = new Canvas { IsHitTestVisible = false, ClipToBounds = true };
+            for (int i = 0; i < 32; i++) { var bar = new Rectangle { RadiusX = 2, RadiusY = 2, Opacity = 0.72, Height = 0 }; _spectrumBars.Add(bar); _fxCanvas.Children.Add(bar); }
+            root.Children.Add(_fxCanvas);
             Grid.SetRow(header, 0);
             root.Children.Add(header);
 
@@ -326,7 +358,8 @@ namespace Vesper
             Brush accent = new SolidColorBrush(accentColor);
             FontFamily font = new FontFamily(fontName);
 
-            _frame.Background = background;
+            bool hasBackground = !string.IsNullOrWhiteSpace(_settings.ClassicOverlayBackgroundPath) && File.Exists(_settings.ClassicOverlayBackgroundPath);
+            _frame.Background = new SolidColorBrush(Color.FromArgb((byte)(hasBackground ? 178 : 245), bg.R, bg.G, bg.B));
             _frame.BorderBrush = border;
             _title.Foreground = foreground;
             _artist.Foreground = secondary;
@@ -346,8 +379,68 @@ namespace Vesper
             }
             _position.Foreground = accent;
             _volume.Foreground = accent;
+            foreach (var bar in _spectrumBars) bar.Fill = accent;
             if (_skinPicker.SelectedItem == null || !string.Equals(_skinPicker.SelectedItem.ToString(), skin, StringComparison.Ordinal))
                 _skinPicker.SelectedItem = skin;
+        }
+
+
+        private void ChooseBackground()
+        {
+            var dialog = new OpenFileDialog { Title = "Choose Wicked Music overlay background", Filter = "Images|*.png;*.jpg;*.jpeg;*.bmp;*.gif|All files|*.*" };
+            if (dialog.ShowDialog(this) != true) return;
+            try
+            {
+                string folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Vesper", "OverlayBackgrounds");
+                Directory.CreateDirectory(folder);
+                string extension = Path.GetExtension(dialog.FileName);
+                string destination = Path.Combine(folder, "classic-overlay" + extension.ToLowerInvariant());
+                File.Copy(dialog.FileName, destination, true);
+                _settings.ClassicOverlayBackgroundPath = destination;
+                SettingsStore.Save(_settings);
+                LoadCustomBackground();
+                ApplySkin(_settings.ClassicOverlaySkin);
+            }
+            catch (Exception ex) { MessageBox.Show(this, "Could not set the background image: " + ex.Message, "Wicked Music", MessageBoxButton.OK, MessageBoxImage.Warning); }
+        }
+
+        private void LoadCustomBackground()
+        {
+            try
+            {
+                string path = _settings.ClassicOverlayBackgroundPath;
+                if (string.IsNullOrWhiteSpace(path) || !File.Exists(path)) { _backgroundImage.Source = null; return; }
+                var bitmap = new BitmapImage();
+                bitmap.BeginInit();
+                bitmap.CacheOption = BitmapCacheOption.OnLoad;
+                bitmap.UriSource = new Uri(path, UriKind.Absolute);
+                bitmap.EndInit();
+                bitmap.Freeze();
+                _backgroundImage.Source = bitmap;
+            }
+            catch { _backgroundImage.Source = null; }
+        }
+
+        private void RenderEffects()
+        {
+            if (_fxCanvas == null || !_settings.ClassicOverlayEffectsEnabled || _windowShade) return;
+            double width = _fxCanvas.ActualWidth;
+            double height = _fxCanvas.ActualHeight;
+            if (width < 20 || height < 20) return;
+            _fxPhase += 0.11;
+            double barWidth = Math.Max(2, width / 42.0);
+            for (int i = 0; i < _spectrumBars.Count; i++)
+            {
+                double wave = (Math.Sin(_fxPhase + i * 0.48) + 1.0) * 0.5;
+                double harmonic = (Math.Sin(_fxPhase * 0.43 + i * 0.17) + 1.0) * 0.5;
+                double barHeight = 5 + (wave * 0.58 + harmonic * 0.42) * Math.Min(42, height * 0.28);
+                var bar = _spectrumBars[i];
+                bar.Width = barWidth;
+                bar.Height = barHeight;
+                bar.Opacity = 0.20 + wave * 0.58;
+                Canvas.SetLeft(bar, 5 + i * (width - 10) / _spectrumBars.Count);
+                Canvas.SetTop(bar, height - barHeight - 4);
+            }
         }
 
         private static System.Collections.Generic.IEnumerable<Button> FindButtons(DependencyObject parent)
