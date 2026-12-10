@@ -1,5 +1,6 @@
 using System;
 using System.Diagnostics;
+using System.ComponentModel;
 using System.IO;
 using System.IO.Pipes;
 using System.Text;
@@ -17,6 +18,11 @@ namespace Vesper
     internal sealed class ProcessLoopbackCaptureClient : IDisposable
     {
         private const int MaximumFrameLength = 1024 * 1024;
+        [System.Runtime.InteropServices.DllImport("kernel32.dll", SetLastError = true)]
+        [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
+        private static extern bool GetNamedPipeServerProcessId(
+            Microsoft.Win32.SafeHandles.SafePipeHandle pipeHandle, out uint serverProcessId);
+
         private readonly object _sync = new object();
         private NamedPipeClientStream _pipe;
         private Process _host;
@@ -95,6 +101,14 @@ namespace Vesper
                         // the Exited handler was attached.
                         if (host.HasExited) connectStop.Cancel();
                         await pipe.ConnectAsync(5000, connectStop.Token).ConfigureAwait(false);
+
+                        // Pin the connected pipe to the exact helper process we launched.
+                        // A random pipe name is not, by itself, server authentication.
+                        uint serverProcessId;
+                        if (!GetNamedPipeServerProcessId(pipe.SafePipeHandle, out serverProcessId))
+                            throw new Win32Exception(Marshal.GetLastWin32Error(), "Could not verify the process-capture pipe server.");
+                        if (serverProcessId != (uint)host.Id)
+                            throw new UnauthorizedAccessException("The process-capture pipe is not owned by the helper process Wicked Music launched.");
                     }
                     finally
                     {
