@@ -127,6 +127,8 @@ namespace Vesper
             framePicker.SelectionChanged += (s, e) => { if (framePicker.SelectedItem != null) { _avatarFrame = framePicker.SelectedItem.ToString(); ApplyAvatarFrame(avatarFrame); } };
             frameRow.Children.Add(framePicker);
             frameRow.Children.Add(Action("Save Profile", SaveProfile));
+            frameRow.Children.Add(Action("Export Profile Backup", ExportProfileBackup));
+            frameRow.Children.Add(Action("Import Profile Backup", ImportProfileBackup));
             body.Children.Add(frameRow);
 
             body.Children.Add(SectionTitle("Animated profile tags"));
@@ -449,6 +451,33 @@ namespace Vesper
                 SetStatus("Profile saved locally.");
             }
             catch (Exception ex) { SetStatus("Could not save profile: " + ex.Message); }
+        }
+
+        private void ExportProfileBackup()
+        {
+            SaveProfile();
+            var dialog = new SaveFileDialog { Title = "Export Wicked profile backup", Filter = "Wicked profile backup|*.wickprofile.json|JSON file|*.json", FileName = "wicked-profile.wickprofile.json" };
+            if (dialog.ShowDialog(this) != true) return;
+            try { CreatorStudioStore.ExportProfile(dialog.FileName); SetStatus("Profile backup exported. Media files remain in your local Creator Studio Assets folder."); }
+            catch (Exception ex) { SetStatus("Profile backup export failed: " + ex.Message); }
+        }
+
+        private void ImportProfileBackup()
+        {
+            var dialog = new OpenFileDialog { Title = "Import Wicked profile backup", Filter = "Wicked profile backup|*.wickprofile.json;*.json|All files|*.*" };
+            if (dialog.ShowDialog(this) != true) return;
+            if (MessageBox.Show(this, "Replace the current local profile with this backup? This does not delete your existing media assets.", "Import profile backup", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+            try
+            {
+                _profile = CreatorStudioStore.ImportProfile(dialog.FileName);
+                _avatarFrame = string.IsNullOrWhiteSpace(_profile.AvatarFrame) ? "Neon Ring" : _profile.AvatarFrame;
+                LoadProfileIntoEditor();
+                RefreshSavedMedia();
+                RefreshPlaylistRefs();
+                CreatorStudioStore.SaveProfile(_profile);
+                SetStatus("Profile backup imported. Missing media paths may need to be reselected.");
+            }
+            catch (Exception ex) { SetStatus("Profile backup import failed: " + ex.Message); }
         }
 
         private void ImportSavedMedia()
