@@ -8223,10 +8223,10 @@ namespace Vesper
             track.Genre = genre.Trim();
             track.AlbumArtist = albumArtist.Trim();
             track.Composer = composer.Trim();
-            track.Year = int.TryParse(year, out parsedNumber) ? Math.Max(0, Math.Min(9999, parsedNumber)) : track.Year;
-            track.TrackNumber = int.TryParse(trackNumber, out parsedNumber) ? Math.Max(0, parsedNumber) : track.TrackNumber;
-            track.DiscNumber = int.TryParse(discNumber, out parsedNumber) ? Math.Max(0, parsedNumber) : track.DiscNumber;
-            track.Bpm = int.TryParse(bpm, out parsedNumber) ? Math.Max(0, Math.Min(1000, parsedNumber)) : track.Bpm;
+            track.Year = string.IsNullOrWhiteSpace(year) ? 0 : (int.TryParse(year, out parsedNumber) ? Math.Max(0, Math.Min(9999, parsedNumber)) : track.Year);
+            track.TrackNumber = string.IsNullOrWhiteSpace(trackNumber) ? 0 : (int.TryParse(trackNumber, out parsedNumber) ? Math.Max(0, parsedNumber) : track.TrackNumber);
+            track.DiscNumber = string.IsNullOrWhiteSpace(discNumber) ? 0 : (int.TryParse(discNumber, out parsedNumber) ? Math.Max(0, parsedNumber) : track.DiscNumber);
+            track.Bpm = string.IsNullOrWhiteSpace(bpm) ? 0 : (int.TryParse(bpm, out parsedNumber) ? Math.Max(0, Math.Min(1000, parsedNumber)) : track.Bpm);
             SmartPlaylistService.EnsureDefaults(_library);
             LibraryStore.Save(_library);
             RefreshSidebarMixes();
