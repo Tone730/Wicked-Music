@@ -63,6 +63,7 @@ namespace Vesper
             if (_boards.Count == 0) _boards.Add("Default");
             _currentBoard = _boards[0];
             EnsureStarterSounds();
+            _currentBoard = "Default";
             SaveClips();
             PreviewKeyDown += HandlePreviewKeyDown;
 
@@ -85,7 +86,7 @@ namespace Vesper
             header.Children.Add(title);
             header.Children.Add(subtitle);
 
-            var actions = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 14, 0, 0) };
+            var actions = new WrapPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 14, 0, 0) };
             var add = MakeButton("＋  Add sounds", true);
             add.Click += (s, e) => ImportSounds();
             var stop = MakeButton("■  Stop", false);
