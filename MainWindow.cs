@@ -21,7 +21,7 @@ using Microsoft.Win32;
 
 namespace Vesper
 {
-    public enum ViewMode { Discover, Search, Vocals, Queue, Profile, Playlists, PlaylistDetail, Settings, Creator }
+    public enum ViewMode { Discover, Search, Vocals, Queue, Profile, Playlists, PlaylistDetail, Podcasts, Settings, Creator }
     public enum RepeatMode { Off, All, One }
     public enum SortField { Default, Title, Genre, Plays, Duration }
 
@@ -58,6 +58,12 @@ namespace Vesper
         }
 
         private LibraryData _library;
+        private List<PodcastSubscription> _podcastSubscriptions = PodcastFeedService.Load();
+        private PodcastSubscription _selectedPodcast;
+        private ListBox _podcastEpisodeList;
+        private ComboBox _podcastSubscriptionPicker;
+        private TextBox _podcastFeedUrlBox;
+        private TextBlock _podcastStatusText;
         private AppSettings _settings;
         private readonly AudioEngine _audio;
         private VideoSyncWindow _videoWindow;
@@ -1742,6 +1748,7 @@ namespace Vesper
             AddNavItem(navStack, ViewMode.Discover, VesperIcons.Home, "Discover", () => SwitchView(ViewMode.Discover));
             AddNavItem(navStack, ViewMode.Vocals, VesperIcons.Vocals, "Cinema Vocals", () => SwitchView(ViewMode.Vocals));
             AddNavItem(navStack, ViewMode.Playlists, VesperIcons.Collections, "Collections", () => SwitchView(ViewMode.Playlists));
+            AddNavItem(navStack, ViewMode.Podcasts, VesperIcons.AudioWave, "Podcasts", () => SwitchView(ViewMode.Podcasts));
             AddNavItem(navStack, ViewMode.Settings, VesperIcons.Settings, "Settings", () => SwitchView(ViewMode.Settings));
             DockPanel.SetDock(navStack, Dock.Top);
             dock.Children.Add(navStack);
@@ -3555,6 +3562,10 @@ namespace Vesper
             else if (_viewMode == ViewMode.PlaylistDetail && _activePlaylist != null)
             {
                 BuildPlaylistDetailStage();
+            }
+            else if (_viewMode == ViewMode.Podcasts)
+            {
+                BuildPodcastsStage();
             }
             else if (_viewMode == ViewMode.Settings)
             {
@@ -6608,6 +6619,266 @@ namespace Vesper
             SyncPinControls();
             RenderStage(true);
             ShowToast("Theme: " + WpfTheme.ActiveThemeName);
+        }
+
+
+        private void BuildPodcastsStage()
+        {
+            var heading = new TextBlock
+            {
+                Text = "Podcasts",
+                FontFamily = WpfTheme.DisplayFont,
+                FontSize = 28,
+                FontWeight = FontWeights.SemiBold,
+                Foreground = WpfTheme.TextPrimaryBrush,
+                Margin = new Thickness(0, 4, 0, 6)
+            };
+            _stageStack.Children.Add(heading);
+            _stageStack.Children.Add(new TextBlock
+            {
+                Text = "Subscribe to RSS or Atom feeds, refresh episodes, and save audio for offline listening.",
+                Foreground = WpfTheme.TextMutedBrush,
+                FontSize = 12.5,
+                Margin = new Thickness(0, 0, 0, 16)
+            });
+
+            var addRow = new Grid { Margin = new Thickness(0, 0, 0, 14) };
+            addRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            addRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            _podcastFeedUrlBox = new TextBox
+            {
+                Height = 38,
+                Padding = new Thickness(12, 8, 12, 8),
+                FontSize = 12,
+                Foreground = WpfTheme.TextPrimaryBrush,
+                Background = WpfTheme.InputSurfaceBrush,
+                BorderBrush = WpfTheme.HairlineBrush,
+                BorderThickness = new Thickness(1),
+                VerticalContentAlignment = VerticalAlignment.Center,
+                ToolTip = "Paste an RSS 2.0 or Atom podcast feed URL"
+            };
+            _podcastFeedUrlBox.Text = "https://";
+            addRow.Children.Add(_podcastFeedUrlBox);
+            var subscribe = CreateActionPill("＋ Subscribe", true, (sender, args) => SubscribePodcast());
+            subscribe.Margin = new Thickness(10, 0, 0, 0);
+            Grid.SetColumn(subscribe, 1);
+            addRow.Children.Add(subscribe);
+            _stageStack.Children.Add(addRow);
+
+            var selectorRow = new Grid { Margin = new Thickness(0, 0, 0, 10) };
+            selectorRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            selectorRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            _podcastSubscriptionPicker = new ComboBox
+            {
+                Height = 36,
+                MinWidth = 240,
+                ItemsSource = _podcastSubscriptions,
+                DisplayMemberPath = "Title",
+                Background = WpfTheme.InputSurfaceBrush,
+                Foreground = WpfTheme.TextPrimaryBrush,
+                BorderBrush = WpfTheme.HairlineBrush
+            };
+            _podcastSubscriptionPicker.SelectionChanged += (sender, args) =>
+            {
+                _selectedPodcast = _podcastSubscriptionPicker.SelectedItem as PodcastSubscription;
+                RefreshPodcastEpisodes();
+            };
+            selectorRow.Children.Add(_podcastSubscriptionPicker);
+            var refresh = CreateActionPill("Refresh Feed", false, (sender, args) => RefreshSelectedPodcast());
+            refresh.Margin = new Thickness(10, 0, 0, 0);
+            Grid.SetColumn(refresh, 1);
+            selectorRow.Children.Add(refresh);
+            _stageStack.Children.Add(selectorRow);
+
+            _podcastStatusText = new TextBlock
+            {
+                Text = _podcastSubscriptions.Count == 0 ? "No subscriptions yet. Paste a feed URL above to get started." : "Choose a show to view its episodes.",
+                Foreground = WpfTheme.TextMutedBrush,
+                FontSize = 11,
+                Margin = new Thickness(0, 0, 0, 8)
+            };
+            _stageStack.Children.Add(_podcastStatusText);
+
+            _podcastEpisodeList = new ListBox
+            {
+                MinHeight = 260,
+                MaxHeight = 440,
+                Background = WpfTheme.CardSurfaceBrush,
+                Foreground = WpfTheme.TextPrimaryBrush,
+                BorderBrush = WpfTheme.HairlineBrush,
+                BorderThickness = new Thickness(1),
+                Padding = new Thickness(6)
+            };
+            _podcastEpisodeList.ItemTemplate = CreatePodcastEpisodeTemplate();
+            _stageStack.Children.Add(_podcastEpisodeList);
+
+            var actionRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 12, 0, 0) };
+            actionRow.Children.Add(CreateActionPill("▶ Play Episode", true, (sender, args) => PlaySelectedPodcastEpisode()));
+            var download = CreateActionPill("↓ Download", false, (sender, args) => DownloadSelectedPodcastEpisode());
+            download.Margin = new Thickness(8, 0, 0, 0);
+            actionRow.Children.Add(download);
+            var remove = CreateActionPill("Remove Show", false, (sender, args) => RemoveSelectedPodcast());
+            remove.Margin = new Thickness(8, 0, 0, 0);
+            actionRow.Children.Add(remove);
+            _stageStack.Children.Add(actionRow);
+
+            if (_podcastSubscriptions.Count > 0)
+            {
+                if (_selectedPodcast == null) _selectedPodcast = _podcastSubscriptions[0];
+                _podcastSubscriptionPicker.SelectedItem = _selectedPodcast;
+                RefreshPodcastEpisodes();
+            }
+        }
+
+        private DataTemplate CreatePodcastEpisodeTemplate()
+        {
+            var template = new DataTemplate(typeof(PodcastEpisode));
+            var panel = new FrameworkElementFactory(typeof(StackPanel));
+            panel.SetValue(StackPanel.MarginProperty, new Thickness(8, 7, 8, 7));
+            var title = new FrameworkElementFactory(typeof(TextBlock));
+            title.SetBinding(TextBlock.TextProperty, new System.Windows.Data.Binding("Title"));
+            title.SetValue(TextBlock.FontSizeProperty, 13.0);
+            title.SetValue(TextBlock.FontWeightProperty, FontWeights.SemiBold);
+            title.SetValue(TextBlock.ForegroundProperty, WpfTheme.TextPrimaryBrush);
+            panel.AppendChild(title);
+            var detail = new FrameworkElementFactory(typeof(TextBlock));
+            detail.SetBinding(TextBlock.TextProperty, new System.Windows.Data.Binding("Description"));
+            detail.SetValue(TextBlock.FontSizeProperty, 10.5);
+            detail.SetValue(TextBlock.ForegroundProperty, WpfTheme.TextMutedBrush);
+            detail.SetValue(TextBlock.TextTrimmingProperty, TextTrimming.CharacterEllipsis);
+            detail.SetValue(TextBlock.MaxWidthProperty, 720.0);
+            panel.AppendChild(detail);
+            var state = new FrameworkElementFactory(typeof(TextBlock));
+            state.SetBinding(TextBlock.TextProperty, new System.Windows.Data.Binding("IsDownloaded") { StringFormat = "Downloaded: {0}" });
+            state.SetValue(TextBlock.FontSizeProperty, 9.5);
+            state.SetValue(TextBlock.ForegroundProperty, WpfTheme.LinkAccentBrush);
+            panel.AppendChild(state);
+            template.VisualTree = panel;
+            return template;
+        }
+
+        private void SubscribePodcast()
+        {
+            string url = _podcastFeedUrlBox == null ? null : _podcastFeedUrlBox.Text.Trim();
+            if (string.IsNullOrWhiteSpace(url) || url == "https://") { ShowToast("Paste a podcast RSS or Atom feed URL"); return; }
+            SetPodcastStatus("Loading podcast feed...");
+            ThreadPool.QueueUserWorkItem(_ =>
+            {
+                try
+                {
+                    var subscription = PodcastFeedService.Refresh(url);
+                    Dispatcher.BeginInvoke(new Action(() =>
+                    {
+                        var existing = _podcastSubscriptions.FirstOrDefault(x => string.Equals(x.FeedUrl, subscription.FeedUrl, StringComparison.OrdinalIgnoreCase));
+                        if (existing != null) _podcastSubscriptions.Remove(existing);
+                        _podcastSubscriptions.Insert(0, subscription);
+                        _selectedPodcast = subscription;
+                        PodcastFeedService.Save(_podcastSubscriptions);
+                        RenderStage(false);
+                        ShowToast("Subscribed to " + subscription.Title);
+                    }));
+                }
+                catch (Exception ex) { Dispatcher.BeginInvoke(new Action(() => SetPodcastStatus("Could not load feed: " + ex.Message))); }
+            });
+        }
+
+        private void RefreshSelectedPodcast()
+        {
+            if (_selectedPodcast == null) { ShowToast("Choose a podcast first"); return; }
+            var selected = _selectedPodcast;
+            SetPodcastStatus("Refreshing " + selected.Title + "...");
+            ThreadPool.QueueUserWorkItem(_ =>
+            {
+                try
+                {
+                    var fresh = PodcastFeedService.Refresh(selected.FeedUrl);
+                    Dispatcher.BeginInvoke(new Action(() =>
+                    {
+                        int index = _podcastSubscriptions.IndexOf(selected);
+                        if (index >= 0) _podcastSubscriptions[index] = fresh;
+                        else _podcastSubscriptions.Insert(0, fresh);
+                        _selectedPodcast = fresh;
+                        PodcastFeedService.Save(_podcastSubscriptions);
+                        RenderStage(false);
+                        ShowToast("Updated " + fresh.Episodes.Count + " episodes");
+                    }));
+                }
+                catch (Exception ex) { Dispatcher.BeginInvoke(new Action(() => SetPodcastStatus("Refresh failed: " + ex.Message))); }
+            });
+        }
+
+        private void RefreshPodcastEpisodes()
+        {
+            if (_podcastEpisodeList == null) return;
+            _podcastEpisodeList.ItemsSource = _selectedPodcast == null ? null : _selectedPodcast.Episodes;
+            if (_podcastStatusText != null)
+                _podcastStatusText.Text = _selectedPodcast == null
+                    ? "No subscriptions yet. Paste a feed URL above to get started."
+                    : _selectedPodcast.Episodes.Count + " episodes • " + _selectedPodcast.Title;
+        }
+
+        private void SetPodcastStatus(string message)
+        {
+            if (_podcastStatusText != null) _podcastStatusText.Text = message;
+            else ShowToast(message);
+        }
+
+        private void RemoveSelectedPodcast()
+        {
+            if (_selectedPodcast == null) return;
+            string title = _selectedPodcast.Title;
+            _podcastSubscriptions.Remove(_selectedPodcast);
+            _selectedPodcast = null;
+            PodcastFeedService.Save(_podcastSubscriptions);
+            RenderStage(false);
+            ShowToast("Removed " + title + " from subscriptions");
+        }
+
+        private void DownloadSelectedPodcastEpisode()
+        {
+            var episode = _podcastEpisodeList == null ? null : _podcastEpisodeList.SelectedItem as PodcastEpisode;
+            if (episode == null) { ShowToast("Select an episode first"); return; }
+            SetPodcastStatus("Downloading " + episode.Title + "...");
+            ThreadPool.QueueUserWorkItem(_ =>
+            {
+                try
+                {
+                    string path = PodcastFeedService.DownloadEpisode(episode);
+                    Dispatcher.BeginInvoke(new Action(() =>
+                    {
+                        if (_selectedPodcast != null) PodcastFeedService.Save(_podcastSubscriptions);
+                        RefreshPodcastEpisodes();
+                        ShowToast("Saved episode for offline listening");
+                    }));
+                }
+                catch (Exception ex) { Dispatcher.BeginInvoke(new Action(() => SetPodcastStatus("Download failed: " + ex.Message))); }
+            });
+        }
+
+        private void PlaySelectedPodcastEpisode()
+        {
+            var episode = _podcastEpisodeList == null ? null : _podcastEpisodeList.SelectedItem as PodcastEpisode;
+            if (episode == null) { ShowToast("Select an episode first"); return; }
+            if (string.IsNullOrWhiteSpace(episode.LocalFilePath) || !File.Exists(episode.LocalFilePath))
+            {
+                ShowToast("Download this episode first to play it in Wicked Music");
+                return;
+            }
+            var track = new Track
+            {
+                Id = "podcast_" + Guid.NewGuid().ToString("N"),
+                Title = episode.Title,
+                Artist = _selectedPodcast == null ? "Podcast" : _selectedPodcast.Title,
+                Album = "Podcast",
+                FilePath = episode.LocalFilePath,
+                IsOnline = false,
+                DurationSeconds = (int)Math.Min(int.MaxValue, episode.DurationSeconds)
+            };
+            if (!_library.Tracks.Any(x => x.Id == track.Id)) _library.Tracks.Insert(0, track);
+            _playQueue = new List<Track> { track };
+            _queueIndex = 0;
+            PlayTrackAt(0);
+            ShowToast("Playing downloaded podcast episode");
         }
 
         private void BuildSettingsStage()
