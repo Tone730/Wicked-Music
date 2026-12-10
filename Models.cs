@@ -430,6 +430,7 @@ namespace Vesper
         [DataMember(Name = "id")] public long Id { get; set; }
         [DataMember(Name = "title")] public string Title { get; set; }
         [DataMember(Name = "duration")] public int Duration { get; set; }
+        [DataMember(Name = "preview")] public string Preview { get; set; }
         [DataMember(Name = "rank")] public long Rank { get; set; }
         [DataMember(Name = "artist")] public DeezerArtist Artist { get; set; }
         [DataMember(Name = "album")] public DeezerAlbum Album { get; set; }
@@ -464,6 +465,7 @@ namespace Vesper
         [DataMember(Name = "collectionName")] public string CollectionName { get; set; }
         [DataMember(Name = "artworkUrl100")] public string ArtworkUrl100 { get; set; }
         [DataMember(Name = "trackTimeMillis")] public int TrackTimeMillis { get; set; }
+        [DataMember(Name = "previewUrl")] public string PreviewUrl { get; set; }
     }
 
     [DataContract]
@@ -892,7 +894,9 @@ namespace Vesper
                             Title = item.Title,
                             Artist = artist,
                             Album = item.Album != null && !string.IsNullOrEmpty(item.Album.Title) ? item.Album.Title : "Wicked Music",
-                            DurationSeconds = item.Duration,
+                            DurationSeconds = !string.IsNullOrEmpty(item.Preview) ? Math.Min(30, item.Duration) : item.Duration,
+                            PreviewUrl = item.Preview,
+                            SourceProvider = "Deezer",
                             PlayCount = item.Rank > 0 ? item.Rank * 100 : 10000,
                             ArtworkUrl = art,
                             IsOnline = true
@@ -926,7 +930,9 @@ namespace Vesper
                             Title = item.TrackName,
                             Artist = item.ArtistName ?? "Artist",
                             Album = item.CollectionName ?? "Wicked Music",
-                            DurationSeconds = Math.Max(1, item.TrackTimeMillis / 1000),
+                            DurationSeconds = !string.IsNullOrEmpty(item.PreviewUrl) ? Math.Min(30, Math.Max(1, item.TrackTimeMillis / 1000)) : Math.Max(1, item.TrackTimeMillis / 1000),
+                            PreviewUrl = item.PreviewUrl,
+                            SourceProvider = "Apple Music",
                             PlayCount = Math.Max(50000, (55 - rankIdx) * 150000L),
                             ArtworkUrl = art,
                             IsOnline = true
