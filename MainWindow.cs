@@ -6887,6 +6887,90 @@ namespace Vesper
             audioStack.Children.Add(lyricsOffsetWrap);
             rightCol.Children.Add(audioCard);
 
+            var discordCard = CreateSettingsCard("Discord Rich Presence & Community");
+            var discordStack = (StackPanel)discordCard.Child;
+            discordStack.Children.Add(new TextBlock
+            {
+                Text = "Show the track you are listening to on your Discord profile. Discord desktop must be running, and you need an Application ID from the Discord Developer Portal.",
+                FontSize = 11.5,
+                Foreground = WpfTheme.TextSecondaryBrush,
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(0, 0, 0, 10)
+            });
+            var discordIdBox = new TextBox
+            {
+                Text = DiscordRichPresenceService.GetConfiguredApplicationId(),
+                ToolTip = "Discord Application ID (digits only)",
+                FontFamily = WpfTheme.MonoFont,
+                FontSize = 12,
+                Padding = new Thickness(10, 7, 10, 7),
+                Margin = new Thickness(0, 0, 0, 8),
+                Background = WpfTheme.SubtlePillBrush,
+                Foreground = WpfTheme.TextPrimaryBrush,
+                BorderBrush = WpfTheme.HairlineBrush,
+                BorderThickness = new Thickness(1)
+            };
+            discordStack.Children.Add(discordIdBox);
+            var discordStatus = new TextBlock
+            {
+                Text = string.IsNullOrWhiteSpace(discordIdBox.Text) ? "Status: Not configured" : "Status: Application ID saved",
+                FontSize = 10.5,
+                Foreground = WpfTheme.TextMutedBrush,
+                Margin = new Thickness(0, 0, 0, 10)
+            };
+            discordStack.Children.Add(discordStatus);
+            var discordButtons = new WrapPanel { Margin = new Thickness(0, 0, 0, 4) };
+            var saveDiscord = CreateActionPill("Save & Enable Presence", true, (s, e) =>
+            {
+                if (!DiscordRichPresenceService.Configure(discordIdBox.Text))
+                {
+                    discordStatus.Text = "Status: Enter a valid numeric Discord Application ID";
+                    ShowToast("Discord Application ID is invalid");
+                    return;
+                }
+                DiscordRichPresenceService.Update(_currentTrack, _audio.IsPlaying);
+                discordStatus.Text = "Status: Rich Presence enabled";
+                ShowToast("Discord Rich Presence enabled");
+            });
+            saveDiscord.Padding = new Thickness(10, 5, 10, 5);
+            saveDiscord.Margin = new Thickness(0, 0, 7, 6);
+            discordButtons.Children.Add(saveDiscord);
+            var disableDiscord = CreateActionPill("Disable Presence", false, (s, e) =>
+            {
+                DiscordRichPresenceService.Disable();
+                discordIdBox.Text = string.Empty;
+                discordStatus.Text = "Status: Disabled";
+                ShowToast("Discord Rich Presence disabled");
+            });
+            disableDiscord.Padding = new Thickness(10, 5, 10, 5);
+            disableDiscord.Margin = new Thickness(0, 0, 7, 6);
+            discordButtons.Children.Add(disableDiscord);
+            var joinDiscord = CreateActionPill("Join Wickz Leakz Discord", false, (s, e) =>
+            {
+                try
+                {
+                    Process.Start(new ProcessStartInfo
+                    {
+                        FileName = "https://discord.gg/wickzleakz",
+                        UseShellExecute = true
+                    });
+                }
+                catch { ShowToast("Could not open the Discord invite"); }
+            });
+            joinDiscord.Padding = new Thickness(10, 5, 10, 5);
+            joinDiscord.Margin = new Thickness(0, 0, 7, 6);
+            discordButtons.Children.Add(joinDiscord);
+            discordStack.Children.Add(discordButtons);
+            discordStack.Children.Add(new TextBlock
+            {
+                Text = "Create an application at discord.com/developers/applications and paste its Application ID above. No bot token is needed.",
+                FontSize = 10.5,
+                Foreground = WpfTheme.TextMutedBrush,
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(0, 5, 0, 0)
+            });
+            rightCol.Children.Add(discordCard);
+
             var ecoCard = CreateSettingsCard("Gaming Overlay & Anti-Cheat Safe Mode");
             var ecoStack = (StackPanel)ecoCard.Child;
             var chkGameSafe = new CheckBox
