@@ -106,7 +106,7 @@ namespace Vesper
                         // A random pipe name is not, by itself, server authentication.
                         uint serverProcessId;
                         if (!GetNamedPipeServerProcessId(pipe.SafePipeHandle, out serverProcessId))
-                            throw new Win32Exception(Marshal.GetLastWin32Error(), "Could not verify the process-capture pipe server.");
+                            throw new Win32Exception(System.Runtime.InteropServices.Marshal.GetLastWin32Error(), "Could not verify the process-capture pipe server.");
                         if (serverProcessId != (uint)host.Id)
                             throw new UnauthorizedAccessException("The process-capture pipe is not owned by the helper process Wicked Music launched.");
                     }
