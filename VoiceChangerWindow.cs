@@ -87,7 +87,7 @@ namespace Vesper
             root.Children.Add(_status);
             root.Children.Add(new TextBlock
             {
-                Text = "Use headphones to prevent speaker feedback. This sends audio only to the selected playback device; it does not yet create a virtual microphone endpoint for Discord, games, or other apps.",
+                Text = "Use headphones to prevent speaker feedback. To route into Discord or a game, select a virtual-cable playback endpoint here (if installed), then choose that cable's matching recording endpoint in the target app. Wicked Music does not install a virtual audio driver.",
                 Margin = new Thickness(0, 12, 0, 0), Foreground = Brushes.LightGray, FontSize = 11, TextWrapping = TextWrapping.Wrap
             });
             Content = root;
