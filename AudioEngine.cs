@@ -17,6 +17,7 @@ namespace Vesper
         Instrumental = 2
     }
 
+    // Online provider cache downloads are isolated from the primary local playback path.
     public class AudioEngine : IDisposable
     {
         private readonly MediaPlayer _player;
