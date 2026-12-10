@@ -37,6 +37,7 @@
     <Reference Include="System.Drawing" />
     <Reference Include="System.Runtime.Serialization" />
     <Reference Include="System.Xml" />
+    <Reference Include="System.Web.Extensions" />
     <Reference Include="System.Windows.Forms" />
     <Reference Include="System.Xaml" />
     <Reference Include="WindowsBase" />
@@ -45,6 +46,7 @@
     <Compile Include="AssemblyInfo.cs" />
     <Compile Include="AudioEngine.cs" />
     <Compile Include="DiscordRichPresenceService.cs" />
+    <Compile Include="ExtensibilityServices.cs" />
     <Compile Include="MainWindow.cs" />
     <Compile Include="SoundboardWindow.cs" />
     <Compile Include="VideoSyncWindow.cs" />
