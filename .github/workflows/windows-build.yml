@@ -14,15 +14,23 @@ jobs:
         shell: pwsh
         run: '[IO.File]::WriteAllBytes("WickedMusic.ico", [Convert]::FromBase64String((Get-Content "WickedMusic.ico.base64" -Raw)))'
       - uses: microsoft/setup-msbuild@v2
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '9.0.x'
       - name: Restore NuGet packages
         shell: pwsh
         run: msbuild WickedMusic.csproj /t:Restore /p:Configuration=Release /p:Platform=x64
       - name: Build Wicked Music
         shell: pwsh
         run: msbuild WickedMusic.csproj /m /p:Configuration=Release /p:Platform=x64
+      - name: Publish per-process capture helper (self-contained)
+        shell: pwsh
+        run: dotnet publish VoiceCaptureHost/VoiceCaptureHost.csproj -c Release -r win-x64 --self-contained true -o artifacts/VoiceCaptureHost
       - name: Publish executable artifact
         uses: actions/upload-artifact@v4
         with:
           name: WickedMusic-Windows-x64
-          path: bin/Release/
+          path: |
+            bin/Release/
+            artifacts/VoiceCaptureHost/
           if-no-files-found: error
