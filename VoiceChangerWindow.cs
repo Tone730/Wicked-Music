@@ -389,6 +389,7 @@ namespace Vesper
 
         private void ApplySelectedProfile()
         {
+            if (_capture != null) { _statusText("Stop the microphone before changing audio profiles."); return; }
             string name = _profilePicker.SelectedItem as string;
             var profile = _profiles.FirstOrDefault(p => string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase));
             if (profile == null) { _statusText("Choose a saved audio profile first."); return; }
@@ -601,14 +602,14 @@ namespace Vesper
                 };
                 WaveOutEvent output = null;
                 WaveOutEvent streamOutput = null;
-                if (_monitor.IsChecked == true)
+                if (_outputPicker.SelectedItem != null)
                 {
-                    if (_outputPicker.SelectedItem == null) throw new InvalidOperationException("Select a playback output device first.");
                     var outputDevice = (AudioDevice)_outputPicker.SelectedItem;
                     output = new WaveOutEvent { DeviceNumber = outputDevice.Index, DesiredLatency = 80, NumberOfBuffers = 3 };
                     output.Init(buffer);
                     output.Play();
                 }
+                else if (_monitor.IsChecked == true) throw new InvalidOperationException("Select a headphone playback device first.");
                 if (_streamEnabled.IsChecked == true)
                 {
                     if (_streamOutputPicker.SelectedItem == null) throw new InvalidOperationException("Select a stream output device (for example, a virtual audio cable).");
@@ -628,6 +629,7 @@ namespace Vesper
                 _inputPicker.IsEnabled = false;
                 _outputPicker.IsEnabled = false;
                 _streamOutputPicker.IsEnabled = false;
+                _streamEnabled.IsEnabled = false;
                 _statusText("Microphone active: " + selected.Name + (_monitor.IsChecked == true ? " • headphones: " + _outputPicker.SelectedItem : " • headphones off") + (_streamEnabled.IsChecked == true ? " • stream: " + _streamOutputPicker.SelectedItem : " • stream off"));
             }
             catch (Exception ex)
@@ -896,6 +898,7 @@ namespace Vesper
             if (_inputPicker != null) _inputPicker.IsEnabled = true;
             if (_outputPicker != null) _outputPicker.IsEnabled = true;
             if (_streamOutputPicker != null) _streamOutputPicker.IsEnabled = true;
+            if (_streamEnabled != null) _streamEnabled.IsEnabled = true;
             if (!_closing) _statusText("Stopped");
         }
     }
