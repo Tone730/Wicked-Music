@@ -40,6 +40,8 @@ namespace Vesper
         private WaveOutEvent _streamOutput;
         private BufferedWaveProvider _buffer;
         private BufferedWaveProvider _streamBuffer;
+        private Pcm16Mixer _headphoneMixer;
+        private Pcm16Mixer _streamMixer;
         private readonly WaveFormat _format = new WaveFormat(44100, 16, 1);
         private double _phase;
         private float _filterState;
@@ -83,6 +85,9 @@ namespace Vesper
             private readonly List<BufferedWaveProvider> _inputs = new List<BufferedWaveProvider>();
             private readonly object _sync = new object();
             private byte[] _scratch = new byte[0];
+            private int[] _accumulator = new int[0];
+            private int _peakPercent;
+            public int PeakPercent { get { return _peakPercent; } }
             public WaveFormat WaveFormat { get; private set; }
 
             public Pcm16Mixer(WaveFormat format) { WaveFormat = format; }
@@ -102,22 +107,29 @@ namespace Vesper
                 List<BufferedWaveProvider> inputs;
                 lock (_sync) inputs = _inputs.ToList();
                 if (_scratch.Length < count) _scratch = new byte[count];
-                var mixed = new int[count / 2];
+                int sampleCount = count / 2;
+                if (_accumulator.Length < sampleCount) _accumulator = new int[sampleCount];
+                Array.Clear(_accumulator, 0, sampleCount);
                 foreach (var input in inputs)
                 {
                     int read = input.Read(_scratch, 0, count);
                     for (int i = 0; i + 1 < read; i += 2)
                     {
                         short sample = (short)(_scratch[i] | (_scratch[i + 1] << 8));
-                        mixed[i / 2] += sample;
+                        _accumulator[i / 2] += sample;
                     }
                 }
-                for (int i = 0; i < mixed.Length; i++)
+                int peak = 0;
+                for (int i = 0; i < sampleCount; i++)
                 {
-                    short sample = (short)Math.Max(short.MinValue, Math.Min(short.MaxValue, mixed[i]));
+                    int accumulated = _accumulator[i];
+                    int magnitude = Math.Abs(accumulated);
+                    if (magnitude > peak) peak = magnitude;
+                    short sample = (short)Math.Max(short.MinValue, Math.Min(short.MaxValue, accumulated));
                     buffer[offset + i * 2] = (byte)(sample & 0xff);
                     buffer[offset + i * 2 + 1] = (byte)((sample >> 8) & 0xff);
                 }
+                _peakPercent = Math.Min(100, (int)(peak * 100.0 / 32768.0));
                 return count;
             }
         }
@@ -1009,6 +1021,8 @@ namespace Vesper
                 capture.RecordingStopped += OnRecordingStopped;
                 _buffer = buffer;
                 _streamBuffer = streamBuffer;
+                _headphoneMixer = headphoneMixer;
+                _streamMixer = streamMixer;
                 _output = output;
                 _streamOutput = streamOutput;
                 _capture = capture;
@@ -1276,8 +1290,8 @@ namespace Vesper
                 _lastMeterUpdate = now;
                 double meterValue = peakLevel * 100.0;
                 double outputMeterValue = outputPeakLevel * 100.0;
-                double headphoneMeterValue = Math.Min(100.0, headphonePeakLevel * 100.0);
-                double streamMeterValue = Math.Min(100.0, streamPeakLevel * 100.0);
+                double headphoneMeterValue = _headphoneMixer == null ? 0.0 : _headphoneMixer.PeakPercent;
+                double streamMeterValue = _streamMixer == null ? 0.0 : _streamMixer.PeakPercent;
                 Dispatcher.BeginInvoke(new Action(() =>
                 {
                     if (!_closing)
@@ -1394,6 +1408,8 @@ namespace Vesper
             StopRoutedChannels();
             _buffer = null;
             _streamBuffer = null;
+            _headphoneMixer = null;
+            _streamMixer = null;
             foreach (var channel in _routedChannels) { channel.HeadphoneBuffer = null; channel.StreamBuffer = null; }
             StopTestRecording();
             if (_inputPicker != null) _inputPicker.IsEnabled = true;
