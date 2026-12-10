@@ -65,4 +65,4 @@ The handshake also binds the stream to the requested process ID and include/excl
 
 ## Local IPC access control
 
-The helper creates its named-pipe server with `PipeOptions.CurrentUserOnly` in addition to asynchronous I/O. This restricts pipe access to the current Windows user, reducing the risk that another local account can connect to or inject data into the capture stream. The pipe name remains a per-session random GUID; this access restriction is defense in depth, not a replacement for validating the framed protocol.
+The helper creates its named-pipe server and the WPF client opens it with `PipeOptions.CurrentUserOnly` in addition to asynchronous I/O. This verifies the same Windows user (and, on Windows, elevation level) at both ends, reducing the risk of another local account or differently elevated process impersonating either endpoint. The pipe name remains a per-session random GUID; this access restriction is defense in depth, not a replacement for validating the framed protocol.
