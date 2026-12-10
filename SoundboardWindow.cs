@@ -45,7 +45,7 @@ namespace Vesper
             MinWidth = 480;
             MinHeight = 360;
             WindowStartupLocation = WindowStartupLocation.CenterOwner;
-            Background = WpfTheme.WindowBgBrush;
+            Background = WpfTheme.DialogBgBrush;
             Foreground = WpfTheme.TextPrimaryBrush;
             FontFamily = WpfTheme.BodyFont;
             ShowInTaskbar = false;
@@ -123,7 +123,7 @@ namespace Vesper
                 Padding = new Thickness(14, 8, 14, 8),
                 Margin = new Thickness(0, 0, 8, 0),
                 MinWidth = 76,
-                Background = primary ? WpfTheme.AccentBrush : WpfTheme.CardBgBrush,
+                Background = primary ? WpfTheme.AccentBrush : WpfTheme.CardSurfaceBrush,
                 Foreground = primary ? WpfTheme.AccentForegroundBrush : WpfTheme.TextPrimaryBrush,
                 BorderBrush = WpfTheme.HairlineBrush,
                 BorderThickness = new Thickness(1),
