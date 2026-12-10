@@ -51,6 +51,18 @@ Wicked Music includes a dependency-free Discord Rich Presence bridge. When Disco
 - Discord Rich Presence can be configured directly in Settings: enter your Discord Application ID and choose **Save & Enable Presence**, or disable it from the same card. When Discord desktop is running, your current track and playback state are shared. No bot token is required.
 
 
+## Open-source feature research
+
+These projects are being used as feature references, not as code copied into Wicked Music. Review each project's current license and dependency requirements before considering any source reuse.
+
+- [Strawberry](https://github.com/strawberrymusicplayer/strawberry) — library organization, smart playlists, audio analysis, equalizer, waveform seekbar, ReplayGain/EBU R128, metadata tagging, MusicBrainz/AcoustID, and multiple lyrics providers.
+- [fooyin](https://github.com/fooyin/fooyin) — waveform/spectrogram/oscilloscope views, DSP chains, ReplayGain scanning, crossfade, MusicBrainz, advanced library filters, autoplaylists, and plugin-based decoders/effects.
+- [Quod Libet](https://github.com/quodlibet/quodlibet) — large-library browsing, custom tag fields, batch metadata editing, watched folders, ReplayGain, and a broad plugin collection.
+- [Audacious](https://github.com/audacious-media-player/audacious) — lightweight playback, Winamp skin support, equalizer/effects, visualizers, ReplayGain, and modular input/output plugins.
+- [DeaDBeeF](https://github.com/DeaDBeeF-Player/deadbeef) — waveform seekbar, spectrogram, VU meter, dynamic-range tools, ReplayGain scanner, and fade plugins.
+- [Astra](https://astramusic.dev/) — parametric EQ, ReplayGain, local metadata cleanup, LUFS metering, and configurable audio scopes.
+- [WaveFlow](https://github.com/instazdll/waveflow) — local-first architecture, word-synced lyrics, smart playlists, gapless playback, crossfade modes, and sandboxed WebAssembly plugins.
+
 ## Library intelligence and extension foundations
 
 - **Smart mixes:** Top Rated (4+ stars), Most Played, and Recently Played are generated from local ratings and listening history. Genre mixes are generated when tracks have a genre tag. Smart mixes update from library data and are not manually edited.
