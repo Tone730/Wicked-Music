@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
@@ -8151,8 +8152,8 @@ namespace Vesper
             track.Artist = artist.Trim();
             track.Album = album.Trim();
             track.Genre = genre.Trim();
-            LibraryStore.Save(_library);
             SmartPlaylistService.EnsureDefaults(_library);
+            LibraryStore.Save(_library);
             RefreshSidebarMixes();
             if (_viewMode == ViewMode.PlaylistDetail || _viewMode == ViewMode.Playlists) RenderStage(false);
             ShowToast("Library tags saved");
