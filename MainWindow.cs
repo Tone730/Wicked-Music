@@ -6729,6 +6729,9 @@ namespace Vesper
             var download = CreateActionPill("↓ Download", false, (sender, args) => DownloadSelectedPodcastEpisode());
             download.Margin = new Thickness(8, 0, 0, 0);
             actionRow.Children.Add(download);
+            var deleteDownload = CreateActionPill("Delete Download", false, (sender, args) => DeleteSelectedPodcastDownload());
+            deleteDownload.Margin = new Thickness(8, 0, 0, 0);
+            actionRow.Children.Add(deleteDownload);
             var remove = CreateActionPill("Remove Show", false, (sender, args) => RemoveSelectedPodcast());
             remove.Margin = new Thickness(8, 0, 0, 0);
             actionRow.Children.Add(remove);
@@ -6964,6 +6967,28 @@ namespace Vesper
                 }
                 catch (Exception ex) { Dispatcher.BeginInvoke(new Action(() => SetPodcastStatus("Download failed: " + ex.Message))); }
             });
+        }
+
+        private void DeleteSelectedPodcastDownload()
+        {
+            var episode = _podcastEpisodeList == null ? null : _podcastEpisodeList.SelectedItem as PodcastEpisode;
+            if (episode == null || !episode.IsDownloaded)
+            {
+                ShowToast("Select a downloaded episode first");
+                return;
+            }
+            var answer = MessageBox.Show(this,
+                "Delete the offline copy of this episode? The podcast subscription and online episode listing will remain.",
+                "Delete Podcast Download", MessageBoxButton.YesNo, MessageBoxImage.Question);
+            if (answer != MessageBoxResult.Yes) return;
+            try
+            {
+                PodcastFeedService.DeleteEpisodeDownload(episode);
+                PodcastFeedService.Save(_podcastSubscriptions);
+                RefreshPodcastEpisodes();
+                ShowToast("Offline episode copy deleted");
+            }
+            catch (Exception ex) { ShowToast("Could not delete download: " + ex.Message); }
         }
 
         private void PlaySelectedPodcastEpisode()
