@@ -6132,6 +6132,13 @@ namespace Vesper
             uploadBtn.Padding = new Thickness(14, 6, 14, 6);
             uploadBtn.FontSize = 12;
             photoBtns.Children.Add(uploadBtn);
+            var creatorStudioBtn = CreateActionPill("Open Creator Studio", true, (s, e) =>
+            {
+                var studio = new CreatorStudioWindow { Owner = this };
+                studio.ShowDialog();
+            });
+            creatorStudioBtn.Margin = new Thickness(8, 0, 0, 0);
+            photoBtns.Children.Add(creatorStudioBtn);
             if (!string.IsNullOrEmpty(_settings.ProfilePhotoPath))
             {
                 var resetBtn = CreateSecondaryPill("Reset Photo", (s, e) =>
