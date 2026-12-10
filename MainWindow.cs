@@ -3678,7 +3678,7 @@ namespace Vesper
                 var card = new Border
                 {
                     Tag = "interactive",
-                    Background = WpfTheme.CardSurfaceBrush,
+                    Background = WpfTheme.InputSurfaceBrush,
                     BorderBrush = WpfTheme.HairlineBrush,
                     BorderThickness = new Thickness(1.1),
                     CornerRadius = new CornerRadius(14),
