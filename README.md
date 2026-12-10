@@ -101,3 +101,8 @@ The codebase now includes a local-first RSS 2.0 and Atom feed service in `Podcas
 ### Podcast subscriptions and offline episodes
 
 The Podcasts section now has a user-facing RSS/Atom subscription screen: paste a feed URL, subscribe, refresh a show, browse episode titles/descriptions, download an episode, and play a downloaded episode through the existing player. OPML subscription import/export is also available. Subscriptions and downloaded episode metadata are stored under `%AppData%\\Vesper\\Podcasts`; downloaded audio is stored in its `Downloads` subfolder. Refreshing a feed preserves existing local downloads when episode IDs or audio URLs still match. The Windows CI build passed for the initial podcast interface; the later OPML controls and follow-up fixes are undergoing separate CI validation. No Windows desktop runtime test has been performed yet.
+
+
+### Live audio-reactive overlay visualizer
+
+The Classic Desktop Overlay's Spectrum and Neon Wave modes now use NAudio WASAPI loopback capture and an FFT-derived 32-band display. Loopback reads the Windows default output mix, so it reacts to Wicked Music and any other application playing through that output; it is not an isolated tap of Wicked Music's internal player stream. Capture starts only while overlay effects are enabled and stops when effects are disabled or the overlay closes. If Windows has no available output endpoint or capture cannot start, the existing animated fallback remains. This feature is compile-tested by Windows CI when the current workflow completes; actual device behavior still requires a Windows desktop test.
