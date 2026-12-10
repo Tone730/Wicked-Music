@@ -42,7 +42,7 @@ This isolates the framework boundary and avoids destabilizing the existing Vespe
 
 ## Experimental helper implementation
 
-An isolated `VoiceCaptureHost` project now exists under `VoiceCaptureHost/`. It targets .NET 9 / Windows x64, uses NAudio 3 process-loopback activation, requests 44.1 kHz stereo float capture, converts packets to 44.1 kHz mono PCM16, and serves them over a local named pipe. It accepts a pipe name, target PID, and include-child-processes flag. The pipe framing is:
+An isolated `VoiceCaptureHost` project now exists under `VoiceCaptureHost/`. It targets .NET 9 / Windows x64, uses NAudio 3 process-loopback activation, requests 44.1 kHz stereo float capture, converts packets to 44.1 kHz mono PCM16, and serves them over a local named pipe restricted to the current Windows user (`PipeOptions.CurrentUserOnly`). It accepts a pipe name, target PID, and include-child-processes flag. The pipe framing is:
 
 - 4-byte little-endian payload length (including the following type byte)
 - 1-byte frame type: `1` metadata JSON, `2` PCM16 mono audio, `3` status JSON
@@ -61,3 +61,8 @@ These checks reduce malformed or out-of-order IPC reaching the audio mixer; they
 
 
 The handshake also binds the stream to the requested process ID and include/exclude-child-processes setting. A helper that reports a different target or capture mode is rejected before its audio packets can enter the mixer.
+
+
+## Local IPC access control
+
+The helper creates its named-pipe server with `PipeOptions.CurrentUserOnly` in addition to asynchronous I/O. This restricts pipe access to the current Windows user, reducing the risk that another local account can connect to or inject data into the capture stream. The pipe name remains a per-session random GUID; this access restriction is defense in depth, not a replacement for validating the framed protocol.
