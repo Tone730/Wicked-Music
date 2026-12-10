@@ -14,6 +14,7 @@ internal static class Program
     private const int SampleRate = 44100;
     private const int Channels = 2;
     private const int MaxQueuedPackets = 12;
+    private const int MaximumFrameLength = 1024 * 1024;
 
     private static async Task<int> Main(string[] args)
     {
@@ -218,6 +219,10 @@ internal static class Program
     // 1 = JSON metadata, 2 = raw PCM16 mono 44.1 kHz, 3 = JSON status/end message.
     private static async Task WriteFrameAsync(Stream stream, byte type, byte[] payload, CancellationToken cancellationToken)
     {
+        if (payload == null) throw new ArgumentNullException(nameof(payload));
+        if (payload.Length >= MaximumFrameLength)
+            throw new InvalidDataException("Capture helper frame exceeds the protocol's 1 MiB limit.");
+
         byte[] header = new byte[5];
         BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(0, 4), checked(payload.Length + 1));
         header[4] = type;
