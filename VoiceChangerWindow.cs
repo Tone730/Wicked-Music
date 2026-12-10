@@ -371,7 +371,7 @@ namespace Vesper
         // Steam Input can map Deck back buttons to F8/F9/F10. These shortcuts also work on desktop.
         private void HandleDeckShortcut(object sender, System.Windows.Input.KeyEventArgs e)
         {
-            if (Keyboard.FocusedElement is TextBox) return;
+            if (System.Windows.Input.Keyboard.FocusedElement is TextBox) return;
             if (e.Key == System.Windows.Input.Key.F8)
             {
                 _micMuted = !_micMuted;
