@@ -1,0 +1,40 @@
+# Per-application audio capture: implementation decision
+
+## Current compatibility boundary
+
+Wicked Music currently targets WPF on .NET Framework 4.7.2 and pins NAudio 2.3.0. That combination is intentional for the existing player and Voice Lab, but it does not expose NAudio's newer `WasapiRecorderBuilder.WithProcessLoopback(...)` API.
+
+NAudio 3 adds the supported high-level process-loopback API, but NAudio 3 has a .NET 9 minimum target and drops .NET Framework support. Upgrading the existing application in place would therefore be a major framework migration, not a safe package-only update.
+
+Microsoft's Application Loopback API uses `ActivateAudioInterfaceAsync` with the `VAD\\Process_Loopback` virtual device and an `AUDIOCLIENT_ACTIVATION_PARAMS` VT_BLOB. The activation is asynchronous. The returned process-loopback client requires an explicit capture format and event-driven loopback initialization; it must not be treated as a normal endpoint capture client or initialized by copying the existing `WaveInEvent` path.
+
+## Preferred integration direction
+
+Keep the current .NET Framework player stable and evaluate a separate, optional Windows audio-capture helper process targeting .NET 9 and NAudio 3:
+
+1. The WPF app selects a target process and starts the helper only when process capture is requested.
+2. The helper owns all process-loopback activation, WASAPI capture, and NAudio 3 objects.
+3. The helper sends framed PCM audio plus format/status metadata to the WPF app over a local named pipe. The pipe protocol must include a version, sample rate, channel count, sample format, sequence number, and bounded packet length.
+4. The WPF app converts the helper stream into its existing mixer format (44.1 kHz, mono PCM16) on a non-UI worker path, then routes it through the existing per-channel buffers and buses.
+5. Stop, helper crash, target process exit, no-audio periods, and Windows versions below the documented minimum must produce clear status and deterministic cleanup.
+6. Ship the helper self-contained if practical so users do not need to install a separate .NET runtime. Keep the helper optional and do not silently install drivers.
+
+This isolates the framework boundary and avoids destabilizing the existing Vesper-derived player. It does add a sidecar binary, IPC, packaging, and lifecycle work, so it must be built and tested as a distinct subsystem before adding process-capture controls to the main UI.
+
+## API behavior and constraints
+
+- Include mode captures the selected process and its child-process tree; exclude mode captures everything except that tree.
+- Process-loopback activation is asynchronous; creation must await completion before starting capture.
+- The process-loopback virtual device does not expose a normal mix format. The helper must request a known supported format explicitly and convert it before handing audio to the existing mixer.
+- A target that is not currently rendering audio may produce no capture buffers. No buffers is not evidence that activation failed.
+- The helper must handle target exit, activation failure, capture failure, cancellation, and shutdown without leaking COM interfaces or leaving a child process running.
+- Do not use ordinary WASAPI endpoint loopback as a substitute: it captures the combined endpoint mix, not an individual process.
+- Do not present process capture as implemented until helper activation, audio delivery, process-exit handling, and actual Windows runtime tests pass.
+
+## References
+
+- Microsoft Application Loopback sample: https://github.com/microsoft/Windows-classic-samples/tree/main/Samples/ApplicationLoopback
+- Microsoft ActivateAudioInterfaceAsync: https://learn.microsoft.com/windows/win32/api/mmdeviceapi/nf-mmdeviceapi-activateaudiointerfaceasync
+- Microsoft AUDIOCLIENT_PROCESS_LOOPBACK_PARAMS: https://learn.microsoft.com/windows/win32/api/audioclientactivationparams/ns-audioclientactivationparams-audioclient_process_loopback_params
+- NAudio 2.3.0 release notes: https://github.com/naudio/NAudio/blob/main/RELEASE_NOTES.md
+- NAudio 3 process-loopback API: https://naudio.github.io/NAudio/api/NAudio.Wave.WasapiRecorderBuilder.html
