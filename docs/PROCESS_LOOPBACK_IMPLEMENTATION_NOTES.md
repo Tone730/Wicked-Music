@@ -38,3 +38,16 @@ This isolates the framework boundary and avoids destabilizing the existing Vespe
 - Microsoft AUDIOCLIENT_PROCESS_LOOPBACK_PARAMS: https://learn.microsoft.com/windows/win32/api/audioclientactivationparams/ns-audioclientactivationparams-audioclient_process_loopback_params
 - NAudio 2.3.0 release notes: https://github.com/naudio/NAudio/blob/main/RELEASE_NOTES.md
 - NAudio 3 process-loopback API: https://naudio.github.io/NAudio/api/NAudio.Wave.WasapiRecorderBuilder.html
+
+
+## Experimental helper implementation
+
+An isolated `VoiceCaptureHost` project now exists under `VoiceCaptureHost/`. It targets .NET 9 / Windows x64, uses NAudio 3 process-loopback activation, requests 44.1 kHz stereo float capture, converts packets to 44.1 kHz mono PCM16, and serves them over a local named pipe. It accepts a pipe name, target PID, and include-child-processes flag. The pipe framing is:
+
+- 4-byte little-endian payload length (including the following type byte)
+- 1-byte frame type: `1` metadata JSON, `2` PCM16 mono audio, `3` status JSON
+- payload bytes
+
+Audio packets are queued through a bounded channel; if the consumer cannot keep up, new packets are dropped rather than blocking the WASAPI callback. The helper reports a dropped-packet total in its terminal status frame.
+
+**Integration status:** experimental helper only. The WPF application does not yet launch it, connect to its pipe, expose process selection, or route its audio into the mixer. The helper still needs successful Windows CI compilation, activation/audio smoke testing on real hardware, process-exit testing, and named-pipe lifecycle testing before it can be called a working application feature. The CI workflow now builds and publishes the helper as a self-contained x64 artifact alongside the main app.
