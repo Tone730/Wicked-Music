@@ -94,6 +94,9 @@ namespace Vesper
         [DataMember] public double MiniHudOpacity { get; set; }
         [DataMember] public string MiniHudBackgroundPath { get; set; }
         [DataMember] public bool? MiniHudShowArtwork { get; set; }
+        [DataMember] public string ClassicOverlaySkin { get; set; }
+        [DataMember] public bool ClassicOverlayAlwaysOnTop { get; set; }
+        [DataMember] public double ClassicOverlayOpacity { get; set; }
         [DataMember] public int LyricsOffsetMs { get; set; }
         [DataMember] public int MaxCacheMb { get; set; }
         [DataMember] public bool MinimizeToTray { get; set; }
@@ -117,6 +120,9 @@ namespace Vesper
             MiniHudSkin = "Glass";
             MiniHudOpacity = 0.96;
             MiniHudShowArtwork = true;
+            ClassicOverlaySkin = "Winamp 2";
+            ClassicOverlayAlwaysOnTop = true;
+            ClassicOverlayOpacity = 0.96;
             MaxCacheMb = 500;
         }
     }
@@ -156,6 +162,8 @@ namespace Vesper
                             if (!new[] { "Glass", "Midnight", "Neon", "Frost", "Ember", "Minimal", "Winamp", "Xbox", "WMP 10", "iPod", "Alien", "Classic 95", "Carbon", "Ultra Bar" }.Contains(s.MiniHudSkin)) s.MiniHudSkin = "Glass";
                             if (s.LyricsOffsetMs < -10000 || s.LyricsOffsetMs > 10000) s.LyricsOffsetMs = 0;
                             if (s.MiniHudOpacity < 0.35 || s.MiniHudOpacity > 1.0) s.MiniHudOpacity = 0.96;
+                            if (string.IsNullOrWhiteSpace(s.ClassicOverlaySkin) || !new[] { "Winamp 2", "Windows Media Player 10", "iPod Classic", "Windows 95", "Carbon" }.Contains(s.ClassicOverlaySkin)) s.ClassicOverlaySkin = "Winamp 2";
+                            if (s.ClassicOverlayOpacity < 0.45 || s.ClassicOverlayOpacity > 1.0) s.ClassicOverlayOpacity = 0.96;
                             if (s.MaxCacheMb == 0) s.MaxCacheMb = 500;
                             return s;
                         }
