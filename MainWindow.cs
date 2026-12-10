@@ -6756,6 +6756,9 @@ namespace Vesper
             var downloadAll = CreateActionPill("↓ Download Show", false, (sender, args) => DownloadAllSelectedPodcastEpisodes());
             downloadAll.Margin = new Thickness(8, 0, 0, 0);
             actionRow.Children.Add(downloadAll);
+            var markPlayed = CreateActionPill("Toggle Listened", false, (sender, args) => ToggleSelectedPodcastPlayed());
+            markPlayed.Margin = new Thickness(8, 0, 0, 0);
+            actionRow.Children.Add(markPlayed);
             var deleteDownload = CreateActionPill("Delete Download", false, (sender, args) => DeleteSelectedPodcastDownload());
             deleteDownload.Margin = new Thickness(8, 0, 0, 0);
             actionRow.Children.Add(deleteDownload);
@@ -6795,6 +6798,11 @@ namespace Vesper
             state.SetValue(TextBlock.FontSizeProperty, 9.5);
             state.SetValue(TextBlock.ForegroundProperty, WpfTheme.LinkAccentBrush);
             panel.AppendChild(state);
+            var played = new FrameworkElementFactory(typeof(TextBlock));
+            played.SetBinding(TextBlock.TextProperty, new System.Windows.Data.Binding("IsPlayed") { StringFormat = "Listened: {0}" });
+            played.SetValue(TextBlock.FontSizeProperty, 9.5);
+            played.SetValue(TextBlock.ForegroundProperty, WpfTheme.TextMutedBrush);
+            panel.AppendChild(played);
             template.VisualTree = panel;
             return template;
         }
@@ -6872,10 +6880,14 @@ namespace Vesper
                     foreach (var episode in fresh.Episodes)
                     {
                         var prior = oldEpisodes.FirstOrDefault(x => x.Id == episode.Id || x.AudioUrl == episode.AudioUrl);
-                        if (prior != null && prior.IsDownloaded && !string.IsNullOrWhiteSpace(prior.LocalFilePath) && File.Exists(prior.LocalFilePath))
+                        if (prior != null)
                         {
-                            episode.LocalFilePath = prior.LocalFilePath;
-                            episode.IsDownloaded = true;
+                            episode.IsPlayed = prior.IsPlayed;
+                            if (prior.IsDownloaded && !string.IsNullOrWhiteSpace(prior.LocalFilePath) && File.Exists(prior.LocalFilePath))
+                            {
+                                episode.LocalFilePath = prior.LocalFilePath;
+                                episode.IsDownloaded = true;
+                            }
                         }
                     }
                     Dispatcher.BeginInvoke(new Action(() =>
@@ -6914,11 +6926,15 @@ namespace Vesper
                             var prior = oldEpisodes.FirstOrDefault(x =>
                                 string.Equals(x.Id, episode.Id, StringComparison.Ordinal) ||
                                 string.Equals(x.AudioUrl, episode.AudioUrl, StringComparison.OrdinalIgnoreCase));
-                            if (prior != null && prior.IsDownloaded &&
-                                !string.IsNullOrWhiteSpace(prior.LocalFilePath) && File.Exists(prior.LocalFilePath))
+                            if (prior != null)
                             {
-                                episode.LocalFilePath = prior.LocalFilePath;
-                                episode.IsDownloaded = true;
+                                episode.IsPlayed = prior.IsPlayed;
+                                if (prior.IsDownloaded &&
+                                    !string.IsNullOrWhiteSpace(prior.LocalFilePath) && File.Exists(prior.LocalFilePath))
+                                {
+                                    episode.LocalFilePath = prior.LocalFilePath;
+                                    episode.IsDownloaded = true;
+                                }
                             }
                         }
                         refreshed.Add(fresh);
@@ -7053,6 +7069,16 @@ namespace Vesper
                     ShowToast("Podcast batch download finished");
                 }));
             });
+        }
+
+        private void ToggleSelectedPodcastPlayed()
+        {
+            var episode = _podcastEpisodeList == null ? null : _podcastEpisodeList.SelectedItem as PodcastEpisode;
+            if (episode == null) { ShowToast("Select an episode first"); return; }
+            episode.IsPlayed = !episode.IsPlayed;
+            PodcastFeedService.Save(_podcastSubscriptions);
+            RefreshPodcastEpisodes();
+            ShowToast(episode.IsPlayed ? "Episode marked as listened" : "Episode marked as unlistened");
         }
 
         private void DeleteSelectedPodcastDownload()
