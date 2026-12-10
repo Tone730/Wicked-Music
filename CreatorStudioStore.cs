@@ -111,6 +111,30 @@ namespace Vesper
                 new DataContractJsonSerializer(typeof(WickedProfileData)).WriteObject(stream, profile);
         }
 
+        public static void ExportProfile(string destinationPath)
+        {
+            if (string.IsNullOrWhiteSpace(destinationPath)) throw new ArgumentException("Choose a backup file path.");
+            var profile = LoadProfile();
+            using (var stream = File.Create(destinationPath))
+                new DataContractJsonSerializer(typeof(WickedProfileData)).WriteObject(stream, profile);
+        }
+
+        public static WickedProfileData ImportProfile(string sourcePath)
+        {
+            if (string.IsNullOrWhiteSpace(sourcePath) || !File.Exists(sourcePath))
+                throw new FileNotFoundException("Choose an existing profile backup.");
+            var info = new FileInfo(sourcePath);
+            if (info.Length > 5L * 1024L * 1024L) throw new InvalidDataException("Profile backup exceeds 5 MB.");
+            WickedProfileData profile;
+            using (var stream = File.OpenRead(sourcePath))
+                profile = new DataContractJsonSerializer(typeof(WickedProfileData)).ReadObject(stream) as WickedProfileData;
+            if (profile == null) throw new InvalidDataException("The selected file is not a valid Wicked profile backup.");
+            if (profile.Tags == null) profile.Tags = new List<WickedProfileTag>();
+            if (profile.FeaturedPlaylists == null) profile.FeaturedPlaylists = new List<string>();
+            if (profile.SavedMediaPaths == null) profile.SavedMediaPaths = new List<string>();
+            return profile;
+        }
+
         public static List<WickedMediaSkin> LoadSkins()
         {
             try
