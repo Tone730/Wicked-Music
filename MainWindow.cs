@@ -60,6 +60,7 @@ namespace Vesper
         private LibraryData _library;
         private List<PodcastSubscription> _podcastSubscriptions = PodcastFeedService.Load();
         private PodcastSubscription _selectedPodcast;
+        private bool _isDownloadingPodcastBatch;
         private ListBox _podcastEpisodeList;
         private ComboBox _podcastSubscriptionPicker;
         private TextBox _podcastFeedUrlBox;
@@ -6732,6 +6733,9 @@ namespace Vesper
             var download = CreateActionPill("↓ Download", false, (sender, args) => DownloadSelectedPodcastEpisode());
             download.Margin = new Thickness(8, 0, 0, 0);
             actionRow.Children.Add(download);
+            var downloadAll = CreateActionPill("↓ Download Show", false, (sender, args) => DownloadAllSelectedPodcastEpisodes());
+            downloadAll.Margin = new Thickness(8, 0, 0, 0);
+            actionRow.Children.Add(downloadAll);
             var deleteDownload = CreateActionPill("Delete Download", false, (sender, args) => DeleteSelectedPodcastDownload());
             deleteDownload.Margin = new Thickness(8, 0, 0, 0);
             actionRow.Children.Add(deleteDownload);
@@ -6969,6 +6973,55 @@ namespace Vesper
                     }));
                 }
                 catch (Exception ex) { Dispatcher.BeginInvoke(new Action(() => SetPodcastStatus("Download failed: " + ex.Message))); }
+            });
+        }
+
+        private void DownloadAllSelectedPodcastEpisodes()
+        {
+            if (_isDownloadingPodcastBatch) { ShowToast("A podcast batch download is already running"); return; }
+            var subscription = _selectedPodcast;
+            if (subscription == null) { ShowToast("Choose a podcast first"); return; }
+            var episodes = (subscription.Episodes ?? new List<PodcastEpisode>())
+                .Where(x => x != null && !string.IsNullOrWhiteSpace(x.AudioUrl) &&
+                    (!x.IsDownloaded || string.IsNullOrWhiteSpace(x.LocalFilePath) || !File.Exists(x.LocalFilePath)))
+                .ToList();
+            if (episodes.Count == 0) { ShowToast("All available episodes are already downloaded"); return; }
+
+            _isDownloadingPodcastBatch = true;
+            SetPodcastStatus("Downloading " + episodes.Count + " episodes from " + subscription.Title + "...");
+            ThreadPool.QueueUserWorkItem(_ =>
+            {
+                int completed = 0;
+                int failed = 0;
+                foreach (var episode in episodes)
+                {
+                    try { PodcastFeedService.DownloadEpisode(episode); completed++; }
+                    catch { failed++; }
+                    int done = completed + failed;
+                    Dispatcher.BeginInvoke(new Action(() =>
+                        SetPodcastStatus("Downloading " + subscription.Title + ": " + done + " / " + episodes.Count +
+                            " processed (" + completed + " saved, " + failed + " failed)...")));
+                }
+
+                try { PodcastFeedService.Save(_podcastSubscriptions); }
+                catch (Exception ex)
+                {
+                    Dispatcher.BeginInvoke(new Action(() =>
+                    {
+                        _isDownloadingPodcastBatch = false;
+                        RefreshPodcastEpisodes();
+                        SetPodcastStatus("Downloads finished, but podcast library could not be saved: " + ex.Message);
+                    }));
+                    return;
+                }
+
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    _isDownloadingPodcastBatch = false;
+                    RefreshPodcastEpisodes();
+                    SetPodcastStatus("Finished " + subscription.Title + ": " + completed + " saved, " + failed + " failed.");
+                    ShowToast("Podcast batch download finished");
+                }));
             });
         }
 
