@@ -84,6 +84,9 @@ namespace Vesper
             _outputPicker = new ComboBox { Height = 34, Margin = new Thickness(0, 6, 0, 16), Background = Brushes.White, Foreground = Brushes.Black };
             LoadOutputs();
             root.Children.Add(_outputPicker);
+            var refreshDevices = new Button { Content = "↻ Refresh audio devices", Padding = new Thickness(12, 7, 12, 7), Margin = new Thickness(0, -8, 0, 14), HorizontalAlignment = HorizontalAlignment.Left };
+            refreshDevices.Click += (s, e) => RefreshDevices();
+            root.Children.Add(refreshDevices);
 
             root.Children.Add(Label("VOICE EFFECT"));
             _effectPicker = new ComboBox { Height = 34, Margin = new Thickness(0, 6, 0, 16), Background = Brushes.White, Foreground = Brushes.Black };
@@ -93,6 +96,14 @@ namespace Vesper
             _effectPicker.Items.Add("Monster");
             _effectPicker.Items.Add("Alien");
             _effectPicker.Items.Add("Echo");
+            _effectPicker.Items.Add("Telephone");
+            _effectPicker.Items.Add("Underwater");
+            _effectPicker.Items.Add("Megaphone");
+            _effectPicker.Items.Add("Demon");
+            _effectPicker.Items.Add("Space");
+            _effectPicker.Items.Add("Vintage");
+            _effectPicker.Items.Add("Cyborg");
+            _effectPicker.Items.Add("Deep Radio");
             _effectPicker.SelectedIndex = 0;
             _effectPicker.SelectionChanged += (s, e) =>
             {
@@ -216,6 +227,32 @@ namespace Vesper
         private static TextBlock Label(string value)
         {
             return new TextBlock { Text = value, FontSize = 10, FontWeight = FontWeights.Bold, Foreground = Brushes.LightGray };
+        }
+
+        private void RefreshDevices()
+        {
+            if (_capture != null)
+            {
+                _statusText("Stop the microphone before refreshing audio devices.");
+                return;
+            }
+
+            string inputName = (_inputPicker.SelectedItem as AudioDevice)?.Name;
+            string outputName = (_outputPicker.SelectedItem as AudioDevice)?.Name;
+            _inputPicker.Items.Clear();
+            _outputPicker.Items.Clear();
+            LoadInputs();
+            LoadOutputs();
+
+            var input = _inputPicker.Items.OfType<AudioDevice>().FirstOrDefault(d =>
+                string.Equals(d.Name, inputName, StringComparison.OrdinalIgnoreCase));
+            var output = _outputPicker.Items.OfType<AudioDevice>().FirstOrDefault(d =>
+                string.Equals(d.Name, outputName, StringComparison.OrdinalIgnoreCase));
+            if (input != null) _inputPicker.SelectedItem = input;
+            if (output != null) _outputPicker.SelectedItem = output;
+            SaveSettings();
+            _statusText("Audio devices refreshed. " + _inputPicker.Items.Count + " microphone(s), " +
+                _outputPicker.Items.Count + " playback device(s) detected.");
         }
 
         private void LoadInputs()
@@ -350,6 +387,51 @@ namespace Vesper
                     _echoIndex++;
                     if (_echoIndex >= _echoBuffer.Length) _echoIndex = 0;
                     sample = Math.Max(-1.0, Math.Min(1.0, sample + delayed * 0.48));
+                }
+                else if (effect == "Telephone" || effect == "Megaphone" || effect == "Deep Radio")
+                {
+                    _filterState += (float)((effect == "Deep Radio" ? 0.075 : 0.32) * (sample - _filterState));
+                    double high = sample - _filterState;
+                    sample = effect == "Telephone" ? (_filterState * 0.65 + high * 1.8) :
+                        effect == "Megaphone" ? Math.Tanh((high * 1.6 + _filterState * 0.25) * 2.2) :
+                        Math.Tanh((_filterState * 1.8 + high * 0.22) * 1.7);
+                    if (effect == "Deep Radio") sample = Math.Round(sample * 18.0) / 18.0;
+                }
+                else if (effect == "Underwater")
+                {
+                    _filterState += (float)(0.045 * (sample - _filterState));
+                    sample = _filterState * 1.35;
+                }
+                else if (effect == "Demon")
+                {
+                    _filterState += (float)(0.16 * (sample - _filterState));
+                    sample = Math.Tanh((_filterState * 1.9 + sample * 0.45) * 2.7);
+                    sample *= 0.82 + 0.18 * Math.Sin(_phase);
+                    _phase += 2.0 * Math.PI * 5.2 / _format.SampleRate;
+                    if (_phase >= 2.0 * Math.PI) _phase -= 2.0 * Math.PI;
+                }
+                else if (effect == "Space")
+                {
+                    float delayed = _echoBuffer[_echoIndex];
+                    _echoBuffer[_echoIndex] = (float)Math.Max(-1.0, Math.Min(1.0, sample + delayed * 0.18));
+                    _echoIndex++;
+                    if (_echoIndex >= _echoBuffer.Length) _echoIndex = 0;
+                    sample = sample * 0.72 + delayed * 0.58;
+                    sample *= 0.72 + 0.28 * Math.Sin(_phase);
+                    _phase += 2.0 * Math.PI * 0.7 / _format.SampleRate;
+                    if (_phase >= 2.0 * Math.PI) _phase -= 2.0 * Math.PI;
+                }
+                else if (effect == "Vintage")
+                {
+                    _filterState += (float)(0.18 * (sample - _filterState));
+                    sample = Math.Round((_filterState * 0.9 + (sample - _filterState) * 0.35) * 48.0) / 48.0;
+                }
+                else if (effect == "Cyborg")
+                {
+                    sample *= 0.55 + 0.45 * Math.Sin(_phase);
+                    _phase += 2.0 * Math.PI * 63.0 / _format.SampleRate;
+                    if (_phase >= 2.0 * Math.PI) _phase -= 2.0 * Math.PI;
+                    sample = Math.Tanh(sample * 2.4);
                 }
                 sample = dry * (1.0 - mix) + sample * mix;
                 sample = Math.Max(-1.0, Math.Min(1.0, sample));
