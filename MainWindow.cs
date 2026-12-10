@@ -4654,7 +4654,9 @@ namespace Vesper
             var lStack = new StackPanel();
             lStack.Children.Add(new TextBlock
             {
-                Text = (_currentLyrics != null && _currentLyrics.HasSynced) ? "SYNCED VOCALS  \u2022  CLICK LINE TO SEEK" : "SONG VOCALS",
+                Text = (_currentLyrics != null && _currentLyrics.HasSynced)
+                    ? "SYNCED VOCALS  \u2022  " + (_currentLyrics.Provider ?? "LYRICS") + "  \u2022  CLICK LINE TO SEEK"
+                    : "SONG VOCALS" + (_currentLyrics != null && !string.IsNullOrWhiteSpace(_currentLyrics.Provider) ? "  \u2022  " + _currentLyrics.Provider : ""),
                 FontFamily = WpfTheme.MonoFont,
                 FontSize = 10,
                 FontWeight = FontWeights.SemiBold,
@@ -4731,7 +4733,7 @@ namespace Vesper
             {
                 lStack.Children.Add(new TextBlock
                 {
-                    Text = "No lyrics auto-matched yet. Enter a title on the left to search LRCLIB.",
+                    Text = "No lyrics found yet. Wicked Music checks local .lrc files, LRCLIB synced lyrics, then lyrics.ovh plain lyrics. You can also search LRCLIB manually.",
                     FontFamily = WpfTheme.DisplayFont,
                     FontSize = 16,
                     Foreground = WpfTheme.TextSecondaryBrush,
