@@ -67,7 +67,7 @@ The provider roadmap includes Internet Archive audio with license/rights filteri
 
 Wicked Music's scope also includes a native podcast library, custom multi-board soundboard studio, microphone mixer, virtual-microphone routing, and real-time voice effects. The detailed feature scope, open-source research, Windows audio-driver boundaries, and implementation order are documented in [Podcast, Soundboard, and Voice Studio Roadmap](docs/PODCAST_VOICE_AUDIO_ROADMAP.md).
 
-**Current vs planned:** the existing soundboard imports and stores local clips, supports rename/play/stop, volume, and per-clip keyboard shortcuts. It does not yet provide multiple named boards, overlapping multi-channel playback, global hotkeys, or virtual-microphone routing. Podcast subscriptions and the microphone/voice changer studio are roadmap items, not implemented features yet. Sending audio into Discord, games, or OBS requires a compatible virtual audio device/driver; Wicked Music will not silently install one.
+**Current vs planned:** named boards, local clip import, rename/search, per-clip keyboard shortcuts, up to 12 overlapping clips, shared volume, stop-all, and eight original generated starter effects are implemented. Still planned: drag-and-drop, board export/import/duplication, per-pad gain/fades/loops, global hotkeys, MIDI/controller mapping, a dedicated low-latency mixer, and virtual-microphone routing. Podcast subscriptions and the microphone/voice changer studio are roadmap items, not implemented features yet. Sending audio into Discord, games, or OBS requires a compatible virtual audio device/driver; Wicked Music will not silently install one.
 
 ## Open-source feature research
 
