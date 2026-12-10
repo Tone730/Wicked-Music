@@ -1,0 +1,238 @@
+using System;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using NAudio.Wave;
+
+namespace Vesper
+{
+    // Live microphone monitor with lightweight real-time effects.
+    // This is an audio monitor/effects chain, not a virtual microphone driver:
+    // apps that need a selectable "Wicked Mic" endpoint still require a virtual cable.
+    public sealed class VoiceChangerWindow : Window
+    {
+        private readonly ComboBox _inputPicker;
+        private readonly ComboBox _effectPicker;
+        private readonly Slider _gain;
+        private readonly CheckBox _monitor;
+        private readonly TextBlock _status;
+        private WaveInEvent _capture;
+        private WaveOutEvent _output;
+        private BufferedWaveProvider _buffer;
+        private readonly WaveFormat _format = new WaveFormat(44100, 16, 1);
+        private double _phase;
+        private float _filterState;
+        private bool _closing;
+
+        private sealed class InputDevice
+        {
+            public int Index;
+            public string Name;
+            public override string ToString() { return Name; }
+        }
+
+        public VoiceChangerWindow()
+        {
+            Title = "Wicked Voice Changer";
+            Width = 520;
+            Height = 440;
+            MinWidth = 460;
+            MinHeight = 400;
+            WindowStartupLocation = WindowStartupLocation.CenterOwner;
+            Background = new SolidColorBrush(Color.FromRgb(18, 20, 29));
+            Foreground = Brushes.White;
+
+            var root = new StackPanel { Margin = new Thickness(24) };
+            root.Children.Add(new TextBlock { Text = "WICKED VOICE LAB", FontSize = 22, FontWeight = FontWeights.Bold, Foreground = Brushes.White });
+            root.Children.Add(new TextBlock { Text = "Live microphone capture • real-time effects • local processing", Margin = new Thickness(0, 5, 0, 20), Foreground = Brushes.LightGray, TextWrapping = TextWrapping.Wrap });
+
+            root.Children.Add(Label("MICROPHONE INPUT"));
+            _inputPicker = new ComboBox { Height = 34, Margin = new Thickness(0, 6, 0, 16), Background = Brushes.White, Foreground = Brushes.Black };
+            LoadInputs();
+            root.Children.Add(_inputPicker);
+
+            root.Children.Add(Label("VOICE EFFECT"));
+            _effectPicker = new ComboBox { Height = 34, Margin = new Thickness(0, 6, 0, 16), Background = Brushes.White, Foreground = Brushes.Black };
+            _effectPicker.Items.Add("Clean");
+            _effectPicker.Items.Add("Robot");
+            _effectPicker.Items.Add("Radio");
+            _effectPicker.Items.Add("Monster");
+            _effectPicker.SelectedIndex = 0;
+            root.Children.Add(_effectPicker);
+
+            root.Children.Add(Label("MICROPHONE GAIN"));
+            _gain = new Slider { Minimum = 0, Maximum = 2, Value = 1, TickFrequency = 0.1, IsSnapToTickEnabled = false, Margin = new Thickness(0, 6, 0, 2) };
+            root.Children.Add(_gain);
+            root.Children.Add(new TextBlock { Text = "0%                         100%                         200%", FontSize = 10, Foreground = Brushes.LightGray });
+
+            _monitor = new CheckBox { Content = "Monitor processed microphone through the selected Windows playback device", IsChecked = true, Margin = new Thickness(0, 18, 0, 14), Foreground = Brushes.White };
+            root.Children.Add(_monitor);
+
+            var buttons = new StackPanel { Orientation = Orientation.Horizontal };
+            var start = new Button { Content = "Start microphone", Padding = new Thickness(16, 9, 16, 9), Margin = new Thickness(0, 0, 8, 0) };
+            start.Click += (s, e) => Start();
+            var stop = new Button { Content = "Stop", Padding = new Thickness(16, 9, 16, 9) };
+            stop.Click += (s, e) => Stop();
+            buttons.Children.Add(start);
+            buttons.Children.Add(stop);
+            root.Children.Add(buttons);
+
+            _status = new TextBlock { Text = "Stopped", Margin = new Thickness(0, 16, 0, 0), Foreground = Brushes.LightGreen, TextWrapping = TextWrapping.Wrap };
+            root.Children.Add(_status);
+            root.Children.Add(new TextBlock
+            {
+                Text = "Use headphones to prevent speaker feedback. This sends audio only to the selected playback device; it does not yet create a virtual microphone endpoint for Discord, games, or other apps.",
+                Margin = new Thickness(0, 12, 0, 0), Foreground = Brushes.LightGray, FontSize = 11, TextWrapping = TextWrapping.Wrap
+            });
+            Content = root;
+            Closed += (s, e) => { _closing = true; Stop(); };
+        }
+
+        private static TextBlock Label(string value)
+        {
+            return new TextBlock { Text = value, FontSize = 10, FontWeight = FontWeights.Bold, Foreground = Brushes.LightGray };
+        }
+
+        private void LoadInputs()
+        {
+            try
+            {
+                for (int i = 0; i < WaveIn.DeviceCount; i++)
+                {
+                    var caps = WaveIn.GetCapabilities(i);
+                    _inputPicker.Items.Add(new InputDevice { Index = i, Name = caps.ProductName });
+                }
+                if (_inputPicker.Items.Count > 0) _inputPicker.SelectedIndex = 0;
+                else _statusText("No microphone devices were detected by Windows.");
+            }
+            catch (Exception ex) { _statusText("Could not enumerate microphones: " + ex.Message); }
+        }
+
+        private void _statusText(string value)
+        {
+            if (_status != null) _status.Text = value;
+        }
+
+        private void Start()
+        {
+            if (_capture != null) return;
+            if (_inputPicker.SelectedItem == null)
+            {
+                _statusText("Select an available microphone first.");
+                return;
+            }
+
+            try
+            {
+                var selected = (InputDevice)_inputPicker.SelectedItem;
+                var capture = new WaveInEvent
+                {
+                    DeviceNumber = selected.Index,
+                    WaveFormat = _format,
+                    BufferMilliseconds = 20,
+                    NumberOfBuffers = 3
+                };
+                var buffer = new BufferedWaveProvider(_format)
+                {
+                    BufferDuration = TimeSpan.FromMilliseconds(500),
+                    DiscardOnBufferOverflow = true,
+                    ReadFully = true
+                };
+                WaveOutEvent output = null;
+                if (_monitor.IsChecked == true)
+                {
+                    output = new WaveOutEvent { DesiredLatency = 80, NumberOfBuffers = 3 };
+                    output.Init(buffer);
+                    output.Play();
+                }
+                capture.DataAvailable += OnDataAvailable;
+                capture.RecordingStopped += OnRecordingStopped;
+                _buffer = buffer;
+                _output = output;
+                _capture = capture;
+                capture.StartRecording();
+                _inputPicker.IsEnabled = false;
+                _statusText("Microphone active: " + selected.Name + (_monitor.IsChecked == true ? " • monitoring enabled" : " • capture only"));
+            }
+            catch (Exception ex)
+            {
+                Stop();
+                _statusText("Microphone could not start: " + ex.Message + " Check Windows microphone privacy permissions and device availability.");
+            }
+        }
+
+        private void OnDataAvailable(object sender, WaveInEventArgs e)
+        {
+            var target = _buffer;
+            if (target == null || e.BytesRecorded <= 0) return;
+            var processed = new byte[e.BytesRecorded];
+            string effect = string.Empty;
+            Dispatcher.Invoke(() => effect = _effectPicker.SelectedItem as string ?? "Clean");
+            double gain = 1.0;
+            Dispatcher.Invoke(() => gain = _gain.Value);
+
+            for (int i = 0; i + 1 < e.BytesRecorded; i += 2)
+            {
+                short raw = BitConverter.ToInt16(e.Buffer, i);
+                double sample = raw / 32768.0 * gain;
+                if (effect == "Robot")
+                {
+                    sample *= 0.35 + 0.65 * Math.Sin(_phase);
+                    _phase += 2.0 * Math.PI * 42.0 / _format.SampleRate;
+                    if (_phase >= 2.0 * Math.PI) _phase -= 2.0 * Math.PI;
+                }
+                else if (effect == "Radio")
+                {
+                    _filterState += (float)(0.22 * (sample - _filterState));
+                    sample = Math.Round(_filterState * 24.0) / 24.0;
+                }
+                else if (effect == "Monster")
+                {
+                    _filterState += (float)(0.12 * (sample - _filterState));
+                    sample = Math.Tanh(_filterState * 3.2) * 0.95;
+                }
+                sample = Math.Max(-1.0, Math.Min(1.0, sample));
+                short value = (short)(sample * 32767.0);
+                processed[i] = (byte)(value & 0xff);
+                processed[i + 1] = (byte)((value >> 8) & 0xff);
+            }
+            try { target.AddSamples(processed, 0, processed.Length); } catch { }
+        }
+
+        private void OnRecordingStopped(object sender, StoppedEventArgs e)
+        {
+            if (_closing) return;
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                if (_capture != null)
+                {
+                    Stop();
+                    _statusText(e.Exception == null ? "Microphone stopped." : "Microphone stopped: " + e.Exception.Message);
+                }
+            }));
+        }
+
+        private void Stop()
+        {
+            var capture = _capture;
+            _capture = null;
+            if (capture != null)
+            {
+                capture.DataAvailable -= OnDataAvailable;
+                capture.RecordingStopped -= OnRecordingStopped;
+                try { capture.StopRecording(); } catch { }
+                try { capture.Dispose(); } catch { }
+            }
+            var output = _output;
+            _output = null;
+            if (output != null)
+            {
+                try { output.Stop(); } catch { }
+                try { output.Dispose(); } catch { }
+            }
+            _buffer = null;
+            if (_inputPicker != null) _inputPicker.IsEnabled = true;
+            if (!_closing) _statusText("Stopped");
+        }
+    }
+}
