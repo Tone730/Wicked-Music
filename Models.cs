@@ -81,7 +81,7 @@ namespace Vesper
         [DataMember] public string MiniHudSkin { get; set; }
         [DataMember] public double MiniHudOpacity { get; set; }
         [DataMember] public string MiniHudBackgroundPath { get; set; }
-        [DataMember] public bool MiniHudShowArtwork { get; set; }
+        [DataMember] public bool? MiniHudShowArtwork { get; set; }
         [DataMember] public int LyricsOffsetMs { get; set; }
         [DataMember] public int MaxCacheMb { get; set; }
         [DataMember] public bool MinimizeToTray { get; set; }
