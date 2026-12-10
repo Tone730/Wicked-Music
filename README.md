@@ -20,16 +20,16 @@ Wicked Music is a Windows desktop audio player based on the uploaded Vesper WPF 
 On Windows with .NET Framework 4.7.2 targeting support:
 
 ```bat
-build.bat
+build.bat (runs MSBuild with NuGet package restore)
 ```
 
 Or:
 
 ```powershell
-msbuild WickedMusic.csproj /p:Configuration=Release /p:Platform=x64
+msbuild WickedMusic.csproj /restore /m /p:Configuration=Release /p:Platform=x64
 ```
 
-GitHub Actions installs the MSBuild toolchain, builds on a Windows runner, and publishes the executable as a workflow artifact.
+GitHub Actions restores NuGet dependencies, builds on a Windows runner, and publishes the complete Release output folder (executable plus required runtime DLLs) as a workflow artifact.
 
 ## Baseline and follow-up
 
@@ -60,4 +60,4 @@ Wicked Music includes a dependency-free Discord Rich Presence bridge. When Disco
 
 Synced LRC files with inline `<mm:ss.xx>` word timestamps now highlight individual words during playback; standard line-timestamp LRC continues to display and highlight by line. This depends on the lyric provider supplying word-level timestamps—ordinary LRCLIB line timing is not artificially interpolated. Lyrics lookup now checks a matching local `.lrc` sidecar first (both `track.lrc` and `track.ext.lrc` naming styles), then LRCLIB for synced/plain metadata, then lyrics.ovh for plain-text fallback. The lyrics panel identifies the provider used. Local sidecars are read only; Wicked Music does not overwrite them.
 
-The current playback engine is still WPF MediaPlayer. A local-file audio analyzer is included through NAudio 2.3.0: it calculates sample peak, RMS, crest factor, estimated file bitrate, and an 80-bin waveform preview for supported local files. This is an offline analysis view, not yet a live playback waveform seekbar or EBU R128/LUFS scanner. A real-time equalizer/DSP chain, ReplayGain scanning/playback, crossfade, and live waveform seekbar still require the separate audio pipeline and are not represented as implemented. Automatic online video matching remains future work; word-level lyric timing is supported when the source LRC includes inline word timestamps.
+The current playback engine is still WPF MediaPlayer. A local-file audio analyzer is included through NAudio 2.3.0: it calculates sample peak, RMS, crest factor, estimated file bitrate, and an 80-bin waveform preview for supported local files. The track context menu exposes **Analyze Audio & View Waveform** for local files. This is an offline analysis view, not yet a live playback waveform seekbar or EBU R128/LUFS scanner. A real-time equalizer/DSP chain, ReplayGain scanning/playback, crossfade, and live waveform seekbar still require the separate audio pipeline and are not represented as implemented. Automatic online video matching remains future work; word-level lyric timing is supported when the source LRC includes inline word timestamps.
