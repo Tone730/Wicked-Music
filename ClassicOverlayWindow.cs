@@ -45,6 +45,7 @@ namespace Vesper
         private readonly List<Rectangle> _spectrumBars = new List<Rectangle>();
         private DispatcherTimer _fxTimer;
         private double _fxPhase;
+        private readonly AudioReactiveCapture _audioReactive = new AudioReactiveCapture();
         private ComboBox _fxModePicker;
         private readonly List<Ellipse> _fxRings = new List<Ellipse>();
         private static readonly string[] EffectModes = { "Spectrum", "Orbit Rings", "Neon Wave", "Pulse Grid", "Digital Rain" };
@@ -112,8 +113,8 @@ namespace Vesper
             _timer.Tick += (s, e) => RefreshPlaybackState();
             _fxTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(45) };
             _fxTimer.Tick += (s, e) => RenderEffects();
-            Loaded += (s, e) => { RefreshPlaybackState(); _timer.Start(); if (_settings.ClassicOverlayEffectsEnabled) _fxTimer.Start(); LoadCustomBackground(); };
-            Closed += (s, e) => { _timer.Stop(); _fxTimer.Stop(); };
+            Loaded += (s, e) => { RefreshPlaybackState(); _timer.Start(); if (_settings.ClassicOverlayEffectsEnabled) { _audioReactive.Start(); _fxTimer.Start(); } LoadCustomBackground(); };
+            Closed += (s, e) => { _timer.Stop(); _fxTimer.Stop(); _audioReactive.Dispose(); };
         }
 
         private void BuildInterface()
@@ -143,14 +144,14 @@ namespace Vesper
             _fxModePicker.SelectionChanged += (s, e) => { if (_fxModePicker.SelectedItem == null) return; _settings.ClassicOverlayEffectMode = _fxModePicker.SelectedItem.ToString(); SettingsStore.Save(_settings); RenderEffects(); };
             headerActions.Children.Add(_fxModePicker);
             var effectsButton = MakeButton(_settings.ClassicOverlayEffectsEnabled ? "FX ON" : "FX OFF", 44, 19);
-            effectsButton.ToolTip = "Toggle animated spectrum effects";
+            effectsButton.ToolTip = "Toggle animated effects; Spectrum reacts to the Windows default audio output (all apps)";
             effectsButton.Click += (s, e) =>
             {
                 _settings.ClassicOverlayEffectsEnabled = !_settings.ClassicOverlayEffectsEnabled;
                 SettingsStore.Save(_settings);
                 effectsButton.Content = new TextBlock { Text = _settings.ClassicOverlayEffectsEnabled ? "FX ON" : "FX OFF", FontFamily = new FontFamily("Consolas"), FontWeight = FontWeights.Bold, FontSize = 12, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-                if (_settings.ClassicOverlayEffectsEnabled) _fxTimer.Start();
-                else { _fxTimer.Stop(); foreach (var bar in _spectrumBars) bar.Height = 0; }
+                if (_settings.ClassicOverlayEffectsEnabled) { _audioReactive.Start(); _fxTimer.Start(); }
+                else { _fxTimer.Stop(); _audioReactive.Stop(); foreach (var bar in _spectrumBars) bar.Height = 0; }
             };
             headerActions.Children.Add(effectsButton);
             _skinPicker = new ComboBox { Width = 145, Height = 21, FontSize = 10, Margin = new Thickness(0, 0, 5, 0), ItemsSource = SkinNames };
@@ -480,11 +481,16 @@ namespace Vesper
             _fxPhase += 0.11;
             string mode = _settings.ClassicOverlayEffectMode ?? "Spectrum";
             bool orbit = mode == "Orbit Rings";
+            float[] liveBands = (mode == "Spectrum" || mode == "Neon Wave") ? _audioReactive.GetBands() : null;
             for (int i = 0; i < _spectrumBars.Count; i++)
             {
                 double wave = (Math.Sin(_fxPhase + i * (mode == "Neon Wave" ? 0.22 : 0.48)) + 1.0) * 0.5;
                 double harmonic = (Math.Sin(_fxPhase * 0.43 + i * 0.17) + 1.0) * 0.5;
-                double barHeight = mode == "Pulse Grid" ? 7 + wave * 15 : 5 + (wave * 0.58 + harmonic * 0.42) * Math.Min(48, height * 0.30);
+                double liveLevel = liveBands == null || liveBands.Length == 0 ? 0 : liveBands[i % liveBands.Length];
+                double barHeight = mode == "Pulse Grid" ? 7 + wave * 15 :
+                    (mode == "Spectrum" || mode == "Neon Wave")
+                        ? 3 + liveLevel * Math.Min(76, height * 0.72)
+                        : 5 + (wave * 0.58 + harmonic * 0.42) * Math.Min(48, height * 0.30);
                 if (mode == "Digital Rain") barHeight = 4 + ((i * 17 + (int)(_fxPhase * 9)) % 9) * 3;
                 var bar = _spectrumBars[i];
                 bar.Visibility = orbit ? Visibility.Hidden : Visibility.Visible;
