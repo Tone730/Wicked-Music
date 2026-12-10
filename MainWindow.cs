@@ -182,6 +182,7 @@ namespace Vesper
         private Border _profileTagPill;
         private TextBlock _profileTagLabel;
         private Button _btnMiniToggle;
+        private SoundboardWindow _soundboardWindow;
 
         // Console Capsule Controls
         private Border _playerArtHalo;
@@ -1316,6 +1317,7 @@ namespace Vesper
                 AddNavContextItem(navSub, "Account Profile", ViewMode.Profile);
                 AddNavContextItem(navSub, "Settings", ViewMode.Settings);
                 menu.Items.Add(navSub);
+                menu.Items.Add(CreateContextItem(VesperIcons.AudioWave, "Open Soundboard", () => OpenSoundboard()));
             }
             else
             {
@@ -1326,6 +1328,7 @@ namespace Vesper
                 AddNavContextItem(menu, "Up Next & Queue", ViewMode.Queue);
                 AddNavContextItem(menu, "Account Profile", ViewMode.Profile);
                 AddNavContextItem(menu, "Settings", ViewMode.Settings);
+                menu.Items.Add(CreateContextItem(VesperIcons.AudioWave, "Open Soundboard", () => OpenSoundboard()));
                 menu.Items.Add(new Separator());
                 menu.Items.Add(CreateContextItem(VesperIcons.MiniHud, "Switch to MiniHUD (Ctrl+M)", () => ToggleMiniMode()));
             }
@@ -1406,6 +1409,23 @@ namespace Vesper
         {
             bool active = (StemMode)_settings.StemMode == mode;
             return CreateContextItem(null, label, () => SwitchStemMode(mode), active);
+        }
+
+        private void OpenSoundboard()
+        {
+            if (_soundboardWindow != null)
+            {
+                if (_soundboardWindow.IsVisible)
+                {
+                    _soundboardWindow.Activate();
+                    return;
+                }
+            }
+
+            _soundboardWindow = new SoundboardWindow { Owner = this };
+            _soundboardWindow.Closed += (s, e) => _soundboardWindow = null;
+            _soundboardWindow.Show();
+            _soundboardWindow.Activate();
         }
 
         private void AddNavContextItem(ItemsControl menu, string label, ViewMode targetMode)
