@@ -648,7 +648,7 @@ namespace Vesper
                 object poolLock = new object();
 
                 // Query 7 fast providers in parallel (Deezer, iTunes, YouTube Music, YouTube Audio, Invidious, Audius, yt-dlp)
-                var done = new CountdownEvent(9);
+                var done = new CountdownEvent(8);
                 ThreadPool.QueueUserWorkItem(__ =>
                 {
                     try
@@ -737,18 +737,7 @@ namespace Vesper
                     finally { SafeSignal(done); }
                 });
 
-                ThreadPool.QueueUserWorkItem(__ =>
-                {
-                    try
-                    {
-                        var hits = SearchViaYtDlp(q, "bcsearch20:", "Bandcamp", "bc_");
-                        lock (poolLock) { rawPool.AddRange(hits); }
-                    }
-                    catch (Exception ex) { lock (poolLock) { errs.Add(ex.Message); } }
-                    finally { SafeSignal(done); }
-                });
-
-                done.Wait(5500);
+                done.Wait(9000);
 
                 List<Track> ranked;
                 lock (poolLock)
