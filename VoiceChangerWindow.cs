@@ -15,6 +15,7 @@ namespace Vesper
         private readonly ComboBox _outputPicker;
         private readonly ComboBox _effectPicker;
         private readonly Slider _gain;
+        private readonly Slider _mix;
         private readonly CheckBox _monitor;
         private readonly TextBlock _status;
         private WaveInEvent _capture;
@@ -40,11 +41,13 @@ namespace Vesper
             MinWidth = 460;
             MinHeight = 400;
             WindowStartupLocation = WindowStartupLocation.CenterOwner;
-            Background = new SolidColorBrush(Color.FromRgb(18, 20, 29));
+            Background = new LinearGradientBrush(Color.FromRgb(10, 13, 25), Color.FromRgb(35, 13, 28), 35);
             Foreground = Brushes.White;
+            FontFamily = new FontFamily("Segoe UI");
 
             var root = new StackPanel { Margin = new Thickness(24) };
-            root.Children.Add(new TextBlock { Text = "WICKED VOICE LAB", FontSize = 22, FontWeight = FontWeights.Bold, Foreground = Brushes.White });
+            root.Children.Add(new TextBlock { Text = "WICKED VOICE LAB", FontSize = 25, FontWeight = FontWeights.Bold, Foreground = new SolidColorBrush(Color.FromRgb(255, 105, 78)) });
+            root.Children.Add(new TextBlock { Text = "LIVE AUDIO // EFFECTS ENGINE", FontSize = 9, FontWeight = FontWeights.Bold, Foreground = new SolidColorBrush(Color.FromRgb(70, 220, 255)), Margin = new Thickness(0, 2, 0, 5) });
             root.Children.Add(new TextBlock { Text = "Live microphone capture • real-time effects • local processing", Margin = new Thickness(0, 5, 0, 20), Foreground = Brushes.LightGray, TextWrapping = TextWrapping.Wrap });
 
             root.Children.Add(Label("MICROPHONE INPUT"));
@@ -70,6 +73,10 @@ namespace Vesper
             _gain = new Slider { Minimum = 0, Maximum = 2, Value = 1, TickFrequency = 0.1, IsSnapToTickEnabled = false, Margin = new Thickness(0, 6, 0, 2) };
             root.Children.Add(_gain);
             root.Children.Add(new TextBlock { Text = "0%                         100%                         200%", FontSize = 10, Foreground = Brushes.LightGray });
+            root.Children.Add(Label("EFFECT MIX"));
+            _mix = new Slider { Minimum = 0, Maximum = 100, Value = 100, TickFrequency = 5, Margin = new Thickness(0, 6, 0, 2) };
+            root.Children.Add(_mix);
+            root.Children.Add(new TextBlock { Text = "0% dry                         50%                         100% effect", FontSize = 10, Foreground = Brushes.LightGray });
 
             _monitor = new CheckBox { Content = "Monitor processed microphone through the selected Windows playback device", IsChecked = true, Margin = new Thickness(0, 18, 0, 14), Foreground = Brushes.White };
             root.Children.Add(_monitor);
@@ -90,7 +97,7 @@ namespace Vesper
                 Text = "Use headphones to prevent speaker feedback. To route into Discord or a game, select a virtual-cable playback endpoint here (if installed), then choose that cable's matching recording endpoint in the target app. Wicked Music does not install a virtual audio driver.",
                 Margin = new Thickness(0, 12, 0, 0), Foreground = Brushes.LightGray, FontSize = 11, TextWrapping = TextWrapping.Wrap
             });
-            Content = root;
+            Content = new Border { Child = root, Padding = new Thickness(2), CornerRadius = new CornerRadius(18), BorderThickness = new Thickness(1), BorderBrush = new LinearGradientBrush(Color.FromRgb(70, 220, 255), Color.FromRgb(255, 80, 65), 35), Background = new LinearGradientBrush(Color.FromRgb(24, 29, 45), Color.FromRgb(30, 18, 32), 35) };
             Closed += (s, e) => { _closing = true; Stop(); };
         }
 
@@ -192,12 +199,14 @@ namespace Vesper
             string effect = string.Empty;
             Dispatcher.Invoke(() => effect = _effectPicker.SelectedItem as string ?? "Clean");
             double gain = 1.0;
-            Dispatcher.Invoke(() => gain = _gain.Value);
+            double mix = 1.0;
+            Dispatcher.Invoke(() => { gain = _gain.Value; mix = _mix.Value / 100.0; });
 
             for (int i = 0; i + 1 < e.BytesRecorded; i += 2)
             {
                 short raw = BitConverter.ToInt16(e.Buffer, i);
-                double sample = raw / 32768.0 * gain;
+                double dry = raw / 32768.0 * gain;
+                double sample = dry;
                 if (effect == "Robot")
                 {
                     sample *= 0.35 + 0.65 * Math.Sin(_phase);
@@ -214,6 +223,7 @@ namespace Vesper
                     _filterState += (float)(0.12 * (sample - _filterState));
                     sample = Math.Tanh(_filterState * 3.2) * 0.95;
                 }
+                sample = dry * (1.0 - mix) + sample * mix;
                 sample = Math.Max(-1.0, Math.Min(1.0, sample));
                 short value = (short)(sample * 32767.0);
                 processed[i] = (byte)(value & 0xff);
