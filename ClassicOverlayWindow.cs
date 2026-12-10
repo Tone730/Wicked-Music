@@ -10,6 +10,7 @@ using System.Windows.Threading;
 using Microsoft.Win32;
 using System.IO;
 using System.Collections.Generic;
+using Forms = System.Windows.Forms;
 
 namespace Vesper
 {
@@ -133,6 +134,10 @@ namespace Vesper
             backgroundButton.ToolTip = "Choose a custom background picture";
             backgroundButton.Click += (s, e) => ChooseBackground();
             headerActions.Children.Add(backgroundButton);
+            var colorButton = MakeButton("CLR", 30, 19);
+            colorButton.ToolTip = "Choose a custom accent color";
+            colorButton.Click += (s, e) => ChooseAccentColor();
+            headerActions.Children.Add(colorButton);
             _fxModePicker = new ComboBox { Width = 104, Height = 21, FontSize = 10, Margin = new Thickness(0, 0, 4, 0), ItemsSource = EffectModes, SelectedItem = string.IsNullOrWhiteSpace(_settings.ClassicOverlayEffectMode) ? "Spectrum" : _settings.ClassicOverlayEffectMode };
             _fxModePicker.SelectionChanged += (s, e) => { if (_fxModePicker.SelectedItem == null) return; _settings.ClassicOverlayEffectMode = _fxModePicker.SelectedItem.ToString(); SettingsStore.Save(_settings); RenderEffects(); };
             headerActions.Children.Add(_fxModePicker);
@@ -359,6 +364,9 @@ namespace Vesper
                     bg = Color.FromRgb(25, 28, 31); fg = Color.FromRgb(218, 224, 226); secondaryColor = Color.FromRgb(145, 158, 165); borderColor = Color.FromRgb(94, 112, 121); accentColor = Color.FromRgb(127, 211, 79); fontName = "Consolas"; break;
             }
 
+            Color customAccent;
+            if (TryParseHexColor(_settings.ClassicOverlayAccentColor, out customAccent)) accentColor = customAccent;
+
             Brush background = new SolidColorBrush(bg);
             Brush foreground = new SolidColorBrush(fg);
             Brush secondary = new SolidColorBrush(secondaryColor);
@@ -394,6 +402,37 @@ namespace Vesper
                 _skinPicker.SelectedItem = skin;
         }
 
+
+
+        private void ChooseAccentColor()
+        {
+            using (var dialog = new Forms.ColorDialog())
+            {
+                dialog.FullOpen = true;
+                Color current;
+                if (TryParseHexColor(_settings.ClassicOverlayAccentColor, out current))
+                    dialog.Color = System.Drawing.Color.FromArgb(current.R, current.G, current.B);
+                if (dialog.ShowDialog() != Forms.DialogResult.OK) return;
+                _settings.ClassicOverlayAccentColor = string.Format("#{0:X2}{1:X2}{2:X2}", dialog.Color.R, dialog.Color.G, dialog.Color.B);
+                SettingsStore.Save(_settings);
+                ApplySkin(_settings.ClassicOverlaySkin);
+            }
+        }
+
+        private static bool TryParseHexColor(string value, out Color color)
+        {
+            color = Colors.Transparent;
+            if (string.IsNullOrWhiteSpace(value) || value.Length != 7 || value[0] != '#') return false;
+            try
+            {
+                byte red = Convert.ToByte(value.Substring(1, 2), 16);
+                byte green = Convert.ToByte(value.Substring(3, 2), 16);
+                byte blue = Convert.ToByte(value.Substring(5, 2), 16);
+                color = Color.FromRgb(red, green, blue);
+                return true;
+            }
+            catch { return false; }
+        }
 
         private void ChooseBackground()
         {
