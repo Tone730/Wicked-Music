@@ -31,11 +31,13 @@ namespace Vesper
             if (!File.Exists(helperPath)) throw new FileNotFoundException("The optional process-capture helper was not found beside Wicked Music.", helperPath);
             if (processId <= 0) throw new ArgumentOutOfRangeException(nameof(processId));
 
+            CancellationTokenSource stop;
             lock (_sync)
             {
                 if (_disposed) throw new ObjectDisposedException(nameof(ProcessLoopbackCaptureClient));
                 if (_host != null) throw new InvalidOperationException("Process capture is already running.");
-                _stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                _stop = stop;
             }
 
             string pipeName = "WickedMusic.ProcessCapture." + Guid.NewGuid().ToString("N");
@@ -54,8 +56,8 @@ namespace Vesper
             {
                 if (!host.Start()) throw new InvalidOperationException("Windows could not start the process-capture helper.");
                 lock (_sync) { _host = host; _pipe = pipe; }
-                await pipe.ConnectAsync(5000).ConfigureAwait(false);
-                CancellationToken token = _stop.Token;
+                await pipe.ConnectAsync(5000, stop.Token).ConfigureAwait(false);
+                CancellationToken token = stop.Token;
                 _reader = Task.Run(() => ReadFramesAsync(pipe, token), token);
                 RaiseStatus("Connected to process-capture helper for PID " + processId + ".");
             }
@@ -64,7 +66,19 @@ namespace Vesper
                 try { pipe.Dispose(); } catch { }
                 try { if (!host.HasExited) host.Kill(); } catch { }
                 host.Dispose();
-                lock (_sync) { _pipe = null; _host = null; }
+                bool ownsStop;
+                lock (_sync)
+                {
+                    if (ReferenceEquals(_pipe, pipe)) _pipe = null;
+                    if (ReferenceEquals(_host, host)) _host = null;
+                    ownsStop = ReferenceEquals(_stop, stop);
+                    if (ownsStop) _stop = null;
+                }
+                if (ownsStop)
+                {
+                    try { stop.Cancel(); } catch { }
+                    stop.Dispose();
+                }
                 throw;
             }
         }
