@@ -75,6 +75,13 @@ Podcast:
 - PodFetch (https://github.com/SamTV12345/PodFetch)
 - Cardo (https://github.com/cardo-podcast/cardo)
 
+## Current Voice Lab implementation notes
+
+- Named audio profiles can be exported to and imported from JSON files. Import merges by profile name, replacing matching names and adding new ones; it does not apply an imported profile automatically.
+- Profiles preserve effect selection, gain, dry/effect mix, microphone and headphone device names, monitor/stream levels and routing, push-to-talk, noise gate, and compressor settings. Device names are matched against endpoints available on the destination PC when a profile is loaded.
+- Noise gate and peak compressor are lightweight microphone-chain controls, not studio-grade noise suppression or loudness mastering.
+- The live Voice Lab controls wrap for narrow Windows layouts, including 1280×800 Steam Deck desktop mode. SteamOS/Linux remains unsupported.
+
 ## Recommended implementation order
 
 1. Continue stabilizing the audio capture/output path and add real Windows device/runtime validation without replacing the existing playback engine all at once.
