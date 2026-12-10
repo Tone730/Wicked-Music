@@ -71,6 +71,8 @@ namespace Vesper
         [DataMember] public string Vfx { get; set; }
         [DataMember] public int CornerRadius { get; set; }
         [DataMember] public int Opacity { get; set; }
+        [DataMember] public int FontSize { get; set; }
+        [DataMember] public int GlowIntensity { get; set; }
     }
 
     public static class CreatorStudioStore
