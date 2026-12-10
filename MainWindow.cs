@@ -7998,7 +7998,7 @@ namespace Vesper
                     track.UserRating = selectedRating;
                     LibraryStore.Save(_library);
                     ShowToast(selectedRating == 0 ? "Rating cleared" : "Rated " + selectedRating + "/5");
-                    if (_viewMode == ViewMode.Library || _viewMode == ViewMode.PlaylistDetail) RenderStage(false);
+                    if (_viewMode == ViewMode.Discover || _viewMode == ViewMode.Search || _viewMode == ViewMode.PlaylistDetail) RenderStage(false);
                 };
                 ratingMenu.Items.Add(ratingItem);
             }
