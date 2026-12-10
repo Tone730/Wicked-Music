@@ -6,6 +6,7 @@ using System.Runtime.Serialization;
 using System.Runtime.Serialization.Json;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using Microsoft.Win32;
 
@@ -17,6 +18,7 @@ namespace Vesper
         [DataMember] public string Id { get; set; }
         [DataMember] public string Name { get; set; }
         [DataMember] public string FilePath { get; set; }
+        [DataMember] public string Hotkey { get; set; }
     }
 
     [DataContract]
@@ -34,6 +36,8 @@ namespace Vesper
         private readonly List<SoundboardClip> _clips;
         private readonly MediaPlayer _player = new MediaPlayer();
         private readonly StackPanel _clipList;
+        private TextBox _search;
+        private SoundboardClip _assigningHotkeyClip;
         private Slider _volume;
         private TextBlock _status;
 
@@ -50,6 +54,7 @@ namespace Vesper
             FontFamily = WpfTheme.BodyFont;
             ShowInTaskbar = false;
             _clips = LoadClips();
+            PreviewKeyDown += HandlePreviewKeyDown;
 
             var root = new DockPanel { Margin = new Thickness(22) };
             var header = new StackPanel { Margin = new Thickness(0, 0, 0, 16) };
@@ -82,6 +87,21 @@ namespace Vesper
             _volume.ValueChanged += (s, e) => _player.Volume = _volume.Value / 100.0;
             actions.Children.Add(_volume);
             header.Children.Add(actions);
+
+            _search = new TextBox
+            {
+                Height = 34,
+                Margin = new Thickness(0, 12, 0, 0),
+                Padding = new Thickness(10, 7, 10, 7),
+                FontSize = 12,
+                Background = WpfTheme.CardSurfaceBrush,
+                Foreground = WpfTheme.TextPrimaryBrush,
+                BorderBrush = WpfTheme.HairlineBrush,
+                BorderThickness = new Thickness(1),
+                ToolTip = "Search your local sound effects"
+            };
+            _search.TextChanged += (s, e) => RenderClips();
+            header.Children.Add(_search);
             DockPanel.SetDock(header, Dock.Top);
             root.Children.Add(header);
 
@@ -200,10 +220,13 @@ namespace Vesper
         private void RenderClips()
         {
             _clipList.Children.Clear();
-            foreach (var clip in _clips.ToList())
+            string query = _search == null ? string.Empty : (_search.Text ?? string.Empty).Trim();
+            var visibleClips = _clips.Where(c => string.IsNullOrWhiteSpace(query) || (c.Name ?? string.Empty).IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0).ToList();
+            foreach (var clip in visibleClips)
             {
                 var row = new Grid { Margin = new Thickness(0, 0, 0, 9) };
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
@@ -227,10 +250,21 @@ namespace Vesper
                 };
                 row.Children.Add(name);
 
+                var hotkey = MakeButton(string.IsNullOrWhiteSpace(clip.Hotkey) ? "Set key" : "⌨ " + clip.Hotkey, false);
+                hotkey.ToolTip = "Assign a keyboard shortcut for this sound";
+                hotkey.Click += (s, e) =>
+                {
+                    _assigningHotkeyClip = clip;
+                    _status.Text = "Press any key for \"" + clip.Name + "\" (Esc cancels).";
+                    Focus();
+                };
+                Grid.SetColumn(hotkey, 1);
+                row.Children.Add(hotkey);
+
                 var play = MakeButton("▶  Play", true);
                 play.Margin = new Thickness(8, 0, 0, 0);
                 play.Click += (s, e) => PlayClip(clip);
-                Grid.SetColumn(play, 1);
+                Grid.SetColumn(play, 2);
                 row.Children.Add(play);
 
                 var remove = MakeButton("Remove", false);
@@ -244,21 +278,59 @@ namespace Vesper
                     RenderClips();
                     _status.Text = "Sound removed.";
                 };
-                Grid.SetColumn(remove, 2);
+                Grid.SetColumn(remove, 3);
                 row.Children.Add(remove);
                 _clipList.Children.Add(row);
             }
 
-            if (_clips.Count == 0)
+            if (visibleClips.Count == 0)
             {
                 _clipList.Children.Add(new TextBlock
                 {
-                    Text = "Your soundboard is empty. Select Add sounds to import local effects.",
+                    Text = _clips.Count == 0 ? "Your soundboard is empty. Select Add sounds to import local effects." : "No sounds match that search.",
                     TextWrapping = TextWrapping.Wrap,
                     FontSize = 12,
                     Foreground = WpfTheme.TextMutedBrush,
                     Margin = new Thickness(4, 22, 4, 4)
                 });
+            }
+        }
+
+        private void HandlePreviewKeyDown(object sender, KeyEventArgs e)
+        {
+            Key key = e.Key == Key.System ? e.SystemKey : e.Key;
+            if (_assigningHotkeyClip != null)
+            {
+                e.Handled = true;
+                if (key == Key.Escape)
+                {
+                    _assigningHotkeyClip = null;
+                    _status.Text = "Shortcut assignment cancelled.";
+                    return;
+                }
+                if (key == Key.None || key == Key.System) return;
+                foreach (var existing in _clips)
+                {
+                    if (!ReferenceEquals(existing, _assigningHotkeyClip) &&
+                        string.Equals(existing.Hotkey, key.ToString(), StringComparison.OrdinalIgnoreCase))
+                        existing.Hotkey = null;
+                }
+                _assigningHotkeyClip.Hotkey = key.ToString();
+                string assignedName = _assigningHotkeyClip.Name;
+                _assigningHotkeyClip = null;
+                SaveClips();
+                RenderClips();
+                _status.Text = "Shortcut " + key + " assigned to " + assignedName + ".";
+                return;
+            }
+
+            if (Keyboard.FocusedElement is TextBox) return;
+            var match = _clips.FirstOrDefault(c => !string.IsNullOrWhiteSpace(c.Hotkey) &&
+                string.Equals(c.Hotkey, key.ToString(), StringComparison.OrdinalIgnoreCase));
+            if (match != null)
+            {
+                e.Handled = true;
+                PlayClip(match);
             }
         }
 
