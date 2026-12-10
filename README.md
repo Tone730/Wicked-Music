@@ -49,3 +49,13 @@ Wicked Music includes a dependency-free Discord Rich Presence bridge. When Disco
 - **Support and community:** [Join the Wickz Leakz Discord](https://discord.gg/wickzleakz)
 - The Settings page includes a clickable **Join Wickz Leakz Discord** button that opens the invite in your default browser.
 - Discord Rich Presence can be configured directly in Settings: enter your Discord Application ID and choose **Save & Enable Presence**, or disable it from the same card. When Discord desktop is running, your current track and playback state are shared. No bot token is required.
+
+
+## Library intelligence and extension foundations
+
+- **Smart mixes:** Top Rated (4+ stars), Most Played, and Recently Played are generated from local ratings and listening history. Genre mixes are generated when tracks have a genre tag. Smart mixes update from library data and are not manually edited.
+- **Library tag editor:** Edit title, artist, album, and genre metadata stored in the Wicked Music library without changing the source audio file.
+- **MusicBrainz lookup:** Search recording metadata without an API key, review candidate matches, and apply the selected title, artist, album, and recording ID to the library. Requests are throttled and use a descriptive User-Agent.
+- **Plugin foundation:** Optional plugin contracts and a local plugin folder at \`%AppData%\\Vesper\\Plugins\` are in place. DLL discovery does not execute plugin code; loading is an explicit action for a future plugin manager.
+
+The current playback engine is still WPF MediaPlayer. A true equalizer, DSP effects, waveform decoding, ReplayGain, and audio-quality analysis require a separate capable audio pipeline; those are not represented as implemented until that engine is integrated and tested. Word-level lyric timing and automatic online video matching also remain future work beyond the existing line-synced lyrics and local video association.
