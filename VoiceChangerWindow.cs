@@ -166,6 +166,8 @@ namespace Vesper
             public BufferedWaveProvider HeadphoneBuffer;
             public BufferedWaveProvider StreamBuffer;
             public volatile int GainMilli = 1000;
+            // Audio-thread-owned gain state; ramps changes to avoid abrupt waveform steps.
+            public double CurrentGain = 1.0;
             public volatile bool IsMuted;
             public volatile bool IsSolo;
             public volatile bool ToHeadphones = true;
@@ -1170,15 +1172,23 @@ namespace Vesper
             bool toStream = audible && channel.ToStream && _streamRoutingEnabled && !_streamMuted;
             if (channel.OutputScratch.Length < e.BytesRecorded) channel.OutputScratch = new byte[e.BytesRecorded];
             var output = channel.OutputScratch;
-            double gain = gainMilli / 1000.0;
+            double targetGain = gainMilli / 1000.0;
+            double currentGain = channel.CurrentGain;
+            // At 44.1 kHz this reaches a full-scale 0-to-200% change in about 10 ms.
+            // The ramp is applied per sample, avoiding clicks when a fader is moved.
+            const double gainRampStep = 2.0 / 441.0;
             for (int i = 0; i + 1 < e.BytesRecorded; i += 2)
             {
+                if (currentGain < targetGain) currentGain = Math.Min(targetGain, currentGain + gainRampStep);
+                else if (currentGain > targetGain) currentGain = Math.Max(targetGain, currentGain - gainRampStep);
                 short raw = BitConverter.ToInt16(e.Buffer, i);
-                peak = Math.Max(peak, Math.Abs(raw / 32768.0 * gain));
-                short value = (short)(Math.Max(-1.0, Math.Min(1.0, raw / 32768.0 * gain)) * 32767.0);
+                double scaled = raw / 32768.0 * currentGain;
+                peak = Math.Max(peak, Math.Abs(scaled));
+                short value = (short)(Math.Max(-1.0, Math.Min(1.0, scaled)) * 32767.0);
                 output[i] = (byte)(value & 0xff);
                 output[i + 1] = (byte)((value >> 8) & 0xff);
             }
+            channel.CurrentGain = currentGain;
             int now = Environment.TickCount;
             if (!_closing && now - channel.LastMeterUpdate >= 80)
             {
