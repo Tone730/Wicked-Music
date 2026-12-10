@@ -19,13 +19,15 @@ namespace Vesper
         [DataMember] public string Name { get; set; }
         [DataMember] public string FilePath { get; set; }
         [DataMember] public string Hotkey { get; set; }
+        [DataMember] public string BoardName { get; set; }
     }
 
     [DataContract]
     internal sealed class SoundboardLibrary
     {
         [DataMember] public List<SoundboardClip> Clips { get; set; }
-        public SoundboardLibrary() { Clips = new List<SoundboardClip>(); }
+        [DataMember] public List<string> Boards { get; set; }
+        public SoundboardLibrary() { Clips = new List<SoundboardClip>(); Boards = new List<string>(); }
     }
 
     public sealed class SoundboardWindow : Window
@@ -34,8 +36,12 @@ namespace Vesper
             Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Vesper", "Soundboard");
         private static readonly string IndexPath = Path.Combine(SoundDir, "sounds.json");
         private readonly List<SoundboardClip> _clips;
-        private readonly MediaPlayer _player = new MediaPlayer();
+        private readonly List<MediaPlayer> _players = new List<MediaPlayer>();
         private readonly StackPanel _clipList;
+        private readonly List<string> _boards = new List<string>();
+        private ComboBox _boardPicker;
+        private TextBox _newBoardName;
+        private string _currentBoard = "Default";
         private TextBox _search;
         private SoundboardClip _assigningHotkeyClip;
         private Slider _volume;
@@ -54,6 +60,10 @@ namespace Vesper
             FontFamily = WpfTheme.BodyFont;
             ShowInTaskbar = false;
             _clips = LoadClips();
+            if (_boards.Count == 0) _boards.Add("Default");
+            _currentBoard = _boards[0];
+            EnsureStarterSounds();
+            SaveClips();
             PreviewKeyDown += HandlePreviewKeyDown;
 
             var root = new DockPanel { Margin = new Thickness(22) };
@@ -82,9 +92,17 @@ namespace Vesper
             stop.Click += (s, e) => StopPlayback();
             actions.Children.Add(add);
             actions.Children.Add(stop);
-            actions.Children.Add(new TextBlock { Text = "Volume", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(18, 0, 8, 0), Foreground = WpfTheme.TextSecondaryBrush });
-            _volume = new Slider { Minimum = 0, Maximum = 100, Value = 85, Width = 105, VerticalAlignment = VerticalAlignment.Center };
-            _volume.ValueChanged += (s, e) => _player.Volume = _volume.Value / 100.0;
+            _boardPicker = new ComboBox { Width = 125, Height = 32, Margin = new Thickness(8, 0, 6, 0), ItemsSource = _boards, SelectedItem = _currentBoard };
+            _boardPicker.SelectionChanged += (s, e) => { if (_boardPicker.SelectedItem == null) return; _currentBoard = _boardPicker.SelectedItem.ToString(); RenderClips(); };
+            actions.Children.Add(_boardPicker);
+            _newBoardName = new TextBox { Width = 105, Height = 32, Padding = new Thickness(7, 6, 7, 6), Margin = new Thickness(0, 0, 5, 0), Background = WpfTheme.CardSurfaceBrush, Foreground = WpfTheme.TextPrimaryBrush, BorderBrush = WpfTheme.HairlineBrush, ToolTip = "Name for a new soundboard" };
+            actions.Children.Add(_newBoardName);
+            var createBoard = MakeButton("＋ Board", false);
+            createBoard.Click += (s, e) => CreateBoard();
+            actions.Children.Add(createBoard);
+            actions.Children.Add(new TextBlock { Text = "Volume", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 6, 0), Foreground = WpfTheme.TextSecondaryBrush });
+            _volume = new Slider { Minimum = 0, Maximum = 100, Value = 85, Width = 82, VerticalAlignment = VerticalAlignment.Center };
+            _volume.ValueChanged += (s, e) => { foreach (var player in _players.ToArray()) player.Volume = _volume.Value / 100.0; };
             actions.Children.Add(_volume);
             header.Children.Add(actions);
 
@@ -121,16 +139,6 @@ namespace Vesper
             root.Children.Add(scroll);
             Content = root;
 
-            _player.Volume = 0.85;
-            _player.MediaEnded += (s, e) => Dispatcher.BeginInvoke((Action)(() =>
-            {
-                try { _player.Stop(); } catch { }
-                _status.Text = "Ready";
-            }));
-            _player.MediaFailed += (s, e) => Dispatcher.BeginInvoke((Action)(() =>
-            {
-                _status.Text = "Could not play that file. Check that Windows supports its audio format.";
-            }));
             Closing += (s, e) => StopPlayback();
             RenderClips();
         }
@@ -161,9 +169,17 @@ namespace Vesper
                 {
                     var serializer = new DataContractJsonSerializer(typeof(SoundboardLibrary));
                     var library = serializer.ReadObject(stream) as SoundboardLibrary;
-                    return library == null || library.Clips == null
+                    if (library == null) return new List<SoundboardClip>();
+                    if (library.Boards != null) _boards.AddRange(library.Boards.Where(b => !string.IsNullOrWhiteSpace(b)).Distinct(StringComparer.OrdinalIgnoreCase));
+                    var loaded = library.Clips == null
                         ? new List<SoundboardClip>()
                         : library.Clips.Where(c => c != null && !string.IsNullOrWhiteSpace(c.FilePath) && File.Exists(c.FilePath)).ToList();
+                    foreach (var clip in loaded)
+                    {
+                        if (string.IsNullOrWhiteSpace(clip.BoardName)) clip.BoardName = "Default";
+                        if (!_boards.Contains(clip.BoardName, StringComparer.OrdinalIgnoreCase)) _boards.Add(clip.BoardName);
+                    }
+                    return loaded;
                 }
             }
             catch { return new List<SoundboardClip>(); }
@@ -177,7 +193,7 @@ namespace Vesper
                 using (var stream = File.Create(IndexPath))
                 {
                     var serializer = new DataContractJsonSerializer(typeof(SoundboardLibrary));
-                    serializer.WriteObject(stream, new SoundboardLibrary { Clips = _clips });
+                    serializer.WriteObject(stream, new SoundboardLibrary { Clips = _clips, Boards = _boards });
                 }
             }
             catch { _status.Text = "Could not save the soundboard list."; }
@@ -206,7 +222,8 @@ namespace Vesper
                     {
                         Id = Guid.NewGuid().ToString("N"),
                         Name = Path.GetFileNameWithoutExtension(source),
-                        FilePath = destination
+                        FilePath = destination,
+                        BoardName = _currentBoard
                     });
                     added++;
                 }
@@ -221,7 +238,8 @@ namespace Vesper
         {
             _clipList.Children.Clear();
             string query = _search == null ? string.Empty : (_search.Text ?? string.Empty).Trim();
-            var visibleClips = _clips.Where(c => string.IsNullOrWhiteSpace(query) || (c.Name ?? string.Empty).IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0).ToList();
+            var visibleClips = _clips.Where(c => string.Equals(c.BoardName ?? "Default", _currentBoard, StringComparison.OrdinalIgnoreCase) &&
+                (string.IsNullOrWhiteSpace(query) || (c.Name ?? string.Empty).IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0)).ToList();
             foreach (var clip in visibleClips)
             {
                 var row = new Grid { Margin = new Thickness(0, 0, 0, 9) };
@@ -287,7 +305,7 @@ namespace Vesper
             {
                 _clipList.Children.Add(new TextBlock
                 {
-                    Text = _clips.Count == 0 ? "Your soundboard is empty. Select Add sounds to import local effects." : "No sounds match that search.",
+                    Text = _clips.Count(c => string.Equals(c.BoardName ?? "Default", _currentBoard, StringComparison.OrdinalIgnoreCase)) == 0 ? "This board is empty. Add local sounds or choose another board." : "No sounds match that search.",
                     TextWrapping = TextWrapping.Wrap,
                     FontSize = 12,
                     Foreground = WpfTheme.TextMutedBrush,
@@ -339,20 +357,126 @@ namespace Vesper
             if (clip == null || !File.Exists(clip.FilePath)) return;
             try
             {
-                _player.Stop();
-                _player.Close();
-                _player.Open(new Uri(clip.FilePath, UriKind.Absolute));
-                _player.Volume = _volume.Value / 100.0;
-                _player.Play();
-                _status.Text = "Playing: " + clip.Name;
+                while (_players.Count >= 12)
+                {
+                    var oldest = _players[0];
+                    _players.RemoveAt(0);
+                    try { oldest.Stop(); oldest.Close(); } catch { }
+                }
+                var player = new MediaPlayer { Volume = _volume.Value / 100.0 };
+                _players.Add(player);
+                player.MediaEnded += (s, e) => Dispatcher.BeginInvoke((Action)(() =>
+                {
+                    try { player.Stop(); player.Close(); } catch { }
+                    _players.Remove(player);
+                    if (_status != null) _status.Text = _players.Count == 0 ? "Ready" : _players.Count + " sound(s) playing";
+                }));
+                player.MediaFailed += (s, e) => Dispatcher.BeginInvoke((Action)(() =>
+                {
+                    try { player.Close(); } catch { }
+                    _players.Remove(player);
+                    if (_status != null) _status.Text = "Could not play " + clip.Name + ". Check the audio format.";
+                }));
+                player.Open(new Uri(clip.FilePath, UriKind.Absolute));
+                player.Play();
+                _status.Text = "Playing: " + clip.Name + (_players.Count > 1 ? "  •  " + _players.Count + " overlapping" : "");
             }
             catch { _status.Text = "Could not play " + clip.Name + "."; }
         }
 
         private void StopPlayback()
         {
-            try { _player.Stop(); _player.Close(); } catch { }
+            foreach (var player in _players.ToArray())
+            {
+                try { player.Stop(); player.Close(); } catch { }
+            }
+            _players.Clear();
             if (_status != null) _status.Text = "Ready";
+        }
+
+        private void CreateBoard()
+        {
+            string name = (_newBoardName == null ? string.Empty : _newBoardName.Text ?? string.Empty).Trim();
+            if (string.IsNullOrWhiteSpace(name)) { _status.Text = "Enter a board name first."; return; }
+            if (name.Length > 32) name = name.Substring(0, 32);
+            if (_boards.Contains(name, StringComparer.OrdinalIgnoreCase)) { _status.Text = "A board with that name already exists."; return; }
+            _boards.Add(name);
+            _currentBoard = name;
+            _boardPicker.ItemsSource = null;
+            _boardPicker.ItemsSource = _boards;
+            _boardPicker.SelectedItem = name;
+            _newBoardName.Clear();
+            SaveClips();
+            RenderClips();
+            _status.Text = "Created board: " + name;
+        }
+
+        private void EnsureStarterSounds()
+        {
+            var starters = new[]
+            {
+                new { Id = "wicked_click", Name = "Wicked UI Click", Start = 1150.0, End = 820.0, Ms = 65, Wave = 0, Noise = 0.0 },
+                new { Id = "wicked_confirm", Name = "Wicked Confirm", Start = 660.0, End = 990.0, Ms = 240, Wave = 0, Noise = 0.0 },
+                new { Id = "wicked_error", Name = "Retro Error Buzz", Start = 145.0, End = 95.0, Ms = 330, Wave = 1, Noise = 0.04 },
+                new { Id = "wicked_coin", Name = "Arcade Coin", Start = 520.0, End = 1480.0, Ms = 210, Wave = 0, Noise = 0.0 },
+                new { Id = "wicked_laser", Name = "Sci-Fi Laser", Start = 1250.0, End = 85.0, Ms = 390, Wave = 2, Noise = 0.12 },
+                new { Id = "wicked_power", Name = "Power Up", Start = 180.0, End = 1700.0, Ms = 620, Wave = 0, Noise = 0.0 },
+                new { Id = "wicked_glitch", Name = "Digital Glitch", Start = 780.0, End = 180.0, Ms = 260, Wave = 4, Noise = 0.55 },
+                new { Id = "wicked_alarm", Name = "Warning Pulse", Start = 520.0, End = 520.0, Ms = 520, Wave = 1, Noise = 0.0 }
+            };
+            foreach (var item in starters)
+            {
+                if (_clips.Any(c => c.Id == item.Id)) continue;
+                string path = Path.Combine(SoundDir, item.Id + ".wav");
+                try
+                {
+                    if (!File.Exists(path)) WriteSyntheticWave(path, item.Start, item.End, item.Ms, item.Wave, item.Noise);
+                    _clips.Add(new SoundboardClip { Id = item.Id, Name = item.Name, FilePath = path, BoardName = "Default" });
+                }
+                catch { }
+            }
+            if (!_boards.Contains("Default", StringComparer.OrdinalIgnoreCase)) _boards.Insert(0, "Default");
+        }
+
+        private static void WriteSyntheticWave(string path, double startHz, double endHz, int durationMs, int waveform, double noiseMix)
+        {
+            const int sampleRate = 22050;
+            int samples = Math.Max(1, sampleRate * durationMs / 1000);
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
+            using (var writer = new BinaryWriter(File.Create(path)))
+            {
+                writer.Write(System.Text.Encoding.ASCII.GetBytes("RIFF"));
+                writer.Write(36 + samples * 2);
+                writer.Write(System.Text.Encoding.ASCII.GetBytes("WAVEfmt "));
+                writer.Write(16);
+                writer.Write((short)1);
+                writer.Write((short)1);
+                writer.Write(sampleRate);
+                writer.Write(sampleRate * 2);
+                writer.Write((short)2);
+                writer.Write((short)16);
+                writer.Write(System.Text.Encoding.ASCII.GetBytes("data"));
+                writer.Write(samples * 2);
+                double phase = 0;
+                for (int i = 0; i < samples; i++)
+                {
+                    double progress = i / (double)samples;
+                    double freq = startHz + (endHz - startHz) * progress;
+                    phase += 2.0 * Math.PI * freq / sampleRate;
+                    double sine = Math.Sin(phase);
+                    double signal = waveform == 1 ? (sine >= 0 ? 1.0 : -1.0)
+                        : waveform == 2 ? (2.0 * (phase / (2.0 * Math.PI) - Math.Floor(phase / (2.0 * Math.PI) + 0.5)))
+                        : waveform == 4 ? Math.Sin(i * 12.9898) * 0.7
+                        : sine;
+                    double noise = Math.Sin(i * 78.233) * Math.Sin(i * 0.1237);
+                    signal = signal * (1.0 - noiseMix) + noise * noiseMix;
+                    double attack = Math.Min(1.0, i / (sampleRate * 0.008));
+                    double decay = Math.Pow(Math.Max(0.0, 1.0 - progress), 1.65);
+                    double envelope = attack * decay;
+                    short sample = (short)(Math.Max(-1.0, Math.Min(1.0, signal * envelope * 0.78)) * short.MaxValue);
+                    writer.Write(sample);
+                }
+            }
         }
     }
 }
