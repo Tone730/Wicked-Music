@@ -77,6 +77,9 @@ namespace Vesper
                     host.Exited += hostExited;
                     try
                     {
+                        // Close the race where the process exited just before
+                        // the Exited handler was attached.
+                        if (host.HasExited) connectStop.Cancel();
                         await pipe.ConnectAsync(5000, connectStop.Token).ConfigureAwait(false);
                     }
                     finally
@@ -85,13 +88,13 @@ namespace Vesper
                     }
                 }
 
+                RaiseStatus("Connected to process-capture helper for PID " + processId + ".");
                 lock (_sync)
                 {
                     if (_disposed || !ReferenceEquals(_host, host) || !ReferenceEquals(_stop, stop) || stopToken.IsCancellationRequested)
                         throw new OperationCanceledException("Process capture was stopped while the helper was connecting.", stopToken);
                     _reader = Task.Run(() => ReadFramesAsync(pipe, stopToken), stopToken);
                 }
-                RaiseStatus("Connected to process-capture helper for PID " + processId + ".");
             }
             catch
             {
@@ -202,11 +205,13 @@ namespace Vesper
             NamedPipeClientStream pipe;
             Process host;
             CancellationTokenSource stop;
+            Task reader;
             lock (_sync)
             {
                 pipe = _pipe; _pipe = null;
                 host = _host; _host = null;
                 stop = _stop; _stop = null;
+                reader = _reader; _reader = null;
             }
             if (stop != null) { try { stop.Cancel(); } catch { } }
             if (pipe != null) { try { pipe.Dispose(); } catch { } }
@@ -215,6 +220,12 @@ namespace Vesper
                 try { if (!host.HasExited) host.Kill(); } catch { }
                 try { host.WaitForExit(1500); } catch { }
                 host.Dispose();
+            }
+            if (reader != null)
+            {
+                try { reader.Wait(500); }
+                catch (AggregateException) { }
+                catch (ObjectDisposedException) { }
             }
             if (stop != null) stop.Dispose();
         }
