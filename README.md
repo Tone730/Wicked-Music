@@ -38,6 +38,12 @@ The source retains Vesper's existing LRCLIB lyrics lookup, synchronized lyric di
 Review and add the appropriate license before redistributing the upstream Vesper-derived source.
 
 
+## Local Creator & Profile Studio
+
+The Profile page now opens the separate **Creator Studio** editor. It stores a local profile with display name, bio, status, avatar, banner, background, avatar frame, animated profile tags, featured playlist references, and a saved media vault under `%AppData%\\Vesper\\CreatorStudio`. Tag controls include independent style, animation, effect, speed, and enabled state. Imported local media assets are copied into the Creator Studio Assets folder (50 MB per file limit). The custom media-skin editor saves named palettes, font, VFX selection, corner radius, and opacity. Saved custom skins are loaded by the Classic Desktop Overlay as `Custom: <name>` choices and apply their saved palette, font, opacity, and supported VFX mode.
+
+These are local desktop features. Profile sharing, public account pages, cross-device cloud sync, social interactions, creator marketplace, and paid entitlement processing are not implemented yet; they remain separate online-service work and are not required for local profile editing.
+
 ## Optional Discord Rich Presence
 
 Wicked Music includes a dependency-free Discord Rich Presence bridge. When Discord desktop is running, it can publish the current track title and artist and update the playback state. It is opt-in: create a Discord application in the Discord Developer Portal, then put its Application ID in `%AppData%\Vesper\discord-app-id.txt`. Restart Wicked Music after adding the ID. Remove the file to disable presence. No Discord credentials or bot token are requested or stored. The existing Vesper settings/library folder is retained so the original library and preferences remain available.
