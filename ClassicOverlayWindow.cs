@@ -63,7 +63,10 @@ namespace Vesper
             "Amber CRT", "Solarized Light", "Midnight Blue", "Sakura", "Dracula",
             "Nord Frost", "Forest Green", "Lava Flow", "Monochrome", "Retro Beige",
             "Electric Blue", "Ghost White", "Pumpkin Spice", "Emerald City", "Chrome Silver",
-            "Deep Space", "Miami Vice", "Raspberry", "Golden Hour", "Terminal Amber"
+            "Deep Space", "Miami Vice", "Raspberry", "Golden Hour", "Terminal Amber",
+            "Holographic Prism", "Cyber Sakura", "Acid Reactor", "Glacier", "Voidwalker",
+            "Inferno", "Digital Ocean", "Royal Blood", "Cotton Candy", "Stealth Ops",
+            "Neon Circuit", "Copperhead", "Moonlight", "Aurora Borealis", "Tactical Green"
         };
 
         public ClassicOverlayWindow(
@@ -357,6 +360,21 @@ namespace Vesper
                     bg = Color.FromRgb(55, 61, 68); fg = Color.FromRgb(246, 248, 250); secondaryColor = Color.FromRgb(185, 193, 201); borderColor = Color.FromRgb(123, 133, 144); accentColor = Color.FromRgb(210, 225, 239); fontName = "Segoe UI"; break;
                 case "Deep Space":
                     bg = Color.FromRgb(9, 8, 23); fg = Color.FromRgb(232, 230, 255); secondaryColor = Color.FromRgb(146, 137, 196); borderColor = Color.FromRgb(63, 52, 113); accentColor = Color.FromRgb(164, 111, 255); break;
+                case "Holographic Prism": bg = Color.FromRgb(24, 15, 48); fg = Color.FromRgb(255, 245, 255); secondaryColor = Color.FromRgb(185, 160, 230); borderColor = Color.FromRgb(116, 74, 180); accentColor = Color.FromRgb(0, 245, 220); break;
+                case "Cyber Sakura": bg = Color.FromRgb(44, 18, 39); fg = Color.FromRgb(255, 235, 248); secondaryColor = Color.FromRgb(225, 154, 197); borderColor = Color.FromRgb(145, 66, 112); accentColor = Color.FromRgb(255, 91, 178); fontName = "Segoe UI"; break;
+                case "Acid Reactor": bg = Color.FromRgb(15, 24, 8); fg = Color.FromRgb(235, 255, 210); secondaryColor = Color.FromRgb(156, 194, 105); borderColor = Color.FromRgb(76, 120, 32); accentColor = Color.FromRgb(190, 255, 0); break;
+                case "Glacier": bg = Color.FromRgb(13, 35, 52); fg = Color.FromRgb(235, 250, 255); secondaryColor = Color.FromRgb(150, 197, 218); borderColor = Color.FromRgb(68, 130, 162); accentColor = Color.FromRgb(100, 225, 255); fontName = "Segoe UI"; break;
+                case "Voidwalker": bg = Color.FromRgb(10, 7, 20); fg = Color.FromRgb(235, 230, 255); secondaryColor = Color.FromRgb(151, 137, 190); borderColor = Color.FromRgb(69, 49, 112); accentColor = Color.FromRgb(181, 91, 255); break;
+                case "Inferno": bg = Color.FromRgb(34, 8, 5); fg = Color.FromRgb(255, 235, 215); secondaryColor = Color.FromRgb(216, 135, 95); borderColor = Color.FromRgb(145, 42, 22); accentColor = Color.FromRgb(255, 95, 0); break;
+                case "Digital Ocean": bg = Color.FromRgb(4, 25, 39); fg = Color.FromRgb(220, 249, 255); secondaryColor = Color.FromRgb(106, 178, 195); borderColor = Color.FromRgb(17, 101, 128); accentColor = Color.FromRgb(0, 230, 255); break;
+                case "Royal Blood": bg = Color.FromRgb(28, 7, 20); fg = Color.FromRgb(255, 230, 240); secondaryColor = Color.FromRgb(195, 122, 157); borderColor = Color.FromRgb(112, 29, 66); accentColor = Color.FromRgb(255, 30, 100); break;
+                case "Cotton Candy": bg = Color.FromRgb(45, 34, 61); fg = Color.FromRgb(255, 245, 255); secondaryColor = Color.FromRgb(201, 177, 225); borderColor = Color.FromRgb(133, 111, 168); accentColor = Color.FromRgb(255, 145, 210); fontName = "Segoe UI"; break;
+                case "Stealth Ops": bg = Color.FromRgb(19, 23, 25); fg = Color.FromRgb(221, 229, 224); secondaryColor = Color.FromRgb(137, 151, 143); borderColor = Color.FromRgb(67, 79, 72); accentColor = Color.FromRgb(142, 190, 120); break;
+                case "Neon Circuit": bg = Color.FromRgb(7, 13, 27); fg = Color.FromRgb(229, 245, 255); secondaryColor = Color.FromRgb(119, 167, 203); borderColor = Color.FromRgb(27, 85, 139); accentColor = Color.FromRgb(0, 255, 170); break;
+                case "Copperhead": bg = Color.FromRgb(35, 20, 12); fg = Color.FromRgb(255, 239, 220); secondaryColor = Color.FromRgb(195, 151, 116); borderColor = Color.FromRgb(125, 79, 47); accentColor = Color.FromRgb(224, 133, 66); break;
+                case "Moonlight": bg = Color.FromRgb(20, 25, 43); fg = Color.FromRgb(239, 243, 255); secondaryColor = Color.FromRgb(166, 178, 209); borderColor = Color.FromRgb(81, 94, 132); accentColor = Color.FromRgb(190, 205, 255); fontName = "Segoe UI"; break;
+                case "Aurora Borealis": bg = Color.FromRgb(7, 25, 31); fg = Color.FromRgb(225, 255, 247); secondaryColor = Color.FromRgb(117, 190, 173); borderColor = Color.FromRgb(29, 105, 91); accentColor = Color.FromRgb(73, 255, 190); break;
+                case "Tactical Green": bg = Color.FromRgb(17, 27, 20); fg = Color.FromRgb(224, 240, 222); secondaryColor = Color.FromRgb(142, 168, 137); borderColor = Color.FromRgb(63, 93, 58); accentColor = Color.FromRgb(164, 220, 82); break;
                 case "Miami Vice":
                     bg = Color.FromRgb(24, 30, 54); fg = Color.FromRgb(255, 230, 239); secondaryColor = Color.FromRgb(177, 172, 210); borderColor = Color.FromRgb(68, 89, 139); accentColor = Color.FromRgb(255, 89, 164); break;
                 case "Raspberry":
