@@ -24,6 +24,8 @@ namespace Vesper
         private readonly WaveFormat _format = new WaveFormat(44100, 16, 1);
         private double _phase;
         private float _filterState;
+        private readonly float[] _echoBuffer = new float[11025];
+        private int _echoIndex;
         private bool _closing;
         private volatile string _selectedEffect = "Clean";
         private volatile int _gainMilli = 1000;
@@ -69,6 +71,8 @@ namespace Vesper
             _effectPicker.Items.Add("Robot");
             _effectPicker.Items.Add("Radio");
             _effectPicker.Items.Add("Monster");
+            _effectPicker.Items.Add("Alien");
+            _effectPicker.Items.Add("Echo");
             _effectPicker.SelectedIndex = 0;
             _effectPicker.SelectionChanged += (s, e) => _selectedEffect = _effectPicker.SelectedItem as string ?? "Clean";
             root.Children.Add(_effectPicker);
@@ -227,6 +231,20 @@ namespace Vesper
                 {
                     _filterState += (float)(0.12 * (sample - _filterState));
                     sample = Math.Tanh(_filterState * 3.2) * 0.95;
+                }
+                else if (effect == "Alien")
+                {
+                    sample *= Math.Sin(_phase);
+                    _phase += 2.0 * Math.PI * 95.0 / _format.SampleRate;
+                    if (_phase >= 2.0 * Math.PI) _phase -= 2.0 * Math.PI;
+                }
+                else if (effect == "Echo")
+                {
+                    float delayed = _echoBuffer[_echoIndex];
+                    _echoBuffer[_echoIndex] = (float)Math.Max(-1.0, Math.Min(1.0, sample + delayed * 0.28));
+                    _echoIndex++;
+                    if (_echoIndex >= _echoBuffer.Length) _echoIndex = 0;
+                    sample = Math.Max(-1.0, Math.Min(1.0, sample + delayed * 0.48));
                 }
                 sample = dry * (1.0 - mix) + sample * mix;
                 sample = Math.Max(-1.0, Math.Min(1.0, sample));
