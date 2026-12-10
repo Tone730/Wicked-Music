@@ -59,6 +59,7 @@ namespace Vesper
         private LibraryData _library;
         private AppSettings _settings;
         private readonly AudioEngine _audio;
+        private VideoSyncWindow _videoWindow;
         private readonly DispatcherTimer _playbackTimer;
         private readonly DispatcherTimer _vizTimer;
         private readonly DispatcherTimer _searchDebounceTimer;
@@ -7169,6 +7170,7 @@ namespace Vesper
             _hasUserStartedPlayback = true;
             SetCurrentTrackDisplay(track, queueIndex, true);
             _audio.LoadAndPlayAsync(track, (StemMode)_settings.StemMode, 0);
+            if (_videoWindow != null && _videoWindow.IsVisible) _videoWindow.SetTrack(track);
             track.TimesPlayed = Math.Max(0, track.TimesPlayed) + 1;
             track.LastPlayedUtc = DateTime.UtcNow.ToString("o");
             LibraryStore.RecordRecent(_library, track);
@@ -7852,6 +7854,45 @@ namespace Vesper
             if (!active && settled) _vizTimer.Stop();
         }
 
+        private void ChooseSyncedVideo(Track track)
+        {
+            if (track == null) return;
+            var dialog = new OpenFileDialog
+            {
+                Title = "Choose a music video for " + (track.Title ?? "this track"),
+                Filter = "Video files|*.mp4;*.m4v;*.wmv;*.avi;*.mov;*.mpeg;*.mpg|All files|*.*",
+                CheckFileExists = true
+            };
+            if (dialog.ShowDialog(this) != true) return;
+            track.VideoFilePath = dialog.FileName;
+            LibraryStore.Save(_library);
+            ShowToast("Synced video assigned");
+            if (_currentTrack != null && _currentTrack.Id == track.Id) OpenSyncedVideo(track);
+        }
+
+        private void OpenSyncedVideo(Track track)
+        {
+            if (track == null || string.IsNullOrWhiteSpace(track.VideoFilePath) || !File.Exists(track.VideoFilePath))
+            {
+                ShowToast("Assign an existing local video file first");
+                return;
+            }
+            if (_videoWindow == null)
+            {
+                _videoWindow = new VideoSyncWindow(() => _audio.GetPositionSeconds(), () => _audio.IsPlaying);
+                _videoWindow.Closed += (s, e) => _videoWindow = null;
+                _videoWindow.Owner = this;
+                _videoWindow.Show();
+            }
+            else if (!_videoWindow.IsVisible)
+            {
+                _videoWindow.Owner = this;
+                _videoWindow.Show();
+            }
+            _videoWindow.SetTrack(track);
+            _videoWindow.Activate();
+        }
+
         private string FormatLastPlayed(string value)
         {
             DateTime played;
@@ -7919,6 +7960,28 @@ namespace Vesper
             var likeItem = new MenuItem { Header = track.IsLiked ? "Remove from Liked Tracks" : "Save to Liked Tracks" };
             likeItem.Click += (s, e) => ToggleLike(track);
             menu.Items.Add(likeItem);
+
+            var videoItem = new MenuItem { Header = "Assign Synced Music Video..." };
+            videoItem.Click += (s, e) => ChooseSyncedVideo(track);
+            menu.Items.Add(videoItem);
+
+            if (!string.IsNullOrWhiteSpace(track.VideoFilePath))
+            {
+                var openVideoItem = new MenuItem { Header = "Open Synced Music Video" };
+                openVideoItem.Click += (s, e) => OpenSyncedVideo(track);
+                menu.Items.Add(openVideoItem);
+
+                var clearVideoItem = new MenuItem { Header = "Remove Synced Music Video" };
+                clearVideoItem.Click += (s, e) =>
+                {
+                    track.VideoFilePath = null;
+                    LibraryStore.Save(_library);
+                    if (_videoWindow != null && _videoWindow.IsVisible && _currentTrack == track)
+                        _videoWindow.SetTrack(track);
+                    ShowToast("Synced video removed");
+                };
+                menu.Items.Add(clearVideoItem);
+            }
 
             var ratingMenu = new MenuItem { Header = "Rate Track" };
             for (int rating = 0; rating <= 5; rating++)
