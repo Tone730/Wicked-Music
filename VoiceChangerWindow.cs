@@ -72,6 +72,9 @@ namespace Vesper
         private double _bleepPhase;
         private readonly object _recordLock = new object();
         private WaveFileWriter _recordWriter;
+        private byte[] _processedScratch = new byte[0];
+        private byte[] _headphoneScratch = new byte[0];
+        private byte[] _streamScratch = new byte[0];
         private string _recordPath;
         private Button _recordButton;
         private ComboBox _profilePicker;
@@ -159,6 +162,7 @@ namespace Vesper
             public CheckBox Headphones;
             public CheckBox Stream;
             public WaveInEvent Capture;
+            public byte[] OutputScratch = new byte[0];
             public BufferedWaveProvider HeadphoneBuffer;
             public BufferedWaveProvider StreamBuffer;
             public volatile int GainMilli = 1000;
@@ -1164,7 +1168,8 @@ namespace Vesper
             double peak = 0.0;
             bool toHeadphones = audible && channel.ToHeadphones && _monitorEnabled;
             bool toStream = audible && channel.ToStream && _streamRoutingEnabled && !_streamMuted;
-            var output = new byte[e.BytesRecorded];
+            if (channel.OutputScratch.Length < e.BytesRecorded) channel.OutputScratch = new byte[e.BytesRecorded];
+            var output = channel.OutputScratch;
             double gain = gainMilli / 1000.0;
             for (int i = 0; i + 1 < e.BytesRecorded; i += 2)
             {
@@ -1206,9 +1211,12 @@ namespace Vesper
             var target = _buffer;
             var streamTarget = _streamBuffer;
             if (target == null || streamTarget == null || e.BytesRecorded <= 0) return;
-            var processed = new byte[e.BytesRecorded];
-            var headphoneBytes = new byte[e.BytesRecorded];
-            var streamBytes = new byte[e.BytesRecorded];
+            if (_processedScratch.Length < e.BytesRecorded) _processedScratch = new byte[e.BytesRecorded];
+            if (_headphoneScratch.Length < e.BytesRecorded) _headphoneScratch = new byte[e.BytesRecorded];
+            if (_streamScratch.Length < e.BytesRecorded) _streamScratch = new byte[e.BytesRecorded];
+            var processed = _processedScratch;
+            var headphoneBytes = _headphoneScratch;
+            var streamBytes = _streamScratch;
             double headphoneGain = _monitorLevelPercent / 100.0;
             double streamGain = _streamLevelPercent / 100.0;
             // Read cached UI settings without synchronously blocking the audio-capture thread.
