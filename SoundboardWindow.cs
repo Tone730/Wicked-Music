@@ -443,7 +443,7 @@ namespace Vesper
                         return i;
             }
             catch { }
-            return -1;
+            return -2;
         }
 
         private List<SoundRoute> GetSoundRoutes(SoundboardClip clip, VoiceRouteSettings settings)
@@ -454,18 +454,20 @@ namespace Vesper
             bool wantsStream = choice == "Both" || choice == "Stream";
             if (wantsHeadphones && settings.Monitor)
             {
-                routes.Add(new SoundRoute
-                {
-                    DeviceNumber = FindOutputDevice(settings.OutputDevice),
-                    Gain = Math.Max(0, Math.Min(100, settings.MonitorLevelPercent == 0 ? 100 : settings.MonitorLevelPercent)) / 100.0,
-                    Name = "Headphones"
-                });
+                int device = FindOutputDevice(settings.OutputDevice);
+                if (device >= -1)
+                    routes.Add(new SoundRoute
+                    {
+                        DeviceNumber = device,
+                        Gain = Math.Max(0, Math.Min(100, settings.MonitorLevelPercent == 0 ? 100 : settings.MonitorLevelPercent)) / 100.0,
+                        Name = "Headphones"
+                    });
             }
-            if (wantsStream && settings.StreamEnabled && !settings.StreamMuted)
+            if (wantsStream && settings.StreamEnabled && !settings.StreamMuted && !string.IsNullOrWhiteSpace(settings.StreamDevice))
             {
                 int device = FindOutputDevice(settings.StreamDevice);
                 var existing = routes.FirstOrDefault(r => r.DeviceNumber == device);
-                if (existing == null)
+                if (device >= -1 && existing == null)
                     routes.Add(new SoundRoute
                     {
                         DeviceNumber = device,
