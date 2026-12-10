@@ -386,6 +386,7 @@ namespace Vesper
                 {
                     var oldest = _players[0];
                     _players.RemoveAt(0);
+                    _playerClips.Remove(oldest);
                     try { oldest.Stop(); oldest.Close(); } catch { }
                 }
                 var player = new MediaPlayer { Volume = _volume.Value / 100.0 * GetClipVolume(clip) / 100.0 };
