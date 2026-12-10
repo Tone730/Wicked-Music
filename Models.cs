@@ -478,6 +478,12 @@ namespace Vesper
         [DataMember(Name = "syncedLyrics")] public string SyncedLyrics { get; set; }
     }
 
+    [DataContract]
+    internal class LyricsOvhResponse
+    {
+        [DataMember(Name = "lyrics")] public string Lyrics { get; set; }
+    }
+
     public static class OnlineSearchService
     {
         private static readonly Dictionary<string, ImageSource> ArtCache = new Dictionary<string, ImageSource>();
@@ -1696,18 +1702,18 @@ namespace Vesper
 
         private static LyricsResult FetchByArtistAndTitle(string rawArtist, string rawTitle)
         {
+            string title = CleanSongTitle(rawTitle);
+            string artist = CleanArtist(rawArtist);
+
+            int dash = title.IndexOf(" - ");
+            if (dash > 1)
+            {
+                artist = title.Substring(0, dash).Trim();
+                title = title.Substring(dash + 3).Trim();
+            }
+
             try
             {
-                string title = CleanSongTitle(rawTitle);
-                string artist = CleanArtist(rawArtist);
-
-                int dash = title.IndexOf(" - ");
-                if (dash > 1)
-                {
-                    artist = title.Substring(0, dash).Trim();
-                    title = title.Substring(dash + 3).Trim();
-                }
-
                 string getUrl = string.Format(
                     "https://lrclib.net/api/get?artist_name={0}&track_name={1}",
                     Uri.EscapeDataString(artist),
@@ -1739,7 +1745,33 @@ namespace Vesper
                 }
             }
             catch { }
-            return null;
+
+            // Keyless plain-lyrics fallback, matching Wicked Player's provider strategy.
+            // LRCLIB remains first because it can return synchronized LRC.
+            return FetchPlainLyricsFallback(artist, title);
+        }
+
+        private static LyricsResult FetchPlainLyricsFallback(string artist, string title)
+        {
+            try
+            {
+                if (string.IsNullOrWhiteSpace(artist) || string.IsNullOrWhiteSpace(title)) return null;
+                string url = string.Format("https://api.lyrics.ovh/v1/{0}/{1}",
+                    Uri.EscapeDataString(artist), Uri.EscapeDataString(title));
+                var req = (HttpWebRequest)WebRequest.Create(url);
+                req.UserAgent = "WickedMusic/2.1";
+                req.Timeout = 6000;
+                req.AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate;
+                using (var resp = (HttpWebResponse)req.GetResponse())
+                using (var stream = resp.GetResponseStream())
+                {
+                    var ser = new DataContractJsonSerializer(typeof(LyricsOvhResponse));
+                    var payload = ser.ReadObject(stream) as LyricsOvhResponse;
+                    if (payload == null || string.IsNullOrWhiteSpace(payload.Lyrics)) return null;
+                    return new LyricsResult { PlainText = payload.Lyrics.Trim(), HasSynced = false };
+                }
+            }
+            catch { return null; }
         }
 
         private static string CleanSongTitle(string s)
