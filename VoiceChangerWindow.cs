@@ -80,6 +80,8 @@ namespace Vesper
             public string Name;
             public ComboBox DevicePicker;
             public Slider Level;
+            public ProgressBar Meter;
+            public int LastMeterUpdate;
             public CheckBox Mute;
             public CheckBox Solo;
             public CheckBox Headphones;
@@ -283,6 +285,8 @@ namespace Vesper
                 channel.Level = new Slider { Minimum = 0, Maximum = 200, Value = 100, TickFrequency = 10, Margin = new Thickness(0, 0, 0, 3) };
                 channel.Level.ValueChanged += (sender, args) => channel.GainMilli = (int)Math.Round(args.NewValue * 10.0);
                 channelPanel.Children.Add(channel.Level);
+                channel.Meter = new ProgressBar { Minimum = 0, Maximum = 100, Height = 8, Margin = new Thickness(0, 0, 0, 5), Value = 0 };
+                channelPanel.Children.Add(channel.Meter);
                 var channelToggles = new WrapPanel();
                 channel.Mute = new CheckBox { Content = "Mute", Foreground = Brushes.White, Margin = new Thickness(0, 0, 12, 0) };
                 channel.Solo = new CheckBox { Content = "Solo", Foreground = Brushes.White, Margin = new Thickness(0, 0, 12, 0) };
@@ -1008,6 +1012,7 @@ namespace Vesper
             bool soloActive = AnyRoutedChannelSolo();
             bool audible = !channel.IsMuted && (!soloActive || channel.IsSolo);
             int gainMilli = channel.GainMilli;
+            double peak = 0.0;
             bool toHeadphones = audible && channel.ToHeadphones && _monitorEnabled;
             bool toStream = audible && channel.ToStream && _streamRoutingEnabled && !_streamMuted;
             if (!toHeadphones && !toStream) return;
@@ -1016,9 +1021,17 @@ namespace Vesper
             for (int i = 0; i + 1 < e.BytesRecorded; i += 2)
             {
                 short raw = BitConverter.ToInt16(e.Buffer, i);
+                peak = Math.Max(peak, Math.Abs(raw / 32768.0 * gain));
                 short value = (short)(Math.Max(-1.0, Math.Min(1.0, raw / 32768.0 * gain)) * 32767.0);
                 output[i] = (byte)(value & 0xff);
                 output[i + 1] = (byte)((value >> 8) & 0xff);
+            }
+            int now = Environment.TickCount;
+            if (!_closing && now - channel.LastMeterUpdate >= 80)
+            {
+                channel.LastMeterUpdate = now;
+                double meter = Math.Min(100.0, peak * 100.0);
+                Dispatcher.BeginInvoke(new Action(() => { if (!_closing && channel.Meter != null) channel.Meter.Value = meter; }));
             }
             try
             {
