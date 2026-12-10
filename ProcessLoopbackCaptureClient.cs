@@ -32,11 +32,13 @@ namespace Vesper
             if (processId <= 0) throw new ArgumentOutOfRangeException(nameof(processId));
 
             CancellationTokenSource stop;
+            CancellationToken stopToken;
             lock (_sync)
             {
                 if (_disposed) throw new ObjectDisposedException(nameof(ProcessLoopbackCaptureClient));
                 if (_host != null) throw new InvalidOperationException("Process capture is already running.");
                 stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                stopToken = stop.Token;
                 _stop = stop;
             }
 
@@ -55,10 +57,40 @@ namespace Vesper
             try
             {
                 if (!host.Start()) throw new InvalidOperationException("Windows could not start the process-capture helper.");
-                lock (_sync) { _host = host; _pipe = pipe; }
-                await pipe.ConnectAsync(5000, stop.Token).ConfigureAwait(false);
-                CancellationToken token = stop.Token;
-                _reader = Task.Run(() => ReadFramesAsync(pipe, token), token);
+
+                lock (_sync)
+                {
+                    if (_disposed || !ReferenceEquals(_stop, stop) || stopToken.IsCancellationRequested)
+                        throw new OperationCanceledException("Process capture was stopped before the helper connection began.", stopToken);
+                    _host = host;
+                    _pipe = pipe;
+                }
+
+                // If the helper exits before creating its pipe server, cancel the
+                // connection immediately instead of waiting for the full timeout.
+                using (var connectStop = CancellationTokenSource.CreateLinkedTokenSource(stopToken))
+                {
+                    EventHandler hostExited = (sender, args) =>
+                    {
+                        try { connectStop.Cancel(); } catch (ObjectDisposedException) { }
+                    };
+                    host.Exited += hostExited;
+                    try
+                    {
+                        await pipe.ConnectAsync(5000, connectStop.Token).ConfigureAwait(false);
+                    }
+                    finally
+                    {
+                        host.Exited -= hostExited;
+                    }
+                }
+
+                lock (_sync)
+                {
+                    if (_disposed || !ReferenceEquals(_host, host) || !ReferenceEquals(_stop, stop) || stopToken.IsCancellationRequested)
+                        throw new OperationCanceledException("Process capture was stopped while the helper was connecting.", stopToken);
+                    _reader = Task.Run(() => ReadFramesAsync(pipe, stopToken), stopToken);
+                }
                 RaiseStatus("Connected to process-capture helper for PID " + processId + ".");
             }
             catch
