@@ -288,6 +288,19 @@ namespace Vesper
             return target;
         }
 
+        public static void DeleteEpisodeDownload(PodcastEpisode episode)
+        {
+            if (episode == null || string.IsNullOrWhiteSpace(episode.LocalFilePath))
+                throw new ArgumentException("No downloaded episode file is selected.");
+            string downloadsRoot = Path.GetFullPath(Path.Combine(Root, "Downloads")) + Path.DirectorySeparatorChar;
+            string candidate = Path.GetFullPath(episode.LocalFilePath);
+            if (!candidate.StartsWith(downloadsRoot, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("The selected file is outside the podcast downloads folder.");
+            if (File.Exists(candidate)) File.Delete(candidate);
+            episode.LocalFilePath = null;
+            episode.IsDownloaded = false;
+        }
+
         private static bool IsHttpUrl(string value)
         {
             Uri uri;
