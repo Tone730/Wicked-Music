@@ -65,7 +65,7 @@ These projects are being used as feature references, not as code copied into Wic
 
 ## Library intelligence and extension foundations
 
-- **Smart library organization:** Top Rated, Most Played, Recently Played, Unrated, Never Played, genre mixes, year collections, album-artist collections, and per-album smart playlists are generated from local ratings, play history, and metadata. Album collections sort by disc and track number; year/artist collections sort by release year and album. Smart mixes update from library data and are not manually edited.
+- **Smart library organization:** Top Rated, Most Played, Recently Played, Unrated, Never Played, genre mixes, year collections, album-artist collections, and a unified Album Collection view are generated from local ratings, play history, and metadata. Album collections sort by disc and track number; year/artist collections sort by release year and album. Smart mixes update from library data and are not manually edited.
 - **Library tag editor:** Edit title, artist, album, genre, album artist, composer, year, track number, disc number, and BPM metadata stored in the Wicked Music library without changing the source audio file or embedded tags.
 - **MusicBrainz lookup:** Search recording metadata without an API key, review candidate matches, and apply the selected title, artist, album, and recording ID to the library. Requests are throttled and use a descriptive User-Agent.
 - **Plugin foundation:** Optional plugin contracts and a local plugin folder at \`%AppData%\\Vesper\\Plugins\` are in place. DLL discovery does not execute plugin code; loading is an explicit action for a future plugin manager.
