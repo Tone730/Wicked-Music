@@ -24,6 +24,7 @@ namespace Vesper
         private readonly CheckBox _monitor;
         private readonly TextBlock _status;
         private readonly ProgressBar _inputLevel;
+        private readonly ProgressBar _outputLevel;
         private int _lastMeterUpdate;
         private WaveInEvent _capture;
         private WaveOutEvent _output;
@@ -124,6 +125,9 @@ namespace Vesper
             root.Children.Add(Label("LIVE INPUT LEVEL"));
             _inputLevel = new ProgressBar { Minimum = 0, Maximum = 100, Height = 12, Margin = new Thickness(0, 6, 0, 12), Value = 0 };
             root.Children.Add(_inputLevel);
+            root.Children.Add(Label("PROCESSED OUTPUT LEVEL"));
+            _outputLevel = new ProgressBar { Minimum = 0, Maximum = 100, Height = 12, Margin = new Thickness(0, 6, 0, 12), Value = 0 };
+            root.Children.Add(_outputLevel);
 
             root.Children.Add(Label("MICROPHONE GAIN"));
             _gain = new Slider { Minimum = 0, Maximum = 2, Value = 1, TickFrequency = 0.1, IsSnapToTickEnabled = false, Margin = new Thickness(0, 6, 0, 2) };
@@ -387,6 +391,7 @@ namespace Vesper
             bool muted = _micMuted;
             bool bleeping = _bleepActive;
             double peakLevel = 0.0;
+            double outputPeakLevel = 0.0;
 
             for (int i = 0; i + 1 < e.BytesRecorded; i += 2)
             {
@@ -479,6 +484,8 @@ namespace Vesper
                     if (_bleepPhase >= 2.0 * Math.PI) _bleepPhase -= 2.0 * Math.PI;
                 }
                 sample = Math.Max(-1.0, Math.Min(1.0, sample));
+                double outputMagnitude = Math.Abs(sample);
+                if (outputMagnitude > outputPeakLevel) outputPeakLevel = outputMagnitude;
                 short value = (short)(sample * 32767.0);
                 processed[i] = (byte)(value & 0xff);
                 processed[i + 1] = (byte)((value >> 8) & 0xff);
@@ -497,7 +504,15 @@ namespace Vesper
             {
                 _lastMeterUpdate = now;
                 double meterValue = peakLevel * 100.0;
-                Dispatcher.BeginInvoke(new Action(() => { if (!_closing) _inputLevel.Value = meterValue; }));
+                double outputMeterValue = outputPeakLevel * 100.0;
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    if (!_closing)
+                    {
+                        _inputLevel.Value = meterValue;
+                        _outputLevel.Value = outputMeterValue;
+                    }
+                }));
             }
         }
 
