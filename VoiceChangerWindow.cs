@@ -23,6 +23,7 @@ namespace Vesper
         private ComboBox _streamOutputPicker;
         private CheckBox _streamEnabled;
         private CheckBox _streamMuteToggle;
+        private CheckBox _pushToTalkToggle;
         private ProgressBar _headphoneBusLevel;
         private ProgressBar _streamBusLevel;
         private Slider _monitorLevel;
@@ -53,6 +54,8 @@ namespace Vesper
         private volatile bool _streamRoutingEnabled;
         private volatile bool _monitorEnabled = true;
         private volatile bool _streamMuted;
+        private volatile bool _pushToTalkEnabled;
+        private volatile bool _pushToTalkHeld;
         private volatile bool _micMuted;
         private volatile bool _bleepActive;
         private volatile bool _fxEnabled = true;
@@ -85,6 +88,7 @@ namespace Vesper
             [DataMember] public int StreamLevelPercent { get; set; }
             [DataMember] public bool StreamEnabled { get; set; }
             [DataMember] public bool StreamMuted { get; set; }
+            [DataMember] public bool PushToTalkEnabled { get; set; }
         }
 
         [DataContract]
@@ -101,6 +105,7 @@ namespace Vesper
             [DataMember] public bool StreamEnabled { get; set; }
             [DataMember] public string StreamDevice { get; set; }
             [DataMember] public bool StreamMuted { get; set; }
+            [DataMember] public bool PushToTalkEnabled { get; set; }
         }
 
         private sealed class AudioDevice
@@ -148,6 +153,10 @@ namespace Vesper
             _streamMuteToggle.Checked += (s, e) => { _streamMuted = true; SaveSettings(); };
             _streamMuteToggle.Unchecked += (s, e) => { _streamMuted = false; SaveSettings(); };
             root.Children.Add(_streamMuteToggle);
+            _pushToTalkToggle = new CheckBox { Content = "Push-to-talk mode (hold F12 / Steam Input button to speak)", IsChecked = false, Margin = new Thickness(0, 0, 0, 10), Foreground = Brushes.White };
+            _pushToTalkToggle.Checked += (s, e) => { _pushToTalkEnabled = true; _statusText("Push-to-talk enabled. Hold F12 to transmit."); SaveSettings(); };
+            _pushToTalkToggle.Unchecked += (s, e) => { _pushToTalkEnabled = false; _pushToTalkHeld = false; SaveSettings(); };
+            root.Children.Add(_pushToTalkToggle);
             var refreshDevices = new Button { Content = "↻ Refresh audio devices", Padding = new Thickness(12, 7, 12, 7), Margin = new Thickness(0, -8, 0, 14), HorizontalAlignment = HorizontalAlignment.Left };
             refreshDevices.Click += (s, e) => RefreshDevices();
             root.Children.Add(refreshDevices);
@@ -289,7 +298,8 @@ namespace Vesper
             LoadSettings();
             LoadProfiles();
             PreviewKeyDown += HandleDeckShortcut;
-            Closed += (s, e) => { SaveSettings(); SaveProfiles(); _closing = true; Stop(); };
+            PreviewKeyUp += HandleDeckShortcutKeyUp;
+            Closed += (s, e) => { _pushToTalkHeld = false; SaveSettings(); SaveProfiles(); _closing = true; Stop(); };
         }
 
         private void LoadSettings()
@@ -324,6 +334,8 @@ namespace Vesper
                             _streamEnabled.IsChecked = settings.StreamEnabled;
                             _streamMuteToggle.IsChecked = settings.StreamMuted;
                             _streamMuted = settings.StreamMuted;
+                            _pushToTalkToggle.IsChecked = settings.PushToTalkEnabled;
+                            _pushToTalkEnabled = settings.PushToTalkEnabled;
                         }
                     }
                 }
@@ -338,6 +350,7 @@ namespace Vesper
                 _streamLevelPercent = (int)Math.Round(_streamLevel.Value);
                 _streamRoutingEnabled = _streamEnabled.IsChecked == true;
                 _streamMuted = _streamMuteToggle.IsChecked == true;
+                _pushToTalkEnabled = _pushToTalkToggle.IsChecked == true;
                 _monitorEnabled = _monitor.IsChecked == true;
                 _loadingSettings = false;
             }
@@ -403,6 +416,7 @@ namespace Vesper
             profile.StreamEnabled = _streamRoutingEnabled;
             profile.StreamDevice = (_streamOutputPicker.SelectedItem as AudioDevice)?.Name;
             profile.StreamMuted = _streamMuted;
+            profile.PushToTalkEnabled = _pushToTalkEnabled;
             SaveProfiles();
             RefreshProfilePicker(name);
             _statusText("Saved audio profile: " + name);
@@ -430,6 +444,9 @@ namespace Vesper
                 _streamEnabled.IsChecked = _streamRoutingEnabled;
                 _streamMuted = profile.StreamMuted;
                 _streamMuteToggle.IsChecked = _streamMuted;
+                _pushToTalkEnabled = profile.PushToTalkEnabled;
+                _pushToTalkToggle.IsChecked = _pushToTalkEnabled;
+                _pushToTalkHeld = false;
                 var streamDevice = _streamOutputPicker.Items.OfType<AudioDevice>().FirstOrDefault(d => string.Equals(d.Name, profile.StreamDevice, StringComparison.OrdinalIgnoreCase));
                 if (streamDevice != null) _streamOutputPicker.SelectedItem = streamDevice;
                 _selectedEffect = _effectPicker.SelectedItem as string ?? "Clean";
@@ -483,6 +500,20 @@ namespace Vesper
                 _statusText(_streamMuted ? "Stream bus muted (F11)." : "Stream bus unmuted (F11).");
                 e.Handled = true;
             }
+            else if (e.Key == System.Windows.Input.Key.F12 && _pushToTalkEnabled)
+            {
+                _pushToTalkHeld = true;
+                e.Handled = true;
+            }
+        }
+
+        private void HandleDeckShortcutKeyUp(object sender, System.Windows.Input.KeyEventArgs e)
+        {
+            if (e.Key == System.Windows.Input.Key.F12)
+            {
+                _pushToTalkHeld = false;
+                e.Handled = true;
+            }
         }
 
         private void SaveSettings()
@@ -506,7 +537,8 @@ namespace Vesper
                     MonitorLevelPercent = _monitorLevelPercent,
                     StreamLevelPercent = _streamLevelPercent,
                     StreamEnabled = _streamEnabled.IsChecked == true,
-                    StreamMuted = _streamMuted
+                    StreamMuted = _streamMuted,
+                    PushToTalkEnabled = _pushToTalkEnabled
                 };
                 using (var stream = File.Create(SettingsPath))
                 {
@@ -689,6 +721,7 @@ namespace Vesper
             double gain = _gainMilli / 1000.0;
             double mix = _fxEnabled ? _mixPercent / 100.0 : 0.0;
             bool muted = _micMuted;
+            bool pttBlocked = _pushToTalkEnabled && !_pushToTalkHeld;
             bool bleeping = _bleepActive;
             double peakLevel = 0.0;
             double outputPeakLevel = 0.0;
@@ -778,7 +811,7 @@ namespace Vesper
                     sample = Math.Tanh(sample * 2.4);
                 }
                 sample = dry * (1.0 - mix) + sample * mix;
-                if (muted) sample = 0.0;
+                if (muted || pttBlocked) sample = 0.0;
                 else if (bleeping)
                 {
                     sample = Math.Sin(_bleepPhase) * 0.22;
