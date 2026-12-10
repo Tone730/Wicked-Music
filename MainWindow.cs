@@ -6665,6 +6665,13 @@ namespace Vesper
             addRow.Children.Add(subscribe);
             _stageStack.Children.Add(addRow);
 
+            var opmlRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 12) };
+            opmlRow.Children.Add(CreateActionPill("Import OPML", false, (sender, args) => ImportPodcastOpml()));
+            var exportOpml = CreateActionPill("Export OPML", false, (sender, args) => ExportPodcastOpml());
+            exportOpml.Margin = new Thickness(8, 0, 0, 0);
+            opmlRow.Children.Add(exportOpml);
+            _stageStack.Children.Add(opmlRow);
+
             var selectorRow = new Grid { Margin = new Thickness(0, 0, 0, 10) };
             selectorRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             selectorRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -6755,6 +6762,40 @@ namespace Vesper
             panel.AppendChild(state);
             template.VisualTree = panel;
             return template;
+        }
+
+
+        private void ImportPodcastOpml()
+        {
+            var dialog = new OpenFileDialog { Filter = "OPML files (*.opml;*.xml)|*.opml;*.xml|All files (*.*)|*.*", Title = "Import Podcast Subscriptions" };
+            if (dialog.ShowDialog(this) != true) return;
+            try
+            {
+                var imported = PodcastFeedService.ImportOpml(dialog.FileName);
+                int added = 0;
+                foreach (var item in imported)
+                {
+                    if (_podcastSubscriptions.Any(x => string.Equals(x.FeedUrl, item.FeedUrl, StringComparison.OrdinalIgnoreCase))) continue;
+                    _podcastSubscriptions.Add(item);
+                    added++;
+                }
+                PodcastFeedService.Save(_podcastSubscriptions);
+                RenderStage(false);
+                ShowToast("Imported " + added + " podcast subscriptions");
+            }
+            catch (Exception ex) { ShowToast("OPML import failed: " + ex.Message); }
+        }
+
+        private void ExportPodcastOpml()
+        {
+            var dialog = new SaveFileDialog { Filter = "OPML files (*.opml)|*.opml", DefaultExt = ".opml", FileName = "WickedMusic-Podcasts.opml", Title = "Export Podcast Subscriptions" };
+            if (dialog.ShowDialog(this) != true) return;
+            try
+            {
+                PodcastFeedService.ExportOpml(dialog.FileName, _podcastSubscriptions);
+                ShowToast("Podcast subscriptions exported");
+            }
+            catch (Exception ex) { ShowToast("OPML export failed: " + ex.Message); }
         }
 
         private void SubscribePodcast()
