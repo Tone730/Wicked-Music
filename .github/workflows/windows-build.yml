@@ -25,12 +25,10 @@ jobs:
         run: msbuild WickedMusic.csproj /m /p:Configuration=Release /p:Platform=x64
       - name: Publish per-process capture helper (self-contained)
         shell: pwsh
-        run: dotnet publish VoiceCaptureHost/VoiceCaptureHost.csproj -c Release -r win-x64 --self-contained true -o artifacts/VoiceCaptureHost
+        run: dotnet publish VoiceCaptureHost/VoiceCaptureHost.csproj -c Release -r win-x64 --self-contained true -o bin/Release/VoiceCaptureHost
       - name: Publish executable artifact
         uses: actions/upload-artifact@v4
         with:
           name: WickedMusic-Windows-x64
-          path: |
-            bin/Release/
-            artifacts/VoiceCaptureHost/
+          path: bin/Release/
           if-no-files-found: error
