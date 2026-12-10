@@ -38,7 +38,7 @@ namespace Vesper
                     albumArtist + " Albums", "Albums by " + albumArtist, "albumartist", albumArtist);
 
             AddIfMissing(library, "smart-albums", "Album Collection",
-                "All albums grouped by album artist, year, and track order", "albums", "all");
+                "All albums ordered by album artist, year, disc, and track number", "albums", "all");
 
             var genres = (library.Tracks ?? new List<Track>())
                 .Where(t => t != null && !string.IsNullOrWhiteSpace(t.Genre))
