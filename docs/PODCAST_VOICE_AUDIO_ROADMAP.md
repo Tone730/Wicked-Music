@@ -111,3 +111,8 @@ Everything here is local-first and does not require touching Wicked Player or an
 ## 6. Steam Deck and controller support
 
 Current partial support: on a Windows installation, Steam Input can map F8 (mic mute), F9 (voice-FX bypass), and F10 (monitor toggle) to Deck back buttons or controller buttons. The current WPF/.NET Framework app is not a native SteamOS/Linux application. Remaining work: compact controller-first layouts, full keyboard/controller focus navigation, configurable bindings for transport, volume, soundboard pads and mixer mutes, readable 1280×800 scaling, touch-friendly controls, and a separate native Linux/SteamOS port assessment. Do not label SteamOS as supported until a Linux build and real Deck testing exist.
+
+
+## Per-process capture compatibility decision
+
+The current application targets .NET Framework 4.7.2 and uses NAudio 2.3.0. NAudio 3 provides a higher-level `WasapiRecorderBuilder.WithProcessLoopback(...)` API, but NAudio 3 requires .NET 9 and no longer supports .NET Framework. Do not upgrade the existing player by changing only its NuGet package. The preferred path is an optional self-contained .NET 9 capture helper using NAudio 3, communicating framed PCM plus format/status metadata to the existing WPF app over a local named pipe. The helper must handle asynchronous activation, explicit capture format/conversion, target exit, idle/no-buffer periods, cancellation, crashes, and cleanup. Detailed integration boundaries are in [PROCESS_LOOPBACK_IMPLEMENTATION_NOTES.md](PROCESS_LOOPBACK_IMPLEMENTATION_NOTES.md). This remains planned, not implemented; no per-process UI should be exposed until the helper is built and validated on Windows.
