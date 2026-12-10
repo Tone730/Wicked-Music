@@ -61,6 +61,7 @@ namespace Vesper
         private AppSettings _settings;
         private readonly AudioEngine _audio;
         private VideoSyncWindow _videoWindow;
+        private ClassicOverlayWindow _classicOverlayWindow;
         private readonly DispatcherTimer _playbackTimer;
         private readonly DispatcherTimer _vizTimer;
         private readonly DispatcherTimer _searchDebounceTimer;
@@ -287,6 +288,7 @@ namespace Vesper
             _playQueue = new List<Track>(_library.Tracks);
 
             Title = "Wicked Music";
+            Closed += (s, e) => { if (_classicOverlayWindow != null) _classicOverlayWindow.Close(); };
             Width = 1220;
             Height = 760;
             MinWidth = 960;
@@ -1323,6 +1325,7 @@ namespace Vesper
                 AddNavContextItem(navSub, "Settings", ViewMode.Settings);
                 menu.Items.Add(navSub);
                 menu.Items.Add(CreateContextItem(VesperIcons.AudioWave, "Open Soundboard", () => OpenSoundboard()));
+                menu.Items.Add(CreateContextItem(null, "Open Classic Desktop Overlay", () => OpenClassicOverlay()));
             }
             else
             {
@@ -1334,6 +1337,7 @@ namespace Vesper
                 AddNavContextItem(menu, "Account Profile", ViewMode.Profile);
                 AddNavContextItem(menu, "Settings", ViewMode.Settings);
                 menu.Items.Add(CreateContextItem(VesperIcons.AudioWave, "Open Soundboard", () => OpenSoundboard()));
+                menu.Items.Add(CreateContextItem(null, "Open Classic Desktop Overlay", () => OpenClassicOverlay()));
                 menu.Items.Add(new Separator());
                 menu.Items.Add(CreateContextItem(VesperIcons.MiniHud, "Switch to MiniHUD (Ctrl+M)", () => ToggleMiniMode()));
             }
@@ -1414,6 +1418,43 @@ namespace Vesper
         {
             bool active = (StemMode)_settings.StemMode == mode;
             return CreateContextItem(null, label, () => SwitchStemMode(mode), active);
+        }
+
+        private void OpenClassicOverlay()
+        {
+            if (_classicOverlayWindow != null && _classicOverlayWindow.IsVisible)
+            {
+                _classicOverlayWindow.Activate();
+                return;
+            }
+
+            _classicOverlayWindow = new ClassicOverlayWindow(
+                _settings,
+                () => _currentTrack,
+                () => _audio.GetPositionSeconds(),
+                () => _audio.GetDurationSeconds(),
+                () => _audio.IsPlaying,
+                () => _audio.Volume,
+                () => TogglePlayPause(),
+                () => PlayPrevious(),
+                () => PlayNext(true),
+                seconds => _audio.SeekToSeconds(seconds),
+                volume =>
+                {
+                    int safeVolume = Math.Max(0, Math.Min(100, volume));
+                    _audio.Volume = safeVolume;
+                    _settings.Volume = safeVolume;
+                    SettingsStore.Save(_settings);
+                },
+                () =>
+                {
+                    if (_isMiniMode) ToggleMiniMode();
+                    if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+                    Activate();
+                });
+            _classicOverlayWindow.Closed += (s, e) => _classicOverlayWindow = null;
+            _classicOverlayWindow.Show();
+            _classicOverlayWindow.Activate();
         }
 
         private void OpenSoundboard()
@@ -2190,6 +2231,23 @@ namespace Vesper
             _btnMiniToggle = CreateVectorCaptionButton(VesperIcons.MiniHud, 12, false, ToggleMiniMode);
             _btnMiniToggle.ToolTip = "MiniHUD Overlay (Ctrl+M)";
             rightControls.Children.Add(_btnMiniToggle);
+            var retroOverlayButton = new Button
+            {
+                Content = "RETRO",
+                Height = 26,
+                Padding = new Thickness(8, 0, 8, 0),
+                Margin = new Thickness(0, 0, 7, 0),
+                Cursor = Cursors.Hand,
+                Background = WpfTheme.InputSurfaceBrush,
+                BorderThickness = new Thickness(0),
+                Foreground = WpfTheme.TextSecondaryBrush,
+                FontSize = 9,
+                FontWeight = FontWeights.Bold,
+                Style = _cachedActionPillStyle,
+                ToolTip = "Open independent classic desktop playback overlay"
+            };
+            retroOverlayButton.Click += (s, e) => OpenClassicOverlay();
+            rightControls.Children.Add(retroOverlayButton);
             rightControls.Children.Add(CreateVectorCaptionButton(VesperIcons.Minimize, 11, false, () => WindowState = WindowState.Minimized));
             rightControls.Children.Add(CreateVectorCaptionButton(VesperIcons.Maximize, 10, false, () => WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized));
             rightControls.Children.Add(CreateVectorCaptionButton(VesperIcons.Close, 11, true, () => Close()));
