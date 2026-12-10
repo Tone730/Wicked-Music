@@ -30,6 +30,7 @@ namespace Vesper
         public SoundboardLibrary() { Clips = new List<SoundboardClip>(); Boards = new List<string>(); }
     }
 
+    // Original local SFX, named boards, and independent clip playback are implemented here.
     public sealed class SoundboardWindow : Window
     {
         private static readonly string SoundDir = Path.Combine(
