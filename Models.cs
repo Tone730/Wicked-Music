@@ -100,6 +100,7 @@ namespace Vesper
         [DataMember] public bool ClassicOverlayAlwaysOnTop { get; set; }
         [DataMember] public double ClassicOverlayOpacity { get; set; }
         [DataMember] public string ClassicOverlayBackgroundPath { get; set; }
+        [DataMember] public string ClassicOverlayAccentColor { get; set; }
         [DataMember] public bool ClassicOverlayEffectsEnabled { get; set; }
         [DataMember] public string ClassicOverlayEffectMode { get; set; }
         [DataMember] public int LyricsOffsetMs { get; set; }
