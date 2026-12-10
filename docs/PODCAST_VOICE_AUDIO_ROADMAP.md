@@ -21,12 +21,12 @@ Research: PinePods (https://github.com/madeofpendletonwool/PinePods) for broad p
 
 ## 2. Custom soundboard studio
 
-The current soundboard has named boards, local clip import, rename/search, per-clip keyboard shortcuts, up to 12 overlapping WPF MediaPlayer instances, shared volume, and stop-all. Eight original synthesized starter effects are generated locally on first launch. It is not yet a per-pad DSP mixer, global-hotkey service, MIDI/controller surface, or virtual microphone.
+The current soundboard has named boards, local clip import, rename/search, per-clip keyboard shortcuts, per-pad volume, and up to 12 clips routed across headphone/stream buses (up to 24 NAudio playback instances). Each pad can target Both, Headphones, or Stream; playback uses the device selections, enable/mute states, and bus levels saved by Voice Lab. Eight original synthesized starter effects are generated locally on first launch. Remaining soundboard work includes per-pad DSP, fade/loop/hold modes, board import/export, global-hotkey service, MIDI/controller surface, and integration into the wider multi-channel mixer.
 
 Remaining requirements:
 - Board management: rename, duplicate, export, import, and delete boards without unexpectedly deleting source audio.
 - Drag-and-drop clip import, folders/categories, tags, favorites, configurable pad grids, colors, icons, labels, and board-specific layouts.
-- Per-pad volume, trim, fade-in/out, loop, toggle/hold-to-play, playback priority, and independent mixer-channel gain. Current overlapping clips share one master volume.
+- Per-pad trim, fade-in/out, loop, toggle/hold-to-play, playback priority, and independent DSP controls. Per-pad volume and Both/Headphones/Stream routing are implemented; each destination uses the Voice Lab's headphone/stream device and bus-level settings.
 - Global shortcuts while the main window is unfocused, per-board shortcut scopes, panic controls, and later MIDI/controller mapping.
 - Keep user media local and non-destructive. Do not bundle copyrighted meme/music packs; users bring media they are authorized to use.
 
