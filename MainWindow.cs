@@ -3317,6 +3317,7 @@ namespace Vesper
         {
             _stageStack.Children.Clear();
             _lyricLineBlocks.Clear();
+            _lyricWordRuns.Clear();
             _lyricTransforms.Clear();
             _lyricScales.Clear();
             _renderedRows.Clear();
@@ -7952,8 +7953,8 @@ namespace Vesper
             int activeWord = -1;
             for (int i = 0; i < line.Words.Count; i++)
             {
-                if (line.Words[i].TimeSeconds <= lyricTime) activeWord = i;
-                else break;
+                if (!string.IsNullOrWhiteSpace(line.Words[i].Text) && line.Words[i].TimeSeconds <= lyricTime) activeWord = i;
+                else if (line.Words[i].TimeSeconds > lyricTime) break;
             }
 
             for (int i = 0; i < runs.Count; i++)
