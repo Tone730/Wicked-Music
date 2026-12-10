@@ -23,6 +23,36 @@ namespace Vesper
             }
         }
 
+        public static string GetConfiguredApplicationId()
+        {
+            return ReadApplicationId() ?? string.Empty;
+        }
+
+        public static bool Configure(string applicationId)
+        {
+            string value = (applicationId ?? string.Empty).Trim();
+            if (value.Length < 5 || value.Length > 32 || !IsDigits(value)) return false;
+            try
+            {
+                string directory = Path.GetDirectoryName(ApplicationIdPath);
+                if (!Directory.Exists(directory)) Directory.CreateDirectory(directory);
+                File.WriteAllText(ApplicationIdPath, value);
+                lock (Gate) { _lastState = string.Empty; }
+                return true;
+            }
+            catch { return false; }
+        }
+
+        public static void Disable()
+        {
+            Clear();
+            try
+            {
+                if (File.Exists(ApplicationIdPath)) File.Delete(ApplicationIdPath);
+            }
+            catch { }
+        }
+
         public static void Update(Track track, bool isPlaying)
         {
             string appId = ReadApplicationId();
