@@ -216,6 +216,7 @@ namespace Vesper
         // Spatial MiniHUD Overlay & Micro-Interactions
         private Grid _miniHudRoot;
         private Border _miniHudSkinFrame;
+        private Image _miniCustomBackgroundImage;
         private Image _miniBgWashImg;
         private Border _miniArtGlow;
         private Border _miniArtFrame;
@@ -2444,6 +2445,15 @@ namespace Vesper
             };
             RenderOptions.SetBitmapScalingMode(_miniBgWashImg, BitmapScalingMode.HighQuality);
             hudHost.Children.Add(_miniBgWashImg);
+            _miniCustomBackgroundImage = new Image
+            {
+                Stretch = Stretch.UniformToFill,
+                Opacity = 0.24,
+                IsHitTestVisible = false
+            };
+            RenderOptions.SetBitmapScalingMode(_miniCustomBackgroundImage, BitmapScalingMode.HighQuality);
+            hudHost.Children.Add(_miniCustomBackgroundImage);
+            hudHost.Opacity = _settings.MiniHudOpacity;
 
             var hud = new Grid();
             hud.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -2716,6 +2726,24 @@ namespace Vesper
             }
 
             _miniHudSkinFrame.Background = new SolidColorBrush(background);
+            if (_miniHudRoot != null) _miniHudRoot.Opacity = _settings.MiniHudOpacity;
+            if (_miniCustomBackgroundImage != null)
+            {
+                _miniCustomBackgroundImage.Source = null;
+                try
+                {
+                    if (!string.IsNullOrWhiteSpace(_settings.MiniHudBackgroundPath) && File.Exists(_settings.MiniHudBackgroundPath))
+                    {
+                        var bitmap = new System.Windows.Media.Imaging.BitmapImage();
+                        bitmap.BeginInit();
+                        bitmap.CacheOption = System.Windows.Media.Imaging.BitmapCacheOption.OnLoad;
+                        bitmap.UriSource = new Uri(_settings.MiniHudBackgroundPath, UriKind.Absolute);
+                        bitmap.EndInit();
+                        _miniCustomBackgroundImage.Source = bitmap;
+                    }
+                }
+                catch { _miniCustomBackgroundImage.Source = null; }
+            }
             _miniHudSkinFrame.BorderBrush = new SolidColorBrush(border);
             if (_miniTitle != null) _miniTitle.Foreground = new SolidColorBrush(primary);
             if (_miniArtist != null) _miniArtist.Foreground = new SolidColorBrush(secondary);
@@ -6516,6 +6544,66 @@ namespace Vesper
                 miniSkinWrap.Children.Add(skinButton);
             }
             dispStack.Children.Add(miniSkinWrap);
+
+            var miniOpacityLabel = new TextBlock
+            {
+                Text = string.Format("MiniHUD Opacity: {0}%", (int)Math.Round(_settings.MiniHudOpacity * 100)),
+                FontSize = 11.5,
+                Foreground = WpfTheme.TextMutedBrush,
+                Margin = new Thickness(0, 2, 0, 5)
+            };
+            dispStack.Children.Add(miniOpacityLabel);
+            var miniOpacitySlider = new Slider
+            {
+                Minimum = 0.35, Maximum = 1.0, Value = _settings.MiniHudOpacity,
+                TickFrequency = 0.05, IsSnapToTickEnabled = false,
+                Margin = new Thickness(0, 0, 0, 10)
+            };
+            miniOpacitySlider.ValueChanged += (s, e) =>
+            {
+                _settings.MiniHudOpacity = Math.Max(0.35, Math.Min(1.0, e.NewValue));
+                miniOpacityLabel.Text = string.Format("MiniHUD Opacity: {0}%", (int)Math.Round(_settings.MiniHudOpacity * 100));
+                if (_miniHudRoot != null) _miniHudRoot.Opacity = _settings.MiniHudOpacity;
+                SettingsStore.Save(_settings);
+            };
+            dispStack.Children.Add(miniOpacitySlider);
+
+            var miniBackgroundWrap = new WrapPanel { Margin = new Thickness(0, 0, 0, 12) };
+            var chooseMiniBackground = CreateActionPill("Choose MiniHUD Background", false, (s, e) =>
+            {
+                var picker = new OpenFileDialog
+                {
+                    Title = "Choose a MiniHUD background image",
+                    Filter = "Image files|*.png;*.jpg;*.jpeg;*.bmp;*.gif",
+                    CheckFileExists = true
+                };
+                if (picker.ShowDialog() == true)
+                {
+                    string savedPath = SettingsStore.CopyMiniHudBackgroundToAppData(picker.FileName);
+                    if (!string.IsNullOrWhiteSpace(savedPath))
+                    {
+                        _settings.MiniHudBackgroundPath = savedPath;
+                        SettingsStore.Save(_settings);
+                        ApplyMiniHudSkin();
+                        ShowToast("MiniHUD background updated");
+                    }
+                    else ShowToast("Could not use that image");
+                }
+            });
+            chooseMiniBackground.Padding = new Thickness(10, 4, 10, 4);
+            chooseMiniBackground.Margin = new Thickness(0, 0, 6, 4);
+            miniBackgroundWrap.Children.Add(chooseMiniBackground);
+            var clearMiniBackground = CreateActionPill("Clear Background", string.IsNullOrWhiteSpace(_settings.MiniHudBackgroundPath), (s, e) =>
+            {
+                _settings.MiniHudBackgroundPath = null;
+                SettingsStore.Save(_settings);
+                ApplyMiniHudSkin();
+                ShowToast("MiniHUD background cleared");
+            });
+            clearMiniBackground.Padding = new Thickness(10, 4, 10, 4);
+            clearMiniBackground.Margin = new Thickness(0, 0, 6, 4);
+            miniBackgroundWrap.Children.Add(clearMiniBackground);
+            dispStack.Children.Add(miniBackgroundWrap);
 
             var chkTray = new CheckBox
             {
