@@ -6747,6 +6747,9 @@ namespace Vesper
             var playDownloaded = CreateActionPill("▶ Play Downloaded", false, (sender, args) => PlayDownloadedPodcastEpisodes());
             playDownloaded.Margin = new Thickness(8, 0, 0, 0);
             actionRow.Children.Add(playDownloaded);
+            var playUnlistened = CreateActionPill("▶ Play Unlistened", false, (sender, args) => PlayUnlistenedPodcastEpisodes());
+            playUnlistened.Margin = new Thickness(8, 0, 0, 0);
+            actionRow.Children.Add(playUnlistened);
             var playAllShows = CreateActionPill("▶ Play All Shows", false, (sender, args) => PlayAllDownloadedPodcastEpisodes());
             playAllShows.Margin = new Thickness(8, 0, 0, 0);
             actionRow.Children.Add(playAllShows);
@@ -7169,6 +7172,29 @@ namespace Vesper
             _queueIndex = 0;
             PlayTrackAt(0);
             ShowToast("Playing " + queue.Count + " downloaded episodes in feed order");
+        }
+
+        private void PlayUnlistenedPodcastEpisodes()
+        {
+            if (_selectedPodcast == null)
+            {
+                ShowToast("Choose a podcast show first");
+                return;
+            }
+            var episodes = (_selectedPodcast.Episodes ?? new List<PodcastEpisode>())
+                .Where(x => x != null && !x.IsPlayed && x.IsDownloaded &&
+                    !string.IsNullOrWhiteSpace(x.LocalFilePath) && File.Exists(x.LocalFilePath))
+                .ToList();
+            if (episodes.Count == 0)
+            {
+                ShowToast("No unlistened downloaded episodes are available for this show");
+                return;
+            }
+            var queue = episodes.Select(x => GetOrAddPodcastTrack(x, _selectedPodcast)).ToList();
+            _playQueue = queue;
+            _queueIndex = 0;
+            PlayTrackAt(0);
+            ShowToast("Playing " + queue.Count + " unlistened episodes");
         }
 
         private void PlayAllDownloadedPodcastEpisodes()
