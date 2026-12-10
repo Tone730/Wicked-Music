@@ -47,7 +47,7 @@ Windows technical boundary:
 
 ## 4. Voice changer and microphone effects
 
-Implemented first DSP milestone: Clean bypass, Robot amplitude modulation, Radio filtering/quantization, Monster saturation/filtering, Alien ring modulation, and Echo delay. The window supports selectable input/output devices, start/stop, adjustable input gain, adjustable dry/effect blend, and processed-voice monitoring. The current effects are fixed selectable modes, not a reorderable rack. Windows CI validates compilation, but physical microphone/output behavior and end-to-end latency have not yet been runtime-tested on a Windows device.
+Implemented first DSP milestone: Clean bypass, Robot amplitude modulation, Radio filtering/quantization, Monster saturation/filtering, Alien ring modulation, and Echo delay. The window supports selectable input/output devices, start/stop, adjustable input gain, adjustable dry/effect blend, a live input-level meter, and processed-voice monitoring. The current effects are fixed selectable modes, not a reorderable rack. Windows CI validates compilation, but physical microphone/output behavior and end-to-end latency have not yet been runtime-tested on a Windows device.
 
 Remaining DSP work: true pitch and formant shift; telephone and megaphone voicings; reverb and chorus; noise gate, high-pass filter, EQ, compressor, limiter and noise suppression; reorderable effect chains, bypass/presets, local test recording, level/clipping meters, and clear recording/streaming indicators.
 
