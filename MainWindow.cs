@@ -7008,6 +7008,21 @@ namespace Vesper
             };
         }
 
+        private Track GetOrAddPodcastTrack(PodcastEpisode episode, PodcastSubscription subscription)
+        {
+            string fullPath = Path.GetFullPath(episode.LocalFilePath);
+            var existing = _library.Tracks.FirstOrDefault(x =>
+            {
+                if (x == null || string.IsNullOrWhiteSpace(x.FilePath)) return false;
+                try { return string.Equals(Path.GetFullPath(x.FilePath), fullPath, StringComparison.OrdinalIgnoreCase); }
+                catch { return false; }
+            });
+            if (existing != null) return existing;
+            var track = CreatePodcastTrack(episode, subscription);
+            _library.Tracks.Insert(0, track);
+            return track;
+        }
+
         private void PlaySelectedPodcastEpisode()
         {
             var episode = _podcastEpisodeList == null ? null : _podcastEpisodeList.SelectedItem as PodcastEpisode;
@@ -7017,8 +7032,7 @@ namespace Vesper
                 ShowToast("Download this episode first to play it in Wicked Music");
                 return;
             }
-            var track = CreatePodcastTrack(episode, _selectedPodcast);
-            _library.Tracks.Insert(0, track);
+            var track = GetOrAddPodcastTrack(episode, _selectedPodcast);
             _playQueue = new List<Track> { track };
             _queueIndex = 0;
             PlayTrackAt(0);
@@ -7041,8 +7055,7 @@ namespace Vesper
                 ShowToast("This show has no downloaded episodes yet");
                 return;
             }
-            var queue = episodes.Select(x => CreatePodcastTrack(x, _selectedPodcast)).ToList();
-            foreach (var track in queue) _library.Tracks.Insert(0, track);
+            var queue = episodes.Select(x => GetOrAddPodcastTrack(x, _selectedPodcast)).ToList();
             _playQueue = queue;
             _queueIndex = 0;
             PlayTrackAt(0);
