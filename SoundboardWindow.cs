@@ -9,6 +9,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using Microsoft.Win32;
+using NAudio.Wave;
 
 namespace Vesper
 {
@@ -21,6 +22,7 @@ namespace Vesper
         [DataMember] public string Hotkey { get; set; }
         [DataMember] public string BoardName { get; set; }
         [DataMember] public int? VolumePercent { get; set; }
+        [DataMember] public string Route { get; set; }
     }
 
     [DataContract]
@@ -37,9 +39,12 @@ namespace Vesper
         private static readonly string SoundDir = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Vesper", "Soundboard");
         private static readonly string IndexPath = Path.Combine(SoundDir, "sounds.json");
+        private static readonly string VoiceSettingsPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Vesper", "voice-lab.json");
         private readonly List<SoundboardClip> _clips;
-        private readonly List<MediaPlayer> _players = new List<MediaPlayer>();
-        private readonly Dictionary<MediaPlayer, SoundboardClip> _playerClips = new Dictionary<MediaPlayer, SoundboardClip>();
+        private readonly List<WaveOutEvent> _players = new List<WaveOutEvent>();
+        private readonly Dictionary<WaveOutEvent, SoundboardClip> _playerClips = new Dictionary<WaveOutEvent, SoundboardClip>();
+        private readonly Dictionary<WaveOutEvent, MediaFoundationReader> _playerReaders = new Dictionary<WaveOutEvent, MediaFoundationReader>();
+        private readonly Dictionary<WaveOutEvent, double> _playerBusGains = new Dictionary<WaveOutEvent, double>();
         private readonly StackPanel _clipList;
         private readonly List<string> _boards = new List<string>();
         private ComboBox _boardPicker;
@@ -49,6 +54,25 @@ namespace Vesper
         private SoundboardClip _assigningHotkeyClip;
         private Slider _volume;
         private TextBlock _status;
+
+        [DataContract]
+        private sealed class VoiceRouteSettings
+        {
+            [DataMember] public bool Monitor { get; set; }
+            [DataMember] public string OutputDevice { get; set; }
+            [DataMember] public string StreamDevice { get; set; }
+            [DataMember] public bool StreamEnabled { get; set; }
+            [DataMember] public bool StreamMuted { get; set; }
+            [DataMember] public int MonitorLevelPercent { get; set; }
+            [DataMember] public int StreamLevelPercent { get; set; }
+        }
+
+        private sealed class SoundRoute
+        {
+            public int DeviceNumber;
+            public double Gain;
+            public string Name;
+        }
 
         public SoundboardWindow()
         {
@@ -117,7 +141,7 @@ namespace Vesper
             _volume.ValueChanged += (s, e) =>
             {
                 foreach (var pair in _playerClips.ToArray())
-                    try { pair.Key.Volume = _volume.Value / 100.0 * GetClipVolume(pair.Value) / 100.0; } catch { }
+                    try { pair.Key.Volume = (float)(_volume.Value / 100.0 * GetClipVolume(pair.Value) / 100.0 * (_playerBusGains.ContainsKey(pair.Key) ? _playerBusGains[pair.Key] : 1.0)); } catch { }
             };
             actions.Children.Add(_volume);
             header.Children.Add(actions);
@@ -239,7 +263,8 @@ namespace Vesper
                         Id = Guid.NewGuid().ToString("N"),
                         Name = Path.GetFileNameWithoutExtension(source),
                         FilePath = destination,
-                        BoardName = _currentBoard
+                        BoardName = _currentBoard,
+                        Route = "Both"
                     });
                     added++;
                 }
@@ -260,6 +285,7 @@ namespace Vesper
             {
                 var row = new Grid { Margin = new Thickness(0, 0, 0, 9) };
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -290,11 +316,16 @@ namespace Vesper
                 {
                     clip.VolumePercent = (int)Math.Round(padVolume.Value);
                     foreach (var pair in _playerClips.Where(p => ReferenceEquals(p.Value, clip)).ToArray())
-                        try { pair.Key.Volume = _volume.Value / 100.0 * GetClipVolume(clip) / 100.0; } catch { }
+                        try { pair.Key.Volume = (float)(_volume.Value / 100.0 * GetClipVolume(clip) / 100.0 * (_playerBusGains.ContainsKey(pair.Key) ? _playerBusGains[pair.Key] : 1.0)); } catch { }
                     SaveClips();
                 };
-                Grid.SetColumn(padVolume, 1);
+                Grid.SetColumn(padVolume, 2);
                 row.Children.Add(padVolume);
+
+                var route = new ComboBox { Width = 94, Height = 30, Margin = new Thickness(7, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, ItemsSource = new[] { "Both", "Headphones", "Stream" }, SelectedItem = string.IsNullOrWhiteSpace(clip.Route) ? "Both" : clip.Route, ToolTip = "Choose which audio bus plays this sound" };
+                route.SelectionChanged += (s, e) => { clip.Route = route.SelectedItem as string ?? "Both"; SaveClips(); };
+                Grid.SetColumn(route, 1);
+                row.Children.Add(route);
 
                 var hotkey = MakeButton(string.IsNullOrWhiteSpace(clip.Hotkey) ? "Set key" : "⌨ " + clip.Hotkey, false);
                 hotkey.ToolTip = "Assign a keyboard shortcut for this sound";
@@ -304,13 +335,13 @@ namespace Vesper
                     _status.Text = "Press any key for \"" + clip.Name + "\" (Esc cancels).";
                     Focus();
                 };
-                Grid.SetColumn(hotkey, 2);
+                Grid.SetColumn(hotkey, 3);
                 row.Children.Add(hotkey);
 
                 var play = MakeButton("▶  Play", true);
                 play.Margin = new Thickness(8, 0, 0, 0);
                 play.Click += (s, e) => PlayClip(clip);
-                Grid.SetColumn(play, 3);
+                Grid.SetColumn(play, 4);
                 row.Children.Add(play);
 
                 var remove = MakeButton("Remove", false);
@@ -324,7 +355,7 @@ namespace Vesper
                     RenderClips();
                     _status.Text = "Sound removed.";
                 };
-                Grid.SetColumn(remove, 4);
+                Grid.SetColumn(remove, 5);
                 row.Children.Add(remove);
                 _clipList.Children.Add(row);
             }
@@ -385,50 +416,130 @@ namespace Vesper
             return clip == null || !clip.VolumePercent.HasValue ? 100 : Math.Max(0, Math.Min(100, clip.VolumePercent.Value));
         }
 
+        private VoiceRouteSettings LoadVoiceRouteSettings()
+        {
+            try
+            {
+                if (File.Exists(VoiceSettingsPath))
+                {
+                    using (var stream = File.OpenRead(VoiceSettingsPath))
+                    {
+                        var serializer = new DataContractJsonSerializer(typeof(VoiceRouteSettings));
+                        return serializer.ReadObject(stream) as VoiceRouteSettings;
+                    }
+                }
+            }
+            catch { }
+            return new VoiceRouteSettings { Monitor = true, MonitorLevelPercent = 100, StreamLevelPercent = 100 };
+        }
+
+        private static int FindOutputDevice(string name)
+        {
+            if (string.IsNullOrWhiteSpace(name)) return -1;
+            try
+            {
+                for (int i = 0; i < WaveOut.DeviceCount; i++)
+                    if (string.Equals(WaveOut.GetCapabilities(i).ProductName, name, StringComparison.OrdinalIgnoreCase))
+                        return i;
+            }
+            catch { }
+            return -1;
+        }
+
+        private List<SoundRoute> GetSoundRoutes(SoundboardClip clip, VoiceRouteSettings settings)
+        {
+            var routes = new List<SoundRoute>();
+            string choice = string.IsNullOrWhiteSpace(clip.Route) ? "Both" : clip.Route;
+            bool wantsHeadphones = choice == "Both" || choice == "Headphones";
+            bool wantsStream = choice == "Both" || choice == "Stream";
+            if (wantsHeadphones && settings.Monitor)
+            {
+                routes.Add(new SoundRoute
+                {
+                    DeviceNumber = FindOutputDevice(settings.OutputDevice),
+                    Gain = Math.Max(0, Math.Min(100, settings.MonitorLevelPercent == 0 ? 100 : settings.MonitorLevelPercent)) / 100.0,
+                    Name = "Headphones"
+                });
+            }
+            if (wantsStream && settings.StreamEnabled && !settings.StreamMuted)
+            {
+                int device = FindOutputDevice(settings.StreamDevice);
+                var existing = routes.FirstOrDefault(r => r.DeviceNumber == device);
+                if (existing == null)
+                    routes.Add(new SoundRoute
+                    {
+                        DeviceNumber = device,
+                        Gain = Math.Max(0, Math.Min(100, settings.StreamLevelPercent == 0 ? 100 : settings.StreamLevelPercent)) / 100.0,
+                        Name = "Stream"
+                    });
+            }
+            return routes;
+        }
+
+        private void RemovePlayback(WaveOutEvent player)
+        {
+            if (player == null) return;
+            try { player.Stop(); } catch { }
+            try { player.Dispose(); } catch { }
+            MediaFoundationReader reader;
+            if (_playerReaders.TryGetValue(player, out reader))
+            {
+                try { reader.Dispose(); } catch { }
+                _playerReaders.Remove(player);
+            }
+            _playerClips.Remove(player);
+            _playerBusGains.Remove(player);
+            _players.Remove(player);
+        }
+
         private void PlayClip(SoundboardClip clip)
         {
             if (clip == null || !File.Exists(clip.FilePath)) return;
+            var created = new List<WaveOutEvent>();
             try
             {
-                while (_players.Count >= 12)
+                var settings = LoadVoiceRouteSettings();
+                var routes = GetSoundRoutes(clip, settings);
+                if (routes.Count == 0)
                 {
-                    var oldest = _players[0];
-                    _players.RemoveAt(0);
-                    _playerClips.Remove(oldest);
-                    try { oldest.Stop(); oldest.Close(); } catch { }
+                    _status.Text = "No active output for this pad. Enable its Headphones or Stream route in Voice Lab.";
+                    return;
                 }
-                var player = new MediaPlayer { Volume = _volume.Value / 100.0 * GetClipVolume(clip) / 100.0 };
-                _players.Add(player);
-                _playerClips[player] = clip;
-                player.MediaEnded += (s, e) => Dispatcher.BeginInvoke((Action)(() =>
+
+                while (_players.Count >= 24)
+                    RemovePlayback(_players[0]);
+
+                foreach (var route in routes)
                 {
-                    try { player.Stop(); player.Close(); } catch { }
-                    _players.Remove(player);
-                    _playerClips.Remove(player);
-                    if (_status != null) _status.Text = _players.Count == 0 ? "Ready" : _players.Count + " sound(s) playing";
-                }));
-                player.MediaFailed += (s, e) => Dispatcher.BeginInvoke((Action)(() =>
-                {
-                    try { player.Close(); } catch { }
-                    _players.Remove(player);
-                    _playerClips.Remove(player);
-                    if (_status != null) _status.Text = "Could not play " + clip.Name + ". Check the audio format.";
-                }));
-                player.Open(new Uri(clip.FilePath, UriKind.Absolute));
-                player.Play();
-                _status.Text = "Playing: " + clip.Name + (_players.Count > 1 ? "  •  " + _players.Count + " overlapping" : "");
+                    var reader = new MediaFoundationReader(clip.FilePath);
+                    var player = new WaveOutEvent { DeviceNumber = route.DeviceNumber, DesiredLatency = 90, NumberOfBuffers = 3 };
+                    player.Init(reader);
+                    player.Volume = (float)(_volume.Value / 100.0 * GetClipVolume(clip) / 100.0 * route.Gain);
+                    _players.Add(player);
+                    _playerClips[player] = clip;
+                    _playerReaders[player] = reader;
+                    _playerBusGains[player] = route.Gain;
+                    player.PlaybackStopped += (s, e) => Dispatcher.BeginInvoke((Action)(() =>
+                    {
+                        RemovePlayback(player);
+                        if (_status != null) _status.Text = _players.Count == 0 ? "Ready" : _players.Count + " sound output(s) playing";
+                    }));
+                    created.Add(player);
+                    player.Play();
+                }
+                _status.Text = "Playing: " + clip.Name + " • " + string.Join(" + ", routes.Select(r => r.Name));
             }
-            catch { _status.Text = "Could not play " + clip.Name + "."; }
+            catch (Exception ex)
+            {
+                foreach (var player in created.ToArray()) RemovePlayback(player);
+                _status.Text = "Could not route " + clip.Name + ": " + ex.Message;
+            }
         }
 
         private void StopPlayback()
         {
             foreach (var player in _players.ToArray())
-            {
-                try { player.Stop(); player.Close(); } catch { }
-            }
-            _players.Clear();
-            _playerClips.Clear();
+                RemovePlayback(player);
             if (_status != null) _status.Text = "Ready";
         }
 
