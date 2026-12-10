@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Runtime.Serialization;
@@ -46,9 +47,14 @@ namespace Vesper
         private WaveFileWriter _recordWriter;
         private string _recordPath;
         private Button _recordButton;
+        private ComboBox _profilePicker;
+        private TextBox _profileName;
+        private readonly List<VoiceLabProfile> _profiles = new List<VoiceLabProfile>();
         private bool _loadingSettings;
         private static readonly string SettingsPath = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Vesper", "voice-lab.json");
+        private static readonly string ProfilesPath = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Vesper", "voice-presets.json");
 
         [DataContract]
         private sealed class VoiceLabSettings
@@ -59,6 +65,17 @@ namespace Vesper
             [DataMember] public bool Monitor { get; set; }
             [DataMember] public string InputDevice { get; set; }
             [DataMember] public string OutputDevice { get; set; }
+        }
+
+        [DataContract]
+        private sealed class VoiceLabProfile
+        {
+            [DataMember] public string Name { get; set; }
+            [DataMember] public string Effect { get; set; }
+            [DataMember] public int GainMilli { get; set; }
+            [DataMember] public int MixPercent { get; set; }
+            [DataMember] public bool Monitor { get; set; }
+            [DataMember] public bool FxEnabled { get; set; }
         }
 
         private sealed class AudioDevice
@@ -121,6 +138,23 @@ namespace Vesper
                 SaveSettings();
             };
             root.Children.Add(_effectPicker);
+
+            root.Children.Add(Label("AUDIO PROFILES"));
+            var profileRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 6, 0, 14) };
+            _profilePicker = new ComboBox { Height = 32, Width = 150, Margin = new Thickness(0, 0, 7, 0), Background = Brushes.White, Foreground = Brushes.Black };
+            var applyProfile = new Button { Content = "Load", Padding = new Thickness(12, 6, 12, 6), Margin = new Thickness(0, 0, 6, 0) };
+            applyProfile.Click += (s, e) => ApplySelectedProfile();
+            _profileName = new TextBox { Width = 112, Height = 32, Padding = new Thickness(6, 5, 6, 5), Margin = new Thickness(0, 0, 6, 0), Background = Brushes.White, Foreground = Brushes.Black, ToolTip = "Name for the current audio profile" };
+            var saveProfile = new Button { Content = "Save", Padding = new Thickness(12, 6, 12, 6), Margin = new Thickness(0, 0, 6, 0) };
+            saveProfile.Click += (s, e) => SaveCurrentProfile();
+            var deleteProfile = new Button { Content = "Delete", Padding = new Thickness(12, 6, 12, 6) };
+            deleteProfile.Click += (s, e) => DeleteSelectedProfile();
+            profileRow.Children.Add(_profilePicker);
+            profileRow.Children.Add(applyProfile);
+            profileRow.Children.Add(_profileName);
+            profileRow.Children.Add(saveProfile);
+            profileRow.Children.Add(deleteProfile);
+            root.Children.Add(profileRow);
 
             root.Children.Add(Label("LIVE INPUT LEVEL"));
             _inputLevel = new ProgressBar { Minimum = 0, Maximum = 100, Height = 12, Margin = new Thickness(0, 6, 0, 12), Value = 0 };
@@ -195,7 +229,9 @@ namespace Vesper
             });
             Content = new Border { Child = root, Padding = new Thickness(2), CornerRadius = new CornerRadius(18), BorderThickness = new Thickness(1), BorderBrush = new LinearGradientBrush(Color.FromRgb(70, 220, 255), Color.FromRgb(255, 80, 65), 35), Background = new LinearGradientBrush(Color.FromRgb(24, 29, 45), Color.FromRgb(30, 18, 32), 35) };
             LoadSettings();
-            Closed += (s, e) => { SaveSettings(); _closing = true; Stop(); };
+            LoadProfiles();
+            PreviewKeyDown += HandleDeckShortcut;
+            Closed += (s, e) => { SaveSettings(); SaveProfiles(); _closing = true; Stop(); };
         }
 
         private void LoadSettings()
@@ -233,6 +269,124 @@ namespace Vesper
                 _gainMilli = (int)Math.Round(_gain.Value * 1000.0);
                 _mixPercent = (int)Math.Round(_mix.Value);
                 _loadingSettings = false;
+            }
+        }
+
+        private void LoadProfiles()
+        {
+            try
+            {
+                if (File.Exists(ProfilesPath))
+                {
+                    using (var stream = File.OpenRead(ProfilesPath))
+                    {
+                        var serializer = new DataContractJsonSerializer(typeof(List<VoiceLabProfile>));
+                        var loaded = serializer.ReadObject(stream) as List<VoiceLabProfile>;
+                        if (loaded != null) _profiles.AddRange(loaded.Where(p => p != null && !string.IsNullOrWhiteSpace(p.Name)));
+                    }
+                }
+            }
+            catch { _statusText("Saved audio profiles could not be loaded; existing preferences are unchanged."); }
+            RefreshProfilePicker();
+        }
+
+        private void SaveProfiles()
+        {
+            try
+            {
+                string directory = Path.GetDirectoryName(ProfilesPath);
+                if (!Directory.Exists(directory)) Directory.CreateDirectory(directory);
+                using (var stream = File.Create(ProfilesPath))
+                {
+                    var serializer = new DataContractJsonSerializer(typeof(List<VoiceLabProfile>));
+                    serializer.WriteObject(stream, _profiles);
+                }
+            }
+            catch { _statusText("Could not save audio profiles."); }
+        }
+
+        private void RefreshProfilePicker(string selectName = null)
+        {
+            if (_profilePicker == null) return;
+            _profilePicker.ItemsSource = null;
+            _profilePicker.ItemsSource = _profiles.Select(p => p.Name).ToList();
+            if (!string.IsNullOrWhiteSpace(selectName)) _profilePicker.SelectedItem = _profiles.FirstOrDefault(p => string.Equals(p.Name, selectName, StringComparison.OrdinalIgnoreCase))?.Name;
+            if (_profilePicker.SelectedItem == null && _profilePicker.Items.Count > 0) _profilePicker.SelectedIndex = 0;
+        }
+
+        private void SaveCurrentProfile()
+        {
+            string name = (_profileName.Text ?? string.Empty).Trim();
+            if (string.IsNullOrWhiteSpace(name)) { _statusText("Enter a name for this audio profile."); return; }
+            if (name.Length > 32) name = name.Substring(0, 32);
+            var profile = _profiles.FirstOrDefault(p => string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase));
+            if (profile == null) { profile = new VoiceLabProfile(); _profiles.Add(profile); }
+            profile.Name = name;
+            profile.Effect = _effectPicker.SelectedItem as string ?? "Clean";
+            profile.GainMilli = _gainMilli;
+            profile.MixPercent = _mixPercent;
+            profile.Monitor = _monitor.IsChecked == true;
+            profile.FxEnabled = _fxEnabled;
+            SaveProfiles();
+            RefreshProfilePicker(name);
+            _statusText("Saved audio profile: " + name);
+        }
+
+        private void ApplySelectedProfile()
+        {
+            string name = _profilePicker.SelectedItem as string;
+            var profile = _profiles.FirstOrDefault(p => string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase));
+            if (profile == null) { _statusText("Choose a saved audio profile first."); return; }
+            _loadingSettings = true;
+            try
+            {
+                if (_effectPicker.Items.Contains(profile.Effect)) _effectPicker.SelectedItem = profile.Effect;
+                _gain.Value = Math.Max(_gain.Minimum, Math.Min(_gain.Maximum, profile.GainMilli / 1000.0));
+                _mix.Value = Math.Max(_mix.Minimum, Math.Min(_mix.Maximum, profile.MixPercent));
+                _monitor.IsChecked = profile.Monitor;
+                _fxEnabled = profile.FxEnabled;
+                _selectedEffect = _effectPicker.SelectedItem as string ?? "Clean";
+                _gainMilli = (int)Math.Round(_gain.Value * 1000.0);
+                _mixPercent = (int)Math.Round(_mix.Value);
+                SaveSettings();
+                _statusText("Loaded audio profile: " + profile.Name);
+            }
+            finally { _loadingSettings = false; }
+        }
+
+        private void DeleteSelectedProfile()
+        {
+            string name = _profilePicker.SelectedItem as string;
+            var profile = _profiles.FirstOrDefault(p => string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase));
+            if (profile == null) { _statusText("Choose a saved audio profile to delete."); return; }
+            _profiles.Remove(profile);
+            SaveProfiles();
+            RefreshProfilePicker();
+            _statusText("Deleted audio profile: " + name);
+        }
+
+        // Steam Input can map Deck back buttons to F8/F9/F10. These shortcuts also work on desktop.
+        private void HandleDeckShortcut(object sender, System.Windows.Input.KeyEventArgs e)
+        {
+            if (Keyboard.FocusedElement is TextBox) return;
+            if (e.Key == System.Windows.Input.Key.F8)
+            {
+                _micMuted = !_micMuted;
+                _statusText(_micMuted ? "Microphone muted (F8)." : "Microphone unmuted (F8).");
+                e.Handled = true;
+            }
+            else if (e.Key == System.Windows.Input.Key.F9)
+            {
+                _fxEnabled = !_fxEnabled;
+                _statusText(_fxEnabled ? "Voice effects enabled (F9)." : "Voice effects bypassed (F9).");
+                e.Handled = true;
+            }
+            else if (e.Key == System.Windows.Input.Key.F10)
+            {
+                _monitor.IsChecked = _monitor.IsChecked != true;
+                SaveSettings();
+                _statusText(_monitor.IsChecked == true ? "Microphone monitoring enabled (F10)." : "Microphone monitoring disabled (F10).");
+                e.Handled = true;
             }
         }
 
