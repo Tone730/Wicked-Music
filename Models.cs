@@ -32,6 +32,7 @@ namespace Vesper
         [DataMember] public int TimesPlayed { get; set; }
         [DataMember] public int UserRating { get; set; }
         [DataMember] public string LastPlayedUtc { get; set; }
+        [DataMember] public string VideoFilePath { get; set; }
         public long PlayCount { get; set; }
 
         public string FormattedDuration
