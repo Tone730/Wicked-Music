@@ -97,20 +97,37 @@ internal static class Program
             Task writer = WriteAudioQueueAsync(pipe, queue.Reader, shutdown.Token);
             try
             {
-                while (!shutdown.IsCancellationRequested && !target.HasExited)
+                // A broken client pipe faults the writer. Observe that immediately so the
+                // helper does not remain alive until the captured application exits.
+                while (!shutdown.IsCancellationRequested && !target.HasExited && !writer.IsCompleted)
                     await Task.Delay(100, shutdown.Token);
+
+                if (writer.IsFaulted)
+                    await writer;
             }
             catch (OperationCanceledException) { }
             finally
             {
                 recorder.StopRecording();
                 queue.Writer.TryComplete();
-                try { await writer; } catch (OperationCanceledException) { }
-                await WriteFrameAsync(pipe, 3, JsonSerializer.SerializeToUtf8Bytes(new
+                try { await writer; }
+                catch (OperationCanceledException) { }
+                catch (IOException ex) { Console.Error.WriteLine("Capture client disconnected: " + ex.Message); }
+                catch (Exception ex) { Console.Error.WriteLine("Audio pipe writer stopped: " + ex.Message); }
+
+                // Do not attempt a terminal frame after the client has disconnected.
+                if (pipe.IsConnected)
                 {
-                    status = target.HasExited ? "target-exited" : "stopped",
-                    droppedPackets = Interlocked.Read(ref droppedPackets)
-                }), CancellationToken.None);
+                    try
+                    {
+                        await WriteFrameAsync(pipe, 3, JsonSerializer.SerializeToUtf8Bytes(new
+                        {
+                            status = target.HasExited ? "target-exited" : "stopped",
+                            droppedPackets = Interlocked.Read(ref droppedPackets)
+                        }), CancellationToken.None);
+                    }
+                    catch (IOException ex) { Console.Error.WriteLine("Could not send final capture status: " + ex.Message); }
+                }
             }
             return 0;
         }
