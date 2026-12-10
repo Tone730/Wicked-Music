@@ -204,13 +204,19 @@ namespace Vesper
             _profileName = new TextBox { Width = 112, Height = 32, Padding = new Thickness(6, 5, 6, 5), Margin = new Thickness(0, 0, 6, 0), Background = Brushes.White, Foreground = Brushes.Black, ToolTip = "Name for the current audio profile" };
             var saveProfile = new Button { Content = "Save", Padding = new Thickness(12, 6, 12, 6), Margin = new Thickness(0, 0, 6, 0) };
             saveProfile.Click += (s, e) => SaveCurrentProfile();
-            var deleteProfile = new Button { Content = "Delete", Padding = new Thickness(12, 6, 12, 6) };
+            var deleteProfile = new Button { Content = "Delete", Padding = new Thickness(12, 6, 12, 6), Margin = new Thickness(0, 0, 6, 0) };
             deleteProfile.Click += (s, e) => DeleteSelectedProfile();
+            var exportProfiles = new Button { Content = "Export", Padding = new Thickness(12, 6, 12, 6), Margin = new Thickness(0, 0, 6, 0) };
+            exportProfiles.Click += (s, e) => ExportProfiles();
+            var importProfiles = new Button { Content = "Import", Padding = new Thickness(12, 6, 12, 6) };
+            importProfiles.Click += (s, e) => ImportProfiles();
             profileRow.Children.Add(_profilePicker);
             profileRow.Children.Add(applyProfile);
             profileRow.Children.Add(_profileName);
             profileRow.Children.Add(saveProfile);
             profileRow.Children.Add(deleteProfile);
+            profileRow.Children.Add(exportProfiles);
+            profileRow.Children.Add(importProfiles);
             root.Children.Add(profileRow);
 
             root.Children.Add(Label("LIVE INPUT LEVEL"));
@@ -492,6 +498,85 @@ namespace Vesper
             }
             finally { _loadingSettings = false; }
             SaveSettings();
+        }
+
+        private void ExportProfiles()
+        {
+            if (_profiles.Count == 0) { _statusText("There are no audio profiles to export."); return; }
+            var dialog = new SaveFileDialog
+            {
+                Title = "Export Wicked Voice Lab profiles",
+                Filter = "Wicked audio profiles (*.wicked-audio.json)|*.wicked-audio.json|JSON files (*.json)|*.json",
+                FileName = "Wicked-Voice-Profiles.wicked-audio.json",
+                AddExtension = true,
+                DefaultExt = ".wicked-audio.json"
+            };
+            if (dialog.ShowDialog(this) != true) return;
+            try
+            {
+                using (var stream = File.Create(dialog.FileName))
+                {
+                    var serializer = new DataContractJsonSerializer(typeof(List<VoiceLabProfile>));
+                    serializer.WriteObject(stream, _profiles);
+                }
+                _statusText("Exported " + _profiles.Count + " audio profile(s).");
+            }
+            catch (Exception ex) { _statusText("Profile export failed: " + ex.Message); }
+        }
+
+        private void ImportProfiles()
+        {
+            var dialog = new OpenFileDialog
+            {
+                Title = "Import Wicked Voice Lab profiles",
+                Filter = "Wicked audio profiles (*.wicked-audio.json;*.json)|*.wicked-audio.json;*.json|All files (*.*)|*.*",
+                CheckFileExists = true,
+                Multiselect = false
+            };
+            if (dialog.ShowDialog(this) != true) return;
+            try
+            {
+                List<VoiceLabProfile> imported;
+                using (var stream = File.OpenRead(dialog.FileName))
+                {
+                    var serializer = new DataContractJsonSerializer(typeof(List<VoiceLabProfile>));
+                    imported = serializer.ReadObject(stream) as List<VoiceLabProfile>;
+                }
+                if (imported == null || imported.Count == 0)
+                {
+                    _statusText("The selected file contains no audio profiles.");
+                    return;
+                }
+
+                int added = 0;
+                int updated = 0;
+                foreach (var profile in imported.Where(p => p != null && !string.IsNullOrWhiteSpace(p.Name)))
+                {
+                    profile.Name = profile.Name.Trim();
+                    if (profile.Name.Length > 32) profile.Name = profile.Name.Substring(0, 32);
+                    profile.GainMilli = Math.Max(0, Math.Min(2000, profile.GainMilli));
+                    profile.MixPercent = Math.Max(0, Math.Min(100, profile.MixPercent));
+                    profile.MonitorLevelPercent = Math.Max(0, Math.Min(100, profile.MonitorLevelPercent));
+                    profile.StreamLevelPercent = Math.Max(0, Math.Min(100, profile.StreamLevelPercent));
+                    var existing = _profiles.FirstOrDefault(p => string.Equals(p.Name, profile.Name, StringComparison.OrdinalIgnoreCase));
+                    if (existing == null) { _profiles.Add(profile); added++; }
+                    else
+                    {
+                        int index = _profiles.IndexOf(existing);
+                        _profiles[index] = profile;
+                        updated++;
+                    }
+                }
+                if (added + updated == 0)
+                {
+                    _statusText("No valid named audio profiles were found in that file.");
+                    return;
+                }
+                SaveProfiles();
+                RefreshProfilePicker();
+                _statusText("Imported " + added + " new and updated " + updated + " existing audio profile(s).");
+            }
+            catch (Exception ex) { _statusText("Profile import failed; existing profiles were left unchanged: " + ex.Message); }
         }
 
         private void DeleteSelectedProfile()
