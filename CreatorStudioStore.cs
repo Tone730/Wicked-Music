@@ -1,0 +1,184 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Runtime.Serialization;
+using System.Runtime.Serialization.Json;
+using System.Text;
+
+namespace Vesper
+{
+    [DataContract]
+    public sealed class WickedProfileTag
+    {
+        [DataMember] public string Id { get; set; }
+        [DataMember] public string Text { get; set; }
+        [DataMember] public string Style { get; set; }
+        [DataMember] public string Animation { get; set; }
+        [DataMember] public string Effect { get; set; }
+        [DataMember] public int Speed { get; set; }
+        [DataMember] public bool Enabled { get; set; }
+        public WickedProfileTag()
+        {
+            Id = Guid.NewGuid().ToString("N");
+            Text = "WICKED";
+            Style = "Neon";
+            Animation = "Pulse";
+            Effect = "Glow";
+            Speed = 50;
+            Enabled = true;
+        }
+    }
+
+    [DataContract]
+    public sealed class WickedProfileData
+    {
+        [DataMember] public string DisplayName { get; set; }
+        [DataMember] public string Bio { get; set; }
+        [DataMember] public string Status { get; set; }
+        [DataMember] public string AvatarPath { get; set; }
+        [DataMember] public string BannerPath { get; set; }
+        [DataMember] public string ProfileBackgroundPath { get; set; }
+        [DataMember] public string AvatarFrame { get; set; }
+        [DataMember] public string ProfileTheme { get; set; }
+        [DataMember] public List<WickedProfileTag> Tags { get; set; }
+        [DataMember] public List<string> FeaturedPlaylists { get; set; }
+        [DataMember] public List<string> SavedMediaPaths { get; set; }
+        [DataMember] public string UpdatedUtc { get; set; }
+        public WickedProfileData()
+        {
+            DisplayName = Environment.UserName;
+            Bio = "Welcome to my Wicked Music profile.";
+            Status = "Listening";
+            AvatarFrame = "Neon Ring";
+            ProfileTheme = "Cyberpunk";
+            Tags = new List<WickedProfileTag>();
+            FeaturedPlaylists = new List<string>();
+            SavedMediaPaths = new List<string>();
+        }
+    }
+
+    [DataContract]
+    public sealed class WickedMediaSkin
+    {
+        [DataMember] public string Name { get; set; }
+        [DataMember] public string Background { get; set; }
+        [DataMember] public string Foreground { get; set; }
+        [DataMember] public string Secondary { get; set; }
+        [DataMember] public string Border { get; set; }
+        [DataMember] public string Accent { get; set; }
+        [DataMember] public string Font { get; set; }
+        [DataMember] public string Vfx { get; set; }
+        [DataMember] public int CornerRadius { get; set; }
+        [DataMember] public int Opacity { get; set; }
+    }
+
+    public static class CreatorStudioStore
+    {
+        public static readonly string Root = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Vesper", "CreatorStudio");
+        private static readonly string ProfileFile = Path.Combine(Root, "profile.json");
+        private static readonly string SkinsFile = Path.Combine(Root, "media-skins.json");
+        public static string AssetsDirectory { get { return Path.Combine(Root, "Assets"); } }
+
+        public static WickedProfileData LoadProfile()
+        {
+            try
+            {
+                if (File.Exists(ProfileFile))
+                using (var stream = File.OpenRead(ProfileFile))
+                {
+                    var value = new DataContractJsonSerializer(typeof(WickedProfileData)).ReadObject(stream) as WickedProfileData;
+                    if (value != null)
+                    {
+                        if (value.Tags == null) value.Tags = new List<WickedProfileTag>();
+                        if (value.FeaturedPlaylists == null) value.FeaturedPlaylists = new List<string>();
+                        if (value.SavedMediaPaths == null) value.SavedMediaPaths = new List<string>();
+                        return value;
+                    }
+                }
+            }
+            catch { }
+            return new WickedProfileData();
+        }
+
+        public static void SaveProfile(WickedProfileData profile)
+        {
+            if (profile == null) throw new ArgumentNullException("profile");
+            Directory.CreateDirectory(Root);
+            profile.UpdatedUtc = DateTime.UtcNow.ToString("o");
+            using (var stream = File.Create(ProfileFile))
+                new DataContractJsonSerializer(typeof(WickedProfileData)).WriteObject(stream, profile);
+        }
+
+        public static List<WickedMediaSkin> LoadSkins()
+        {
+            try
+            {
+                if (File.Exists(SkinsFile))
+                using (var stream = File.OpenRead(SkinsFile))
+                {
+                    var values = new DataContractJsonSerializer(typeof(List<WickedMediaSkin>)).ReadObject(stream) as List<WickedMediaSkin>;
+                    if (values != null) return values.Where(IsValidSkin).ToList();
+                }
+            }
+            catch { }
+            return new List<WickedMediaSkin>();
+        }
+
+        public static WickedMediaSkin FindSkin(string name)
+        {
+            return LoadSkins().FirstOrDefault(x => string.Equals(x.Name, name, StringComparison.OrdinalIgnoreCase));
+        }
+
+        public static void SaveSkin(WickedMediaSkin skin)
+        {
+            if (!IsValidSkin(skin)) throw new InvalidDataException("The custom skin is missing a name or valid color values.");
+            var values = LoadSkins();
+            values.RemoveAll(x => string.Equals(x.Name, skin.Name, StringComparison.OrdinalIgnoreCase));
+            values.Add(skin);
+            Directory.CreateDirectory(Root);
+            using (var stream = File.Create(SkinsFile))
+                new DataContractJsonSerializer(typeof(List<WickedMediaSkin>)).WriteObject(stream, values);
+        }
+
+        public static void DeleteSkin(string name)
+        {
+            var values = LoadSkins();
+            values.RemoveAll(x => string.Equals(x.Name, name, StringComparison.OrdinalIgnoreCase));
+            Directory.CreateDirectory(Root);
+            using (var stream = File.Create(SkinsFile))
+                new DataContractJsonSerializer(typeof(List<WickedMediaSkin>)).WriteObject(stream, values);
+        }
+
+        public static string ImportAsset(string sourcePath)
+        {
+            if (string.IsNullOrWhiteSpace(sourcePath) || !File.Exists(sourcePath))
+                throw new FileNotFoundException("Choose an existing media file.");
+            var info = new FileInfo(sourcePath);
+            if (info.Length > 50L * 1024L * 1024L)
+                throw new InvalidDataException("Creator Studio assets are limited to 50 MB per file.");
+            string ext = Path.GetExtension(sourcePath);
+            string safe = new string(Path.GetFileNameWithoutExtension(sourcePath).Where(ch => char.IsLetterOrDigit(ch) || ch == '-' || ch == '_').ToArray());
+            if (string.IsNullOrWhiteSpace(safe)) safe = "asset";
+            Directory.CreateDirectory(AssetsDirectory);
+            string destination = Path.Combine(AssetsDirectory, safe + "_" + Guid.NewGuid().ToString("N").Substring(0, 8) + ext);
+            File.Copy(sourcePath, destination, false);
+            return destination;
+        }
+
+        private static bool IsValidSkin(WickedMediaSkin skin)
+        {
+            if (skin == null || string.IsNullOrWhiteSpace(skin.Name) || skin.Name.Length > 40) return false;
+            return IsHex(skin.Background) && IsHex(skin.Foreground) && IsHex(skin.Secondary) &&
+                IsHex(skin.Border) && IsHex(skin.Accent);
+        }
+
+        private static bool IsHex(string value)
+        {
+            if (string.IsNullOrWhiteSpace(value)) return false;
+            try { var color = System.Windows.Media.ColorConverter.ConvertFromString(value); return color != null; }
+            catch { return false; }
+        }
+    }
+}
