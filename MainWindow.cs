@@ -2791,6 +2791,7 @@ namespace Vesper
             _miniHudSkinFrame.CornerRadius = skin == "Ultra Bar" ? new CornerRadius(999) : new CornerRadius(17);
             _miniHudSkinFrame.Background = new SolidColorBrush(background);
             if (_miniHudRoot != null) _miniHudRoot.Opacity = _settings.MiniHudOpacity;
+            if (_miniArtGlow != null) _miniArtGlow.Visibility = _settings.MiniHudShowArtwork ? Visibility.Visible : Visibility.Collapsed;
             if (_miniCustomBackgroundImage != null)
             {
                 _miniCustomBackgroundImage.Source = null;
@@ -6631,6 +6632,26 @@ namespace Vesper
                 SettingsStore.Save(_settings);
             };
             dispStack.Children.Add(miniOpacitySlider);
+
+            var chkMiniArtwork = new CheckBox
+            {
+                Content = "Show album artwork in MiniHUD",
+                IsChecked = _settings.MiniHudShowArtwork,
+                Margin = new Thickness(0, 0, 0, 10)
+            };
+            chkMiniArtwork.Checked += (s, e) =>
+            {
+                _settings.MiniHudShowArtwork = true;
+                SettingsStore.Save(_settings);
+                ApplyMiniHudSkin();
+            };
+            chkMiniArtwork.Unchecked += (s, e) =>
+            {
+                _settings.MiniHudShowArtwork = false;
+                SettingsStore.Save(_settings);
+                ApplyMiniHudSkin();
+            };
+            dispStack.Children.Add(chkMiniArtwork);
 
             var miniBackgroundWrap = new WrapPanel { Margin = new Thickness(0, 0, 0, 12) };
             var chooseMiniBackground = CreateActionPill("Choose MiniHUD Background", false, (s, e) =>
