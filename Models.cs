@@ -33,6 +33,8 @@ namespace Vesper
         [DataMember] public int DurationSeconds { get; set; }
         [DataMember] public string FilePath { get; set; }
         [DataMember] public string PreviewUrl { get; set; }
+        [DataMember] public string SourceUrl { get; set; }
+        [DataMember] public string SourceProvider { get; set; }
         [DataMember] public string YouTubeId { get; set; }
         [DataMember] public string ArtworkUrl { get; set; }
         [DataMember] public bool IsOnline { get; set; }
@@ -411,6 +413,9 @@ namespace Vesper
         [DataMember(Name = "channel")] public string Channel { get; set; }
         [DataMember(Name = "duration")] public double Duration { get; set; }
         [DataMember(Name = "view_count")] public long ViewCount { get; set; }
+        [DataMember(Name = "webpage_url")] public string WebpageUrl { get; set; }
+        [DataMember(Name = "url")] public string Url { get; set; }
+        [DataMember(Name = "thumbnail")] public string Thumbnail { get; set; }
     }
 
     [DataContract]
@@ -643,7 +648,7 @@ namespace Vesper
                 object poolLock = new object();
 
                 // Query 7 fast providers in parallel (Deezer, iTunes, YouTube Music, YouTube Audio, Invidious, Audius, yt-dlp)
-                var done = new CountdownEvent(7);
+                var done = new CountdownEvent(9);
                 ThreadPool.QueueUserWorkItem(__ =>
                 {
                     try
@@ -717,6 +722,27 @@ namespace Vesper
                     {
                         var dlpHits = SearchViaYtDlp(q);
                         lock (poolLock) { rawPool.AddRange(dlpHits); }
+                    }
+                    catch (Exception ex) { lock (poolLock) { errs.Add(ex.Message); } }
+                    finally { SafeSignal(done); }
+                });
+                ThreadPool.QueueUserWorkItem(__ =>
+                {
+                    try
+                    {
+                        var hits = SearchViaYtDlp(q, "scsearch20:", "SoundCloud", "sc_");
+                        lock (poolLock) { rawPool.AddRange(hits); }
+                    }
+                    catch (Exception ex) { lock (poolLock) { errs.Add(ex.Message); } }
+                    finally { SafeSignal(done); }
+                });
+
+                ThreadPool.QueueUserWorkItem(__ =>
+                {
+                    try
+                    {
+                        var hits = SearchViaYtDlp(q, "bcsearch20:", "Bandcamp", "bc_");
+                        lock (poolLock) { rawPool.AddRange(hits); }
                     }
                     catch (Exception ex) { lock (poolLock) { errs.Add(ex.Message); } }
                     finally { SafeSignal(done); }
@@ -1010,15 +1036,20 @@ namespace Vesper
 
         public static List<Track> SearchViaYtDlp(string query)
         {
+            return SearchViaYtDlp(query, "ytsearch45:", "YouTube Audio", "yt_");
+        }
+
+        private static List<Track> SearchViaYtDlp(string query, string searchPrefix, string sourceName, string idPrefix)
+        {
             var tracks = new List<Track>();
             string ytDlp = StreamCache.ResolveYtDlp();
             if (string.IsNullOrEmpty(ytDlp)) return tracks;
 
-            string safeQuery = query.Replace("\"", " ").Trim();
+            string safeQuery = (query ?? string.Empty).Replace("\"", " ").Trim();
             var psi = new ProcessStartInfo
             {
                 FileName = ytDlp,
-                Arguments = string.Format("--no-warnings --flat-playlist --dump-single-json \"ytsearch45:{0}\"", safeQuery),
+                Arguments = string.Format("--no-warnings --flat-playlist --dump-single-json \"{0}{1}\"", searchPrefix, safeQuery),
                 CreateNoWindow = true,
                 UseShellExecute = false,
                 RedirectStandardOutput = true,
@@ -1042,18 +1073,25 @@ namespace Vesper
                             if (string.IsNullOrEmpty(e.Id) || string.IsNullOrEmpty(e.Title)) continue;
                             int dur = (int)Math.Round(e.Duration);
                             if (dur <= 0 || dur > 14400) continue;
+                            string pageUrl = !string.IsNullOrWhiteSpace(e.WebpageUrl) ? e.WebpageUrl : e.Url;
+                            Uri parsedUri;
+                            if (!Uri.TryCreate(pageUrl, UriKind.Absolute, out parsedUri) ||
+                                (parsedUri.Scheme != Uri.UriSchemeHttp && parsedUri.Scheme != Uri.UriSchemeHttps)) continue;
 
-                            string artist = !string.IsNullOrEmpty(e.Uploader) ? e.Uploader : (!string.IsNullOrEmpty(e.Channel) ? e.Channel : "YouTube");
+                            string artist = !string.IsNullOrEmpty(e.Uploader) ? e.Uploader : (!string.IsNullOrEmpty(e.Channel) ? e.Channel : sourceName);
+                            bool youtube = string.Equals(sourceName, "YouTube Audio", StringComparison.OrdinalIgnoreCase);
                             tracks.Add(new Track
                             {
-                                Id = "yt_" + e.Id,
-                                YouTubeId = e.Id,
+                                Id = idPrefix + e.Id,
+                                YouTubeId = youtube ? e.Id : null,
+                                SourceUrl = youtube ? null : parsedUri.AbsoluteUri,
+                                SourceProvider = sourceName,
                                 Title = e.Title,
                                 Artist = artist.Replace(" - Topic", "").Trim(),
-                                Album = "YouTube Audio",
+                                Album = sourceName,
                                 DurationSeconds = dur,
                                 PlayCount = e.ViewCount,
-                                ArtworkUrl = string.Format("https://i.ytimg.com/vi/{0}/hqdefault.jpg", e.Id),
+                                ArtworkUrl = !string.IsNullOrEmpty(e.Thumbnail) ? e.Thumbnail : (youtube ? string.Format("https://i.ytimg.com/vi/{0}/hqdefault.jpg", e.Id) : null),
                                 IsOnline = true
                             });
                         }
