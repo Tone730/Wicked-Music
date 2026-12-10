@@ -22,6 +22,8 @@ namespace Vesper
         [DataMember] public string Title { get; set; }
         [DataMember] public string Artist { get; set; }
         [DataMember] public string Album { get; set; }
+        [DataMember] public string Genre { get; set; }
+        [DataMember] public string MusicBrainzRecordingId { get; set; }
         [DataMember] public int DurationSeconds { get; set; }
         [DataMember] public string FilePath { get; set; }
         [DataMember] public string PreviewUrl { get; set; }
@@ -317,6 +319,10 @@ namespace Vesper
         [DataMember] public List<string> TrackIds { get; set; }
         [DataMember] public bool IsSystem { get; set; }
         [DataMember] public bool IsFavorite { get; set; }
+        [DataMember] public string SmartRule { get; set; }
+        [DataMember] public string SmartRuleValue { get; set; }
+
+        public bool IsSmart { get { return !string.IsNullOrWhiteSpace(SmartRule); } }
 
         public Playlist()
         {
