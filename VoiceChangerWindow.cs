@@ -64,6 +64,9 @@ namespace Vesper
         private volatile bool _noiseGateEnabled;
         private volatile bool _compressorEnabled;
         private volatile bool _limiterEnabled;
+        private volatile int _gateThresholdMilli = 18;
+        private volatile int _compressorThresholdPercent = 58;
+        private volatile int _compressorRatio = 3;
         private double _limiterGain = 1.0;
         private double _dynamicsEnvelope;
         private double _bleepPhase;
@@ -77,6 +80,9 @@ namespace Vesper
         private CheckBox _noiseGateToggle;
         private CheckBox _compressorToggle;
         private CheckBox _limiterToggle;
+        private Slider _gateThresholdSlider;
+        private Slider _compressorThresholdSlider;
+        private Slider _compressorRatioSlider;
         private readonly List<VoiceLabProfile> _profiles = new List<VoiceLabProfile>();
         private readonly List<RoutedInputChannel> _routedChannels = new List<RoutedInputChannel>();
 
@@ -185,6 +191,9 @@ namespace Vesper
             [DataMember] public bool NoiseGateEnabled { get; set; }
             [DataMember] public bool CompressorEnabled { get; set; }
             [DataMember] public bool LimiterEnabled { get; set; }
+            [DataMember] public int GateThresholdMilli { get; set; }
+            [DataMember] public int CompressorThresholdPercent { get; set; }
+            [DataMember] public int CompressorRatio { get; set; }
             [DataMember] public List<RoutedChannelProfile> RoutedChannels { get; set; }
         }
 
@@ -471,6 +480,28 @@ namespace Vesper
             _limiterToggle.Unchecked += (s, e) => { _limiterEnabled = false; SaveSettings(); };
             liveControls.Children.Add(_limiterToggle);
             root.Children.Add(liveControls);
+
+            root.Children.Add(Label("NOISE GATE THRESHOLD"));
+            _gateThresholdSlider = new Slider { Minimum = 5, Maximum = 100, Value = 18, TickFrequency = 5, Margin = new Thickness(0, 4, 0, 2) };
+            _gateThresholdSlider.ValueChanged += (s, e) => _gateThresholdMilli = (int)Math.Round(e.NewValue);
+            _gateThresholdSlider.LostMouseCapture += (s, e) => SaveSettings();
+            _gateThresholdSlider.LostKeyboardFocus += (s, e) => SaveSettings();
+            root.Children.Add(_gateThresholdSlider);
+            root.Children.Add(new TextBlock { Text = "0.5% quiet-signal threshold                         10%", FontSize = 10, Foreground = Brushes.LightGray });
+
+            root.Children.Add(Label("COMPRESSOR THRESHOLD"));
+            _compressorThresholdSlider = new Slider { Minimum = 20, Maximum = 90, Value = 58, TickFrequency = 5, Margin = new Thickness(0, 4, 0, 2) };
+            _compressorThresholdSlider.ValueChanged += (s, e) => _compressorThresholdPercent = (int)Math.Round(e.NewValue);
+            _compressorThresholdSlider.LostMouseCapture += (s, e) => SaveSettings();
+            _compressorThresholdSlider.LostKeyboardFocus += (s, e) => SaveSettings();
+            root.Children.Add(_compressorThresholdSlider);
+
+            root.Children.Add(Label("COMPRESSOR RATIO"));
+            _compressorRatioSlider = new Slider { Minimum = 2, Maximum = 10, Value = 3, TickFrequency = 1, IsSnapToTickEnabled = true, Margin = new Thickness(0, 4, 0, 2) };
+            _compressorRatioSlider.ValueChanged += (s, e) => _compressorRatio = (int)Math.Round(e.NewValue);
+            _compressorRatioSlider.LostMouseCapture += (s, e) => SaveSettings();
+            _compressorRatioSlider.LostKeyboardFocus += (s, e) => SaveSettings();
+            root.Children.Add(_compressorRatioSlider);
             root.Children.Add(record);
 
             _status = new TextBlock { Text = "Stopped", Margin = new Thickness(0, 16, 0, 0), Foreground = Brushes.LightGreen, TextWrapping = TextWrapping.Wrap };
@@ -567,6 +598,12 @@ namespace Vesper
                             _noiseGateEnabled = settings.NoiseGateEnabled;
                             _compressorEnabled = settings.CompressorEnabled;
                             _limiterEnabled = settings.LimiterEnabled;
+                            _gateThresholdMilli = settings.GateThresholdMilli > 0 ? Math.Max(5, Math.Min(100, settings.GateThresholdMilli)) : 18;
+                            _compressorThresholdPercent = settings.CompressorThresholdPercent > 0 ? Math.Max(20, Math.Min(90, settings.CompressorThresholdPercent)) : 58;
+                            _compressorRatio = settings.CompressorRatio > 0 ? Math.Max(2, Math.Min(10, settings.CompressorRatio)) : 3;
+                            _gateThresholdSlider.Value = _gateThresholdMilli;
+                            _compressorThresholdSlider.Value = _compressorThresholdPercent;
+                            _compressorRatioSlider.Value = _compressorRatio;
                             _noiseGateToggle.IsChecked = _noiseGateEnabled;
                             _compressorToggle.IsChecked = _compressorEnabled;
                             _limiterToggle.IsChecked = _limiterEnabled;
@@ -658,6 +695,9 @@ namespace Vesper
             profile.NoiseGateEnabled = _noiseGateEnabled;
             profile.CompressorEnabled = _compressorEnabled;
             profile.LimiterEnabled = _limiterEnabled;
+            profile.GateThresholdMilli = _gateThresholdMilli;
+            profile.CompressorThresholdPercent = _compressorThresholdPercent;
+            profile.CompressorRatio = _compressorRatio;
             profile.RoutedChannels = GetRoutedChannelSettings();
             SaveProfiles();
             RefreshProfilePicker(name);
@@ -696,6 +736,12 @@ namespace Vesper
                 _noiseGateEnabled = profile.NoiseGateEnabled;
                 _compressorEnabled = profile.CompressorEnabled;
                 _limiterEnabled = profile.LimiterEnabled;
+                _gateThresholdMilli = profile.GateThresholdMilli > 0 ? Math.Max(5, Math.Min(100, profile.GateThresholdMilli)) : 18;
+                _compressorThresholdPercent = profile.CompressorThresholdPercent > 0 ? Math.Max(20, Math.Min(90, profile.CompressorThresholdPercent)) : 58;
+                _compressorRatio = profile.CompressorRatio > 0 ? Math.Max(2, Math.Min(10, profile.CompressorRatio)) : 3;
+                _gateThresholdSlider.Value = _gateThresholdMilli;
+                _compressorThresholdSlider.Value = _compressorThresholdPercent;
+                _compressorRatioSlider.Value = _compressorRatio;
                 _noiseGateToggle.IsChecked = _noiseGateEnabled;
                 _compressorToggle.IsChecked = _compressorEnabled;
                 _limiterToggle.IsChecked = _limiterEnabled;
@@ -773,6 +819,9 @@ namespace Vesper
                     profile.MixPercent = Math.Max(0, Math.Min(100, profile.MixPercent));
                     profile.MonitorLevelPercent = Math.Max(0, Math.Min(100, profile.MonitorLevelPercent));
                     profile.StreamLevelPercent = Math.Max(0, Math.Min(100, profile.StreamLevelPercent));
+                    profile.GateThresholdMilli = profile.GateThresholdMilli > 0 ? Math.Max(5, Math.Min(100, profile.GateThresholdMilli)) : 18;
+                    profile.CompressorThresholdPercent = profile.CompressorThresholdPercent > 0 ? Math.Max(20, Math.Min(90, profile.CompressorThresholdPercent)) : 58;
+                    profile.CompressorRatio = profile.CompressorRatio > 0 ? Math.Max(2, Math.Min(10, profile.CompressorRatio)) : 3;
                     var existing = _profiles.FirstOrDefault(p => string.Equals(p.Name, profile.Name, StringComparison.OrdinalIgnoreCase));
                     if (existing == null) { _profiles.Add(profile); added++; }
                     else
@@ -878,6 +927,9 @@ namespace Vesper
                     NoiseGateEnabled = _noiseGateEnabled,
                     CompressorEnabled = _compressorEnabled,
                     LimiterEnabled = _limiterEnabled,
+                    GateThresholdMilli = _gateThresholdMilli,
+                    CompressorThresholdPercent = _compressorThresholdPercent,
+                    CompressorRatio = _compressorRatio,
                     RoutedChannels = GetRoutedChannelSettings()
                 };
                 using (var stream = File.Create(SettingsPath))
@@ -1256,12 +1308,13 @@ namespace Vesper
                 double absoluteSample = Math.Abs(sample);
                 double envelopeCoefficient = absoluteSample > _dynamicsEnvelope ? 0.22 : 0.0025;
                 _dynamicsEnvelope += envelopeCoefficient * (absoluteSample - _dynamicsEnvelope);
-                if (noiseGate && _dynamicsEnvelope < 0.018) sample *= 0.12;
+                if (noiseGate && _dynamicsEnvelope < _gateThresholdMilli / 1000.0) sample *= 0.12;
                 if (compressor)
                 {
                     double magnitude = Math.Abs(sample);
-                    const double threshold = 0.58;
-                    if (magnitude > threshold) sample = Math.Sign(sample) * (threshold + (magnitude - threshold) / 3.0);
+                    double threshold = _compressorThresholdPercent / 100.0;
+                    double ratio = Math.Max(2, _compressorRatio);
+                    if (magnitude > threshold) sample = Math.Sign(sample) * (threshold + (magnitude - threshold) / ratio);
                 }
                 if (muted || pttBlocked) sample = 0.0;
                 else if (bleeping)
