@@ -1687,7 +1687,8 @@ namespace Vesper
         public static void FetchLyricsAsync(Track track, Action<LyricsResult> onLoaded)
         {
             if (track == null) { onLoaded(null); return; }
-            string key = (track.Artist ?? "") + "::" + (track.Title ?? "");
+            string key = (track.Artist ?? "") + "::" + (track.Title ?? "") + "::" +
+                (string.IsNullOrWhiteSpace(track.FilePath) ? "" : track.FilePath);
             lock (Cache)
             {
                 LyricsResult cached;
