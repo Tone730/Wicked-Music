@@ -6695,6 +6695,11 @@ namespace Vesper
             refresh.Margin = new Thickness(10, 0, 0, 0);
             Grid.SetColumn(refresh, 1);
             selectorRow.Children.Add(refresh);
+            var refreshAll = CreateActionPill("Refresh All Shows", false, (sender, args) => RefreshAllPodcasts());
+            refreshAll.Margin = new Thickness(8, 0, 0, 0);
+            Grid.SetColumn(refreshAll, 2);
+            selectorRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            selectorRow.Children.Add(refreshAll);
             _stageStack.Children.Add(selectorRow);
 
             _podcastStatusText = new TextBlock
@@ -6855,6 +6860,61 @@ namespace Vesper
                     }));
                 }
                 catch (Exception ex) { Dispatcher.BeginInvoke(new Action(() => SetPodcastStatus("Refresh failed: " + ex.Message))); }
+            });
+        }
+
+        private void RefreshAllPodcasts()
+        {
+            var snapshot = _podcastSubscriptions.ToList();
+            if (snapshot.Count == 0) { ShowToast("No podcast subscriptions to refresh"); return; }
+            string selectedUrl = _selectedPodcast == null ? null : _selectedPodcast.FeedUrl;
+            SetPodcastStatus("Refreshing " + snapshot.Count + " podcast feeds...");
+            ThreadPool.QueueUserWorkItem(_ =>
+            {
+                var refreshed = new List<PodcastSubscription>();
+                var failures = new List<string>();
+                foreach (var oldSubscription in snapshot)
+                {
+                    try
+                    {
+                        var fresh = PodcastFeedService.Refresh(oldSubscription.FeedUrl);
+                        var oldEpisodes = oldSubscription.Episodes ?? new List<PodcastEpisode>();
+                        foreach (var episode in fresh.Episodes)
+                        {
+                            var prior = oldEpisodes.FirstOrDefault(x =>
+                                string.Equals(x.Id, episode.Id, StringComparison.Ordinal) ||
+                                string.Equals(x.AudioUrl, episode.AudioUrl, StringComparison.OrdinalIgnoreCase));
+                            if (prior != null && prior.IsDownloaded &&
+                                !string.IsNullOrWhiteSpace(prior.LocalFilePath) && File.Exists(prior.LocalFilePath))
+                            {
+                                episode.LocalFilePath = prior.LocalFilePath;
+                                episode.IsDownloaded = true;
+                            }
+                        }
+                        refreshed.Add(fresh);
+                    }
+                    catch (Exception ex)
+                    {
+                        failures.Add(oldSubscription.Title + ": " + ex.Message);
+                        refreshed.Add(oldSubscription);
+                    }
+                }
+
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    _podcastSubscriptions.Clear();
+                    foreach (var item in refreshed) _podcastSubscriptions.Add(item);
+                    _selectedPodcast = refreshed.FirstOrDefault(x =>
+                        string.Equals(x.FeedUrl, selectedUrl, StringComparison.OrdinalIgnoreCase)) ??
+                        refreshed.FirstOrDefault();
+                    PodcastFeedService.Save(_podcastSubscriptions);
+                    RenderStage(false);
+                    int succeeded = refreshed.Count - failures.Count;
+                    ShowToast("Refreshed " + succeeded + " of " + refreshed.Count +
+                        " shows" + (failures.Count > 0 ? " • " + failures.Count + " failed" : ""));
+                    if (failures.Count > 0)
+                        SetPodcastStatus("Some feeds could not refresh: " + string.Join(" | ", failures.Take(3)));
+                }));
             });
         }
 
