@@ -6,6 +6,7 @@ using System.Net;
 using System.Runtime.Serialization;
 using System.Runtime.Serialization.Json;
 using System.Text;
+using System.Security.Cryptography;
 using System.Xml;
 using System.Xml.Linq;
 
@@ -242,9 +243,20 @@ namespace Vesper
             string extension = Path.GetExtension(new Uri(episode.AudioUrl).AbsolutePath).ToLowerInvariant();
             if (!new[] { ".mp3", ".m4a", ".m4b", ".aac", ".ogg", ".opus", ".wav", ".flac", ".mp4", ".m4v" }.Contains(extension))
                 extension = ".mp3";
-            string safeId = new string((episode.Id ?? episode.AudioUrl).Where(c => char.IsLetterOrDigit(c) || c == '-' || c == '_').Take(48).ToArray());
-            if (safeId.Length == 0) safeId = Guid.NewGuid().ToString("N");
-            string target = Path.Combine(Root, "Downloads", safeId + extension);
+            // Keep already-associated downloads stable, but make new filenames unique
+            // to the actual media URL so different shows with reused GUIDs cannot collide.
+            if (!string.IsNullOrWhiteSpace(episode.LocalFilePath) && File.Exists(episode.LocalFilePath))
+            {
+                episode.IsDownloaded = true;
+                return episode.LocalFilePath;
+            }
+            string safeId = new string((episode.Id ?? "episode").Where(c => char.IsLetterOrDigit(c) || c == '-' || c == '_').Take(36).ToArray());
+            if (safeId.Length == 0) safeId = "episode";
+            string urlHash;
+            using (var sha = SHA256.Create())
+                urlHash = BitConverter.ToString(sha.ComputeHash(Encoding.UTF8.GetBytes(episode.AudioUrl)))
+                    .Replace("-", "").Substring(0, 16).ToLowerInvariant();
+            string target = Path.Combine(Root, "Downloads", safeId + "_" + urlHash + extension);
             if (File.Exists(target))
             {
                 episode.LocalFilePath = target;
