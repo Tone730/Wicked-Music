@@ -23,11 +23,11 @@ Research: PinePods (https://github.com/madeofpendletonwool/PinePods) for broad p
 
 The current soundboard has named boards, local clip import, rename/search, per-clip keyboard shortcuts, up to 12 overlapping WPF MediaPlayer instances, shared volume, and stop-all. Eight original synthesized starter effects are generated locally on first launch. It is not yet a per-pad DSP mixer, global-hotkey service, MIDI/controller surface, or virtual microphone.
 
-Next requirements:
-- Multiple named boards (Gaming, Stream, Voice Chat, Memes, Custom, etc.); create, rename, duplicate, export, import, and delete boards without unexpectedly deleting source audio.
-- Drag-and-drop clip import, folders/categories, search, tags, favorites, configurable pad grids, colors, icons, labels, and board-specific layouts.
-- Per-pad volume, trim, fade-in/out, loop, toggle/hold-to-play, stop, playback priority, and overlapping clip playback with independent mixer channels.
-- Per-board and per-pad hotkeys, optional global shortcuts while the main window is unfocused, stop-all/panic controls, and later MIDI/controller mapping.
+Remaining requirements:
+- Board management: rename, duplicate, export, import, and delete boards without unexpectedly deleting source audio.
+- Drag-and-drop clip import, folders/categories, tags, favorites, configurable pad grids, colors, icons, labels, and board-specific layouts.
+- Per-pad volume, trim, fade-in/out, loop, toggle/hold-to-play, playback priority, and independent mixer-channel gain. Current overlapping clips share one master volume.
+- Global shortcuts while the main window is unfocused, per-board shortcut scopes, panic controls, and later MIDI/controller mapping.
 - Keep user media local and non-destructive. Do not bundle copyrighted meme/music packs; users bring media they are authorized to use.
 
 ## 3. Audio routing and microphone mixer
@@ -75,7 +75,7 @@ Podcast:
 
 1. Stabilize a shared audio-engine abstraction and device enumeration without replacing the existing playback engine all at once.
 2. Build podcast RSS/Atom subscriptions, episode library, streaming/downloads, queue and OPML.
-3. Upgrade soundboard storage to named boards and a multi-channel clip mixer while preserving the existing local clip library.
+3. Expand the existing named-board soundboard with board import/export, pad layouts, per-pad controls, and a dedicated multi-channel mixer while preserving the existing local clip library.
 4. Add selectable headphone monitoring and a virtual-mic output adapter for a user-installed compatible device.
 5. Add low-latency DSP effects, profiles, meters, and push-to-talk/global hotkeys.
 6. Evaluate optional AI voice conversion after classic DSP and routing are stable.
