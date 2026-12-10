@@ -300,8 +300,8 @@ namespace Vesper
                                 string.Equals(d.Name, settings.OutputDevice, StringComparison.OrdinalIgnoreCase));
                             if (input != null) _inputPicker.SelectedItem = input;
                             if (output != null) _outputPicker.SelectedItem = output;
-                            var stream = _streamOutputPicker.Items.OfType<AudioDevice>().FirstOrDefault(d => string.Equals(d.Name, settings.StreamDevice, StringComparison.OrdinalIgnoreCase));
-                            if (stream != null) _streamOutputPicker.SelectedItem = stream;
+                            var streamDeviceMatch = _streamOutputPicker.Items.OfType<AudioDevice>().FirstOrDefault(d => string.Equals(d.Name, settings.StreamDevice, StringComparison.OrdinalIgnoreCase));
+                            if (streamDeviceMatch != null) _streamOutputPicker.SelectedItem = streamDeviceMatch;
                             _monitorLevel.Value = Math.Max(0, Math.Min(100, settings.MonitorLevelPercent == 0 ? 100 : settings.MonitorLevelPercent));
                             _streamLevel.Value = Math.Max(0, Math.Min(100, settings.StreamLevelPercent == 0 ? 100 : settings.StreamLevelPercent));
                             _streamEnabled.IsChecked = settings.StreamEnabled;
