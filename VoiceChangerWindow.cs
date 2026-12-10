@@ -85,7 +85,11 @@ namespace Vesper
             public CheckBox Headphones;
             public CheckBox Stream;
             public WaveInEvent Capture;
-            public int GainPercent { get { return Level == null ? 100 : (int)Math.Round(Level.Value); } }
+            public volatile int GainMilli = 1000;
+            public volatile bool IsMuted;
+            public volatile bool IsSolo;
+            public volatile bool ToHeadphones = true;
+            public volatile bool ToStream = true;
         }
         private bool _loadingSettings;
         private static readonly string SettingsPath = Path.Combine(
@@ -263,12 +267,21 @@ namespace Vesper
                 channel.DevicePicker.SelectedIndex = 0;
                 channelPanel.Children.Add(channel.DevicePicker);
                 channel.Level = new Slider { Minimum = 0, Maximum = 200, Value = 100, TickFrequency = 10, Margin = new Thickness(0, 0, 0, 3) };
+                channel.Level.ValueChanged += (sender, args) => channel.GainMilli = (int)Math.Round(args.NewValue * 10.0);
                 channelPanel.Children.Add(channel.Level);
                 var channelToggles = new WrapPanel();
                 channel.Mute = new CheckBox { Content = "Mute", Foreground = Brushes.White, Margin = new Thickness(0, 0, 12, 0) };
                 channel.Solo = new CheckBox { Content = "Solo", Foreground = Brushes.White, Margin = new Thickness(0, 0, 12, 0) };
                 channel.Headphones = new CheckBox { Content = "Headphones", IsChecked = true, Foreground = Brushes.White, Margin = new Thickness(0, 0, 12, 0) };
                 channel.Stream = new CheckBox { Content = "Stream", IsChecked = true, Foreground = Brushes.White };
+                channel.Mute.Checked += (sender, args) => channel.IsMuted = true;
+                channel.Mute.Unchecked += (sender, args) => channel.IsMuted = false;
+                channel.Solo.Checked += (sender, args) => channel.IsSolo = true;
+                channel.Solo.Unchecked += (sender, args) => channel.IsSolo = false;
+                channel.Headphones.Checked += (sender, args) => channel.ToHeadphones = true;
+                channel.Headphones.Unchecked += (sender, args) => channel.ToHeadphones = false;
+                channel.Stream.Checked += (sender, args) => channel.ToStream = true;
+                channel.Stream.Unchecked += (sender, args) => channel.ToStream = false;
                 channelToggles.Children.Add(channel.Mute);
                 channelToggles.Children.Add(channel.Solo);
                 channelToggles.Children.Add(channel.Headphones);
@@ -881,7 +894,7 @@ namespace Vesper
 
         private bool AnyRoutedChannelSolo()
         {
-            return _routedChannels.Any(channel => channel.Solo != null && channel.Solo.IsChecked == true);
+            return _routedChannels.Any(channel => channel.IsSolo);
         }
 
         private void StartRoutedChannels(int microphoneDeviceIndex)
@@ -922,10 +935,10 @@ namespace Vesper
             var streamTarget = _streamBuffer;
             if (e.BytesRecorded <= 0 || (headphoneTarget == null && streamTarget == null)) return;
             bool soloActive = AnyRoutedChannelSolo();
-            bool audible = channel.Mute.IsChecked != true && (!soloActive || channel.Solo.IsChecked == true);
-            int gainMilli = channel.GainPercent * 10;
-            bool toHeadphones = audible && channel.Headphones.IsChecked == true && _monitorEnabled;
-            bool toStream = audible && channel.Stream.IsChecked == true && _streamRoutingEnabled && !_streamMuted;
+            bool audible = !channel.IsMuted && (!soloActive || channel.IsSolo);
+            int gainMilli = channel.GainMilli;
+            bool toHeadphones = audible && channel.ToHeadphones && _monitorEnabled;
+            bool toStream = audible && channel.ToStream && _streamRoutingEnabled && !_streamMuted;
             if (!toHeadphones && !toStream) return;
             var output = new byte[e.BytesRecorded];
             double gain = gainMilli / 1000.0;
