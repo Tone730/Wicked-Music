@@ -245,7 +245,12 @@ namespace Vesper
             string safeId = new string((episode.Id ?? episode.AudioUrl).Where(c => char.IsLetterOrDigit(c) || c == '-' || c == '_').Take(48).ToArray());
             if (safeId.Length == 0) safeId = Guid.NewGuid().ToString("N");
             string target = Path.Combine(Root, "Downloads", safeId + extension);
-            if (File.Exists(target)) return target;
+            if (File.Exists(target))
+            {
+                episode.LocalFilePath = target;
+                episode.IsDownloaded = true;
+                return target;
+            }
 
             var request = (HttpWebRequest)WebRequest.Create(episode.AudioUrl);
             request.UserAgent = "WickedMusic/1.0";
