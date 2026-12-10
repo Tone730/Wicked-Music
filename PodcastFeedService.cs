@@ -39,6 +39,7 @@ namespace Vesper
         [DataMember] public long FileSizeBytes { get; set; }
         [DataMember] public string LocalFilePath { get; set; }
         [DataMember] public bool IsDownloaded { get; set; }
+        [DataMember] public bool IsPlayed { get; set; }
     }
 
     [DataContract]
