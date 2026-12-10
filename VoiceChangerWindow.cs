@@ -299,6 +299,7 @@ namespace Vesper
             LoadProfiles();
             PreviewKeyDown += HandleDeckShortcut;
             PreviewKeyUp += HandleDeckShortcutKeyUp;
+            Deactivated += (s, e) => { _pushToTalkHeld = false; };
             Closed += (s, e) => { _pushToTalkHeld = false; SaveSettings(); SaveProfiles(); _closing = true; Stop(); };
         }
 
