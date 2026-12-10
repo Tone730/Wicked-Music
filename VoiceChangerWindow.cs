@@ -22,6 +22,9 @@ namespace Vesper
         private readonly ComboBox _effectPicker;
         private ComboBox _streamOutputPicker;
         private CheckBox _streamEnabled;
+        private CheckBox _streamMuteToggle;
+        private ProgressBar _headphoneBusLevel;
+        private ProgressBar _streamBusLevel;
         private Slider _monitorLevel;
         private Slider _streamLevel;
         private readonly Slider _gain;
@@ -49,6 +52,7 @@ namespace Vesper
         private volatile int _streamLevelPercent = 100;
         private volatile bool _streamRoutingEnabled;
         private volatile bool _monitorEnabled = true;
+        private volatile bool _streamMuted;
         private volatile bool _micMuted;
         private volatile bool _bleepActive;
         private volatile bool _fxEnabled = true;
@@ -80,6 +84,7 @@ namespace Vesper
             [DataMember] public int MonitorLevelPercent { get; set; }
             [DataMember] public int StreamLevelPercent { get; set; }
             [DataMember] public bool StreamEnabled { get; set; }
+            [DataMember] public bool StreamMuted { get; set; }
         }
 
         [DataContract]
@@ -95,6 +100,7 @@ namespace Vesper
             [DataMember] public int StreamLevelPercent { get; set; }
             [DataMember] public bool StreamEnabled { get; set; }
             [DataMember] public string StreamDevice { get; set; }
+            [DataMember] public bool StreamMuted { get; set; }
         }
 
         private sealed class AudioDevice
@@ -138,6 +144,10 @@ namespace Vesper
             _streamEnabled.Checked += (s, e) => { _streamRoutingEnabled = true; SaveSettings(); };
             _streamEnabled.Unchecked += (s, e) => { _streamRoutingEnabled = false; SaveSettings(); };
             root.Children.Add(_streamEnabled);
+            _streamMuteToggle = new CheckBox { Content = "Mute stream bus", IsChecked = false, Margin = new Thickness(0, 0, 0, 10), Foreground = Brushes.White };
+            _streamMuteToggle.Checked += (s, e) => { _streamMuted = true; SaveSettings(); };
+            _streamMuteToggle.Unchecked += (s, e) => { _streamMuted = false; SaveSettings(); };
+            root.Children.Add(_streamMuteToggle);
             var refreshDevices = new Button { Content = "↻ Refresh audio devices", Padding = new Thickness(12, 7, 12, 7), Margin = new Thickness(0, -8, 0, 14), HorizontalAlignment = HorizontalAlignment.Left };
             refreshDevices.Click += (s, e) => RefreshDevices();
             root.Children.Add(refreshDevices);
@@ -189,6 +199,12 @@ namespace Vesper
             root.Children.Add(Label("PROCESSED OUTPUT LEVEL"));
             _outputLevel = new ProgressBar { Minimum = 0, Maximum = 100, Height = 12, Margin = new Thickness(0, 6, 0, 12), Value = 0 };
             root.Children.Add(_outputLevel);
+            root.Children.Add(Label("HEADPHONE BUS METER"));
+            _headphoneBusLevel = new ProgressBar { Minimum = 0, Maximum = 100, Height = 10, Margin = new Thickness(0, 5, 0, 10), Value = 0 };
+            root.Children.Add(_headphoneBusLevel);
+            root.Children.Add(Label("STREAM BUS METER"));
+            _streamBusLevel = new ProgressBar { Minimum = 0, Maximum = 100, Height = 10, Margin = new Thickness(0, 5, 0, 12), Value = 0 };
+            root.Children.Add(_streamBusLevel);
 
             root.Children.Add(Label("MICROPHONE GAIN"));
             _gain = new Slider { Minimum = 0, Maximum = 2, Value = 1, TickFrequency = 0.1, IsSnapToTickEnabled = false, Margin = new Thickness(0, 6, 0, 2) };
@@ -306,6 +322,8 @@ namespace Vesper
                             _monitorLevel.Value = Math.Max(0, Math.Min(100, settings.MonitorLevelPercent == 0 ? 100 : settings.MonitorLevelPercent));
                             _streamLevel.Value = Math.Max(0, Math.Min(100, settings.StreamLevelPercent == 0 ? 100 : settings.StreamLevelPercent));
                             _streamEnabled.IsChecked = settings.StreamEnabled;
+                            _streamMuteToggle.IsChecked = settings.StreamMuted;
+                            _streamMuted = settings.StreamMuted;
                         }
                     }
                 }
@@ -319,6 +337,7 @@ namespace Vesper
                 _monitorLevelPercent = (int)Math.Round(_monitorLevel.Value);
                 _streamLevelPercent = (int)Math.Round(_streamLevel.Value);
                 _streamRoutingEnabled = _streamEnabled.IsChecked == true;
+                _streamMuted = _streamMuteToggle.IsChecked == true;
                 _monitorEnabled = _monitor.IsChecked == true;
                 _loadingSettings = false;
             }
@@ -383,6 +402,7 @@ namespace Vesper
             profile.StreamLevelPercent = _streamLevelPercent;
             profile.StreamEnabled = _streamRoutingEnabled;
             profile.StreamDevice = (_streamOutputPicker.SelectedItem as AudioDevice)?.Name;
+            profile.StreamMuted = _streamMuted;
             SaveProfiles();
             RefreshProfilePicker(name);
             _statusText("Saved audio profile: " + name);
@@ -408,6 +428,8 @@ namespace Vesper
                 _streamLevel.Value = Math.Max(0, Math.Min(100, profile.StreamLevelPercent == 0 ? 100 : profile.StreamLevelPercent));
                 _streamRoutingEnabled = profile.StreamEnabled;
                 _streamEnabled.IsChecked = _streamRoutingEnabled;
+                _streamMuted = profile.StreamMuted;
+                _streamMuteToggle.IsChecked = _streamMuted;
                 var streamDevice = _streamOutputPicker.Items.OfType<AudioDevice>().FirstOrDefault(d => string.Equals(d.Name, profile.StreamDevice, StringComparison.OrdinalIgnoreCase));
                 if (streamDevice != null) _streamOutputPicker.SelectedItem = streamDevice;
                 _selectedEffect = _effectPicker.SelectedItem as string ?? "Clean";
@@ -453,6 +475,14 @@ namespace Vesper
                 _statusText(_monitor.IsChecked == true ? "Microphone monitoring enabled (F10)." : "Microphone monitoring disabled (F10).");
                 e.Handled = true;
             }
+            else if (e.Key == System.Windows.Input.Key.F11)
+            {
+                _streamMuted = !_streamMuted;
+                _streamMuteToggle.IsChecked = _streamMuted;
+                SaveSettings();
+                _statusText(_streamMuted ? "Stream bus muted (F11)." : "Stream bus unmuted (F11).");
+                e.Handled = true;
+            }
         }
 
         private void SaveSettings()
@@ -475,7 +505,8 @@ namespace Vesper
                     StreamDevice = (_streamOutputPicker.SelectedItem as AudioDevice)?.Name,
                     MonitorLevelPercent = _monitorLevelPercent,
                     StreamLevelPercent = _streamLevelPercent,
-                    StreamEnabled = _streamEnabled.IsChecked == true
+                    StreamEnabled = _streamEnabled.IsChecked == true,
+                    StreamMuted = _streamMuted
                 };
                 using (var stream = File.Create(SettingsPath))
                 {
@@ -658,6 +689,8 @@ namespace Vesper
             bool bleeping = _bleepActive;
             double peakLevel = 0.0;
             double outputPeakLevel = 0.0;
+            double headphonePeakLevel = 0.0;
+            double streamPeakLevel = 0.0;
 
             for (int i = 0; i + 1 < e.BytesRecorded; i += 2)
             {
@@ -756,6 +789,10 @@ namespace Vesper
                 processed[i] = (byte)(value & 0xff);
                 processed[i + 1] = (byte)((value >> 8) & 0xff);
                 short headphoneValue = (short)(Math.Max(-1.0, Math.Min(1.0, sample * headphoneGain)) * 32767.0);
+                double headphoneMagnitude = Math.Abs(sample * headphoneGain);
+                double streamMagnitude = Math.Abs(sample * streamGain);
+                if (headphoneMagnitude > headphonePeakLevel) headphonePeakLevel = headphoneMagnitude;
+                if (streamMagnitude > streamPeakLevel) streamPeakLevel = streamMagnitude;
                 short streamValue = (short)(Math.Max(-1.0, Math.Min(1.0, sample * streamGain)) * 32767.0);
                 headphoneBytes[i] = (byte)(headphoneValue & 0xff);
                 headphoneBytes[i + 1] = (byte)((headphoneValue >> 8) & 0xff);
@@ -765,7 +802,7 @@ namespace Vesper
             try
             {
                 if (_monitorEnabled) target.AddSamples(headphoneBytes, 0, headphoneBytes.Length);
-                if (_streamRoutingEnabled) streamTarget.AddSamples(streamBytes, 0, streamBytes.Length);
+                if (_streamRoutingEnabled && !_streamMuted) streamTarget.AddSamples(streamBytes, 0, streamBytes.Length);
             }
             catch { }
             try
@@ -782,12 +819,16 @@ namespace Vesper
                 _lastMeterUpdate = now;
                 double meterValue = peakLevel * 100.0;
                 double outputMeterValue = outputPeakLevel * 100.0;
+                double headphoneMeterValue = Math.Min(100.0, headphonePeakLevel * 100.0);
+                double streamMeterValue = Math.Min(100.0, streamPeakLevel * 100.0);
                 Dispatcher.BeginInvoke(new Action(() =>
                 {
                     if (!_closing)
                     {
                         _inputLevel.Value = meterValue;
                         _outputLevel.Value = outputMeterValue;
+                        _headphoneBusLevel.Value = headphoneMeterValue;
+                        _streamBusLevel.Value = streamMeterValue;
                     }
                 }));
             }
