@@ -8105,6 +8105,39 @@ namespace Vesper
             likeItem.Click += (s, e) => ToggleLike(track);
             menu.Items.Add(likeItem);
 
+            var analysisItem = new MenuItem
+            {
+                Header = "Analyze Audio & View Waveform",
+                IsEnabled = !string.IsNullOrWhiteSpace(track.FilePath) && File.Exists(track.FilePath)
+            };
+            analysisItem.Click += (s, e) =>
+            {
+                string localPath = track.FilePath;
+                ShowToast("Analyzing local audio...");
+                Task.Run(() =>
+                {
+                    try
+                    {
+                        var analysis = AudioAnalysisService.Analyze(localPath, 80);
+                        const string levels = " ▁▂▃▄▅▆▇█";
+                        string waveform = string.Concat(analysis.WaveformPeaks.Select(value =>
+                            levels[Math.Max(0, Math.Min(levels.Length - 1, (int)Math.Round(value * (levels.Length - 1))))]));
+                        string report = string.Format(
+                            "FILE: {0}\nDURATION: {1:mm\\:ss}\nSIZE: {2:F2} MB\nDECODED: {3:N0} Hz · {4} channel(s)\nEST. FILE BITRATE: {5:F0} kbps\nPEAK: {6:F1} dBFS\nRMS: {7:F1} dBFS\nCREST FACTOR: {8:F1} dB\n\nWAVEFORM PREVIEW\n{9}\n\nPeak/RMS values are signal measurements, not a subjective quality grade.",
+                            analysis.FileName, analysis.Duration, analysis.FileSizeBytes / (1024.0 * 1024.0),
+                            analysis.SampleRate, analysis.Channels, analysis.EstimatedBitrateKbps,
+                            analysis.PeakDbfs, analysis.RmsDbfs, analysis.CrestFactorDb, waveform);
+                        Dispatcher.BeginInvoke((Action)(() =>
+                            MessageBox.Show(this, report, "Wicked Music Audio Analysis", MessageBoxButton.OK, MessageBoxImage.Information)));
+                    }
+                    catch (Exception ex)
+                    {
+                        Dispatcher.BeginInvoke((Action)(() => ShowToast("Audio analysis failed: " + ex.Message)));
+                    }
+                });
+            };
+            menu.Items.Add(analysisItem);
+
             var editTagsItem = new MenuItem { Header = "Edit Library Tags..." };
             editTagsItem.Click += (s, e) => EditLibraryTags(track);
             menu.Items.Add(editTagsItem);
