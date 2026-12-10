@@ -14,12 +14,12 @@ Keep the current .NET Framework player stable and use a separate, optional Windo
 
 1. The WPF app selects a target process and starts the helper only when process capture is requested.
 2. The helper owns all process-loopback activation, WASAPI capture, and NAudio 3 objects.
-3. The helper sends framed PCM audio plus format/status metadata to the WPF app over a local named pipe. The pipe protocol must include a version, sample rate, channel count, sample format, sequence number, and bounded packet length.
+3. The helper sends framed PCM audio plus status metadata to the WPF app over a local named pipe. The current experimental protocol uses a 4-byte little-endian frame length and a 1-byte frame type, with a bounded maximum frame size; protocol versioning and sequence numbers remain future hardening work.
 4. The WPF app converts the helper stream into its existing mixer format (44.1 kHz, mono PCM16) on a non-UI worker path, then routes it through the existing per-channel buffers and buses.
 5. Stop, helper crash, target process exit, no-audio periods, and Windows versions below the documented minimum must produce clear status and deterministic cleanup.
 6. Ship the helper self-contained if practical so users do not need to install a separate .NET runtime. Keep the helper optional and do not silently install drivers.
 
-This isolates the framework boundary and avoids destabilizing the existing Vesper-derived player. The sidecar, IPC, packaging, and Voice Lab controls have now been added in code. Build and Windows runtime validation remain outstanding.
+This isolates the framework boundary and avoids destabilizing the existing Vesper-derived player. The sidecar, IPC client, Voice Lab process selector/routing controls, and self-contained packaging are implemented. The main app and helper packaging have passed Windows CI on commit 9622526. Windows runtime validation remains outstanding.
 
 ## API behavior and constraints
 
@@ -50,4 +50,4 @@ An isolated `VoiceCaptureHost` project now exists under `VoiceCaptureHost/`. It 
 
 Audio packets are queued through a bounded channel; if the consumer cannot keep up, new packets are dropped rather than blocking the WASAPI callback. The helper reports a dropped-packet total in its terminal status frame.
 
-**Integration status:** experimental helper only. The WPF application does not yet launch it, connect to its pipe, expose process selection, or route its audio into the mixer. The helper still needs successful Windows CI compilation, activation/audio smoke testing on real hardware, process-exit testing, and named-pipe lifecycle testing before it can be called a working application feature. The CI workflow now builds and publishes the helper as a self-contained x64 artifact alongside the main app.
+**Integration status:** experimental end-to-end code path. The WPF application can launch the helper, connect over the named pipe, expose process selection, and route received audio into the existing Voice Lab buses. The Windows CI workflow builds the main app and publishes the helper as a self-contained x64 artifact; commit 9622526 passed both steps. Subsequent IPC hardening adds unexpected-capture-error reporting, truncated-frame rejection, and cancellation-aware connection setup. These are build-tested changes, not Windows runtime validation. Actual helper activation, audio delivery, process-exit behavior, crash recovery, disconnect handling, and device routing still require a real Windows runtime test before this can be called a verified feature.
