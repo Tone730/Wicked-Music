@@ -273,6 +273,7 @@ namespace Vesper
         private sealed class RunningAudioProcess
         {
             public int Id;
+            public long StartTimeUtcTicks;
             public string Name;
             public override string ToString() { return Name + "  (PID " + Id + ")"; }
         }
@@ -1212,7 +1213,8 @@ namespace Vesper
                 {
                     if (process.Id == Process.GetCurrentProcess().Id) continue;
                     string name = process.ProcessName;
-                    _processPicker.Items.Add(new RunningAudioProcess { Id = process.Id, Name = name });
+                    long startTimeUtcTicks = process.StartTime.ToUniversalTime().Ticks;
+                    _processPicker.Items.Add(new RunningAudioProcess { Id = process.Id, StartTimeUtcTicks = startTimeUtcTicks, Name = name });
                 }
                 catch { }
                 finally { process.Dispose(); }
@@ -1245,7 +1247,7 @@ namespace Vesper
             string helperPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "VoiceCaptureHost", "WickedMusic.VoiceCaptureHost.exe");
             try
             {
-                await client.StartAsync(helperPath, target.Id, _processIncludeTree.IsChecked == true, System.Threading.CancellationToken.None);
+                await client.StartAsync(helperPath, target.Id, target.StartTimeUtcTicks, _processIncludeTree.IsChecked == true, System.Threading.CancellationToken.None);
                 if (_capture == null)
                 {
                     if (ReferenceEquals(_processCapture, client)) _processCapture = null;
