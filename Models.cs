@@ -999,7 +999,7 @@ namespace Vesper
                 var parsed = serializer.ReadObject(stream) as ArchiveSearchResponse;
                 var docs = parsed == null || parsed.Response == null || parsed.Response.Docs == null
                     ? new List<ArchiveSearchItem>() : parsed.Response.Docs;
-                foreach (var item in docs.Take(5))
+                foreach (var item in docs.Take(3))
                 {
                     if (item == null || string.IsNullOrWhiteSpace(item.Identifier) ||
                         item.Identifier.Contains("/") || item.Identifier.Contains("\\") ||
@@ -1007,7 +1007,7 @@ namespace Vesper
                     try
                     {
                         string metadataUrl = "https://archive.org/metadata/" + Uri.EscapeDataString(item.Identifier);
-                        var metadataRequest = CreateFastRequest(metadataUrl, 2500);
+                        var metadataRequest = CreateFastRequest(metadataUrl, 1800);
                         using (var metadataResponse = (HttpWebResponse)metadataRequest.GetResponse())
                         using (var metadataStream = metadataResponse.GetResponseStream())
                         {
@@ -1063,8 +1063,7 @@ namespace Vesper
         private static bool IsSupportedArchiveAudio(string name, string format)
         {
             string ext = Path.GetExtension(name ?? string.Empty).ToLowerInvariant();
-            return new[] { ".mp3", ".flac", ".ogg", ".oga", ".opus", ".wav", ".m4a", ".aac" }.Contains(ext) ||
-                (format ?? string.Empty).ToLowerInvariant().Contains("audio");
+            return new[] { ".mp3", ".flac", ".ogg", ".oga", ".opus", ".wav", ".m4a", ".aac" }.Contains(ext);
         }
 
         private static int ArchiveAudioPriority(string name, string format)
