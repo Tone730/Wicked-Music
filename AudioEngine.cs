@@ -965,26 +965,41 @@ namespace Vesper
                     finally { try { done.Signal(); } catch { } }
                 });
             }
-            done.Wait(20000);
-
+            // Never assemble or publish data while any segment worker is still running.
+            if (!done.Wait(20000)) return false;
             if (failed) return false;
-            long written = 0;
-            if (File.Exists(tmpPath)) File.Delete(tmpPath);
-            using (var fs = File.Create(tmpPath))
-            {
-                for (int i = 0; i < segCount; i++)
-                {
-                    if (chunks[i] == null) return false;
-                    fs.Write(chunks[i], 0, chunks[i].Length);
-                    written += chunks[i].Length;
-                }
-            }
-            if (written < bestLen * 0.98) return false;
 
-            // Preserve the previous cache entry until the complete ranged download is ready.
-            if (File.Exists(targetPath)) File.Replace(tmpPath, targetPath, null);
-            else File.Move(tmpPath, targetPath);
-            return true;
+            long written = 0;
+            try
+            {
+                if (File.Exists(tmpPath)) File.Delete(tmpPath);
+                using (var fs = File.Create(tmpPath))
+                {
+                    for (int i = 0; i < segCount; i++)
+                    {
+                        long expectedLength = Math.Min(segSize, bestLen - ((long)i * segSize));
+                        if (chunks[i] == null || chunks[i].LongLength != expectedLength)
+                            throw new InvalidDataException("An audio download segment was incomplete.");
+
+                        fs.Write(chunks[i], 0, chunks[i].Length);
+                        written += chunks[i].Length;
+                    }
+                    fs.Flush();
+                }
+
+                if (written != bestLen)
+                    throw new InvalidDataException("The downloaded audio size did not match the expected size.");
+
+                // Preserve the previous cache entry until the complete ranged download is ready.
+                if (File.Exists(targetPath)) File.Replace(tmpPath, targetPath, null);
+                else File.Move(tmpPath, targetPath);
+                return true;
+            }
+            catch
+            {
+                try { if (File.Exists(tmpPath)) File.Delete(tmpPath); } catch { }
+                return false;
+            }
         }
 
         private static bool TryFastInnertubeDownload(string videoId, string targetPath)
