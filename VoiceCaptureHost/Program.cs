@@ -73,9 +73,9 @@ internal static class Program
 
             long droppedPackets = 0;
             WaveFormat captureFormat = WaveFormat.CreateIeeeFloatWaveFormat(SampleRate, Channels);
-            ProcessLoopbackMode mode = includeTree
-                ? ProcessLoopbackMode.IncludeTargetProcessTree
-                : ProcessLoopbackMode.ExcludeTargetProcessTree;
+            // This helper captures the selected app. ExcludeTargetProcessTree would
+            // capture every other app instead, so only include mode is valid here.
+            ProcessLoopbackMode mode = ProcessLoopbackMode.IncludeTargetProcessTree;
 
             await using WasapiRecorder recorder = await new WasapiRecorderBuilder()
                 .WithProcessLoopback((uint)processId, mode)
@@ -234,7 +234,7 @@ internal static class Program
         }
 
         const string pipePrefix = "WickedMusic.ProcessCapture.";
-        return hasPipe && hasPid && hasStartTime && hasIncludeTree &&
+        return hasPipe && hasPid && hasStartTime && hasIncludeTree && includeTree &&
             pipeName.StartsWith(pipePrefix, StringComparison.Ordinal) &&
             Guid.TryParseExact(pipeName.Substring(pipePrefix.Length), "N", out _);
     }
