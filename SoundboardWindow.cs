@@ -78,6 +78,7 @@ namespace Vesper
         private readonly Dictionary<WaveOutEvent, SoundboardClip> _playerClips = new Dictionary<WaveOutEvent, SoundboardClip>();
         private readonly Dictionary<WaveOutEvent, MediaFoundationReader> _playerReaders = new Dictionary<WaveOutEvent, MediaFoundationReader>();
         private readonly Dictionary<WaveOutEvent, double> _playerBusGains = new Dictionary<WaveOutEvent, double>();
+        private readonly Dictionary<WaveOutEvent, double> _playerVelocityGains = new Dictionary<WaveOutEvent, double>();
         private readonly Dictionary<WaveOutEvent, DateTime> _playbackStartedUtc = new Dictionary<WaveOutEvent, DateTime>();
         private DispatcherTimer _fadeTimer;
         private readonly StackPanel _clipList;
@@ -712,7 +713,8 @@ namespace Vesper
                 var mappedClips = _clips.Where(x => x != null && string.Equals(x.MidiType, type, StringComparison.OrdinalIgnoreCase)
                     && x.MidiChannel == channel && x.MidiNumber == data1
                     && string.Equals(x.BoardName ?? "Default", _currentBoard, StringComparison.OrdinalIgnoreCase)).ToList();
-                foreach (var mappedClip in mappedClips) PlayClip(mappedClip);
+                int triggerVelocity = type == "Note" ? (int)Math.Round(data2 * 100.0 / 127.0) : 100;
+                foreach (var mappedClip in mappedClips) PlayClip(mappedClip, triggerVelocity);
             }));
         }
 
@@ -796,14 +798,17 @@ namespace Vesper
             }
             _playerClips.Remove(player);
             _playerBusGains.Remove(player);
+            _playerVelocityGains.Remove(player);
             _playbackStartedUtc.Remove(player);
             _players.Remove(player);
             if (_players.Count == 0 && _fadeTimer != null) _fadeTimer.Stop();
         }
 
-        private void PlayClip(SoundboardClip clip)
+        private void PlayClip(SoundboardClip clip, int velocityPercent = 100)
         {
             if (clip == null || !File.Exists(clip.FilePath)) return;
+            double velocityGain = Math.Max(0.0, Math.Min(100, velocityPercent)) / 100.0;
+            if (velocityGain <= 0.0) return;
             var created = new List<WaveOutEvent>();
             try
             {
@@ -823,11 +828,12 @@ namespace Vesper
                     var reader = new MediaFoundationReader(clip.FilePath);
                     var player = new WaveOutEvent { DeviceNumber = route.DeviceNumber, DesiredLatency = 90, NumberOfBuffers = 3 };
                     player.Init(reader);
-                    player.Volume = (float)(_volume.Value / 100.0 * GetClipVolume(clip) / 100.0 * route.Gain);
+                    player.Volume = (float)(_volume.Value / 100.0 * GetClipVolume(clip) / 100.0 * route.Gain * velocityGain);
                     _players.Add(player);
                     _playerClips[player] = clip;
                     _playerReaders[player] = reader;
                     _playerBusGains[player] = route.Gain;
+                    _playerVelocityGains[player] = velocityGain;
                     _playbackStartedUtc[player] = DateTime.UtcNow;
                     player.PlaybackStopped += (s, e) => Dispatcher.BeginInvoke((Action)(() =>
                     {
@@ -869,7 +875,8 @@ namespace Vesper
         {
             if (player == null || clip == null) return;
             double busGain = _playerBusGains.ContainsKey(player) ? _playerBusGains[player] : 1.0;
-            double gain = _volume.Value / 100.0 * GetClipVolume(clip) / 100.0 * busGain;
+            double velocityGain = _playerVelocityGains.ContainsKey(player) ? _playerVelocityGains[player] : 1.0;
+            double gain = _volume.Value / 100.0 * GetClipVolume(clip) / 100.0 * busGain * velocityGain;
             double fade = 1.0;
             DateTime started;
             if (clip.FadeInMs > 0 && _playbackStartedUtc.TryGetValue(player, out started))
