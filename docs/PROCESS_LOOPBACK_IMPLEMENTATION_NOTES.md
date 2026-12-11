@@ -74,3 +74,8 @@ The client authenticates the named-pipe server process using the Windows `GetNam
 ## Helper command-line validation
 
 The helper now requires the exact four-argument-pair launch shape used by the WPF client: `--pipe`, `--pid`, `--start-time-ticks`, and `--include-tree`. Each option must appear exactly once, numeric identity values are parsed with invariant culture and must be positive, and the pipe name must match the application's fixed prefix followed by a GUID in `N` format. Unknown, duplicate, missing, malformed, or extra arguments are rejected before the helper creates a pipe or starts capture. This is build-tested hardening; Windows runtime behavior remains unverified.
+
+
+## Reader-completion cleanup
+
+The .NET Framework client now treats reader completion as the end of the capture session. If the pipe reaches EOF or the reader exits after a malformed frame or I/O failure, the client atomically detaches that session's pipe, helper process, and cancellation source, then closes the pipe and terminates/reaps the helper. If the UI has already stopped or disposed the session, the reader's cleanup sees that ownership has moved and does not double-dispose resources. This prevents a helper from continuing to capture and fill its bounded queue after the client has stopped consuming. CI build validation is required; actual Windows disconnect and device behavior remains untested.
