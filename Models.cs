@@ -50,6 +50,7 @@ namespace Vesper
         {
             get
             {
+                if (IsLiveStream) return "LIVE";
                 int mins = Math.Max(0, DurationSeconds) / 60;
                 int secs = Math.Max(0, DurationSeconds) % 60;
                 return string.Format("{0}:{1:D2}", mins, secs);
@@ -61,6 +62,7 @@ namespace Vesper
             get
             {
                 if (!IsOnline) return "LOCAL";
+                if (IsLiveStream) return "RADIO";
                 if (!string.IsNullOrEmpty(YouTubeId)) return "YT MUSIC";
                 if (PlayCount >= 1000000) return string.Format("{0:F1}M", PlayCount / 1000000.0);
                 if (PlayCount >= 1000) return string.Format("{0:F1}K", PlayCount / 1000.0);
