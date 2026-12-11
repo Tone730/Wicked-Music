@@ -1083,37 +1083,93 @@ namespace Vesper
             string safeId = string.IsNullOrWhiteSpace(track.Id) ? Guid.NewGuid().ToString("N") : track.Id;
             foreach (char ch in Path.GetInvalidFileNameChars()) safeId = safeId.Replace(ch, '_');
             string prefix = Path.Combine(CacheDir, "src_" + safeId);
-            string existing = Directory.GetFiles(CacheDir, "src_" + safeId + ".*").FirstOrDefault(p => !p.EndsWith(".part", StringComparison.OrdinalIgnoreCase));
-            if (!string.IsNullOrEmpty(existing) && new FileInfo(existing).Length > 4096) return existing;
+            string downloadKey = "external_" + safeId;
 
-            string outputTemplate = prefix + ".%(ext)s";
-            string safeUrl = uri.AbsoluteUri.Replace("\"", "");
-            var psi = new ProcessStartInfo
+            lock (ActiveDownloads)
             {
-                FileName = ytDlp,
-                Arguments = string.Format("--no-config --quiet --no-progress --no-warnings --no-playlist --no-part --socket-timeout 12 -f \"bestaudio[ext=m4a]/bestaudio[ext=mp3]\" -o \"{0}\" \"{1}\"", outputTemplate, safeUrl),
-                CreateNoWindow = true,
-                UseShellExecute = false,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true
-            };
-            using (var proc = Process.Start(psi))
-            {
-                proc.StandardOutput.ReadToEnd();
-                string error = proc.StandardError.ReadToEnd();
-                if (!proc.WaitForExit(45000))
+                while (ActiveDownloads.Contains(downloadKey))
+                    Monitor.Wait(ActiveDownloads, 250);
+
+                string cached = Directory.GetFiles(CacheDir, "src_" + safeId + ".*")
+                    .FirstOrDefault(p => !p.EndsWith(".part", StringComparison.OrdinalIgnoreCase) &&
+                                         !p.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase) &&
+                                         new FileInfo(p).Length > 4096);
+                if (!string.IsNullOrEmpty(cached))
                 {
-                    try { proc.Kill(); } catch { }
-                    throw new TimeoutException("External audio download timed out.");
+                    try { File.SetLastWriteTimeUtc(cached, DateTime.UtcNow); } catch { }
+                    return cached;
                 }
-                if (proc.ExitCode != 0)
-                    throw new InvalidOperationException(string.IsNullOrWhiteSpace(error) ? "The source could not provide a downloadable audio stream." : error.Trim());
+                ActiveDownloads.Add(downloadKey);
             }
-            string downloaded = Directory.GetFiles(CacheDir, "src_" + safeId + ".*").FirstOrDefault(p => !p.EndsWith(".part", StringComparison.OrdinalIgnoreCase));
-            if (string.IsNullOrEmpty(downloaded) || new FileInfo(downloaded).Length <= 4096)
-                throw new InvalidOperationException("The source returned no playable audio file.");
-            TrimCacheToMaxSize();
-            return downloaded;
+
+            string tempBase = prefix + "." + Guid.NewGuid().ToString("N") + ".download";
+            string outputTemplate = tempBase + ".%(ext)s";
+            try
+            {
+                string safeUrl = uri.AbsoluteUri.Replace("\"", "");
+                var psi = new ProcessStartInfo
+                {
+                    FileName = ytDlp,
+                    Arguments = string.Format("--no-config --quiet --no-progress --no-warnings --no-playlist --no-part --socket-timeout 12 -f \"bestaudio[ext=m4a]/bestaudio[ext=mp3]\" -o \"{0}\" \"{1}\"", outputTemplate, safeUrl),
+                    CreateNoWindow = true,
+                    UseShellExecute = false,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true
+                };
+
+                using (var proc = Process.Start(psi))
+                {
+                    if (proc == null) throw new InvalidOperationException("Could not start yt-dlp.");
+                    if (!proc.WaitForExit(45000))
+                    {
+                        try { proc.Kill(); } catch { }
+                        try { proc.WaitForExit(5000); } catch { }
+                        throw new TimeoutException("External audio download timed out.");
+                    }
+
+                    string error = proc.StandardError.ReadToEnd();
+                    proc.StandardOutput.ReadToEnd();
+                    if (proc.ExitCode != 0)
+                        throw new InvalidOperationException(string.IsNullOrWhiteSpace(error) ? "The source could not provide a downloadable audio stream." : error.Trim());
+                }
+
+                string downloaded = Directory.GetFiles(CacheDir, Path.GetFileName(tempBase) + ".*")
+                    .FirstOrDefault(p => !p.EndsWith(".part", StringComparison.OrdinalIgnoreCase));
+                if (string.IsNullOrEmpty(downloaded) || !File.Exists(downloaded) ||
+                    new FileInfo(downloaded).Length <= 4096)
+                    throw new InvalidDataException("The source returned no complete playable audio file.");
+
+                string extension = Path.GetExtension(downloaded);
+                if (string.IsNullOrWhiteSpace(extension) || extension.Length > 10)
+                    throw new InvalidDataException("The source returned an unsupported audio filename.");
+                string targetPath = prefix + extension;
+
+                // Publish only a validated download; keep the previous cache entry until replacement succeeds.
+                if (File.Exists(targetPath)) File.Replace(downloaded, targetPath, null);
+                else File.Move(downloaded, targetPath);
+
+                foreach (string stale in Directory.GetFiles(CacheDir, "src_" + safeId + ".*"))
+                {
+                    if (string.Equals(stale, targetPath, StringComparison.OrdinalIgnoreCase)) continue;
+                    try { File.Delete(stale); } catch { }
+                }
+
+                try { File.SetLastWriteTimeUtc(targetPath, DateTime.UtcNow); } catch { }
+                TrimCacheToMaxSize();
+                return targetPath;
+            }
+            finally
+            {
+                foreach (string leftover in Directory.GetFiles(CacheDir, Path.GetFileName(tempBase) + ".*"))
+                {
+                    try { File.Delete(leftover); } catch { }
+                }
+                lock (ActiveDownloads)
+                {
+                    ActiveDownloads.Remove(downloadKey);
+                    Monitor.PulseAll(ActiveDownloads);
+                }
+            }
         }
 
         public static string DownloadTrackToCache(Track track, Action<int> onProgress = null)
