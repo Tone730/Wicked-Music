@@ -59,7 +59,9 @@ namespace Vesper
             if (string.IsNullOrEmpty(appId)) return;
             string title = track == null ? string.Empty : (track.Title ?? "Unknown track");
             string artist = track == null ? string.Empty : (track.Artist ?? "Unknown artist");
-            string stateKey = appId + "|" + title + "|" + artist + "|" + isPlaying;
+            string artwork = GetPublicArtworkUrl(track == null ? null : track.ArtworkUrl);
+            string album = track == null ? string.Empty : (track.Album ?? string.Empty);
+            string stateKey = appId + "|" + title + "|" + artist + "|" + album + "|" + artwork + "|" + isPlaying;
             int generation;
             lock (Gate)
             {
@@ -77,6 +79,17 @@ namespace Vesper
             int generation;
             lock (Gate) { _lastState = string.Empty; generation = ++_generation; }
             ThreadPool.QueueUserWorkItem(_ => Publish(appId, null, false, generation));
+        }
+
+
+        private static string GetPublicArtworkUrl(string value)
+        {
+            if (string.IsNullOrWhiteSpace(value) || value.Length > 300) return null;
+            Uri uri;
+            if (!Uri.TryCreate(value.Trim(), UriKind.Absolute, out uri)) return null;
+            if (!string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)) return null;
+            if (string.IsNullOrWhiteSpace(uri.Host) || !string.IsNullOrEmpty(uri.UserInfo)) return null;
+            return uri.AbsoluteUri;
         }
 
         private static string ReadApplicationId()
@@ -102,9 +115,13 @@ namespace Vesper
             string activity = "null";
             if (track != null)
             {
-                activity = "{\"details\":\"" + Escape(track.Title ?? "Unknown track") +
+                activity = "{\"type\":2,\"details\":\"" + Escape(track.Title ?? "Unknown track") +
                     "\",\"state\":\"" + Escape((track.Artist ?? "Unknown artist") + (isPlaying ? " • Playing" : " • Paused")) +
-                    "\",\"instance\":false}";
+                    "\",";
+                if (!string.IsNullOrWhiteSpace(artwork))
+                    activity += "\"assets\":{\"large_image\":\"" + Escape(artwork) +
+                        "\",\"large_text\":\"" + Escape(string.IsNullOrWhiteSpace(album) ? (track.Title ?? "Album artwork") : album) + "\"},";
+                activity += "\"instance\":false}";
             }
             string payload = "{\"cmd\":\"SET_ACTIVITY\",\"args\":{\"pid\":" +
                 Process.GetCurrentProcess().Id + ",\"activity\":" + activity +
