@@ -1153,6 +1153,7 @@ var name = new TextBox
                     }
 
                     long totalBytes = 0;
+                    long copiedTotalBytes = 0;
                     var pending = new List<SoundboardClip>();
                     foreach (var item in manifest.Clips)
                     {
@@ -1173,10 +1174,26 @@ var name = new TextBox
                             throw new InvalidDataException("The soundboard archive exceeds the 500 MB import limit.");
 
                         string destination = Path.Combine(SoundDir, Guid.NewGuid().ToString("N") + ext);
+                        // Track the destination before copying so a failed/oversized entry is cleaned up.
+                        createdFiles.Add(destination);
+                        long copiedBytes = 0;
+                        byte[] buffer = new byte[81920];
                         using (var input = entry.Open())
                         using (var output = new FileStream(destination, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-                            input.CopyTo(output);
-                        createdFiles.Add(destination);
+                        {
+                            int read;
+                            while ((read = input.Read(buffer, 0, buffer.Length)) > 0)
+                            {
+                                copiedBytes += read;
+                                copiedTotalBytes += read;
+                                if (copiedBytes > 100L * 1024L * 1024L ||
+                                    copiedTotalBytes > 500L * 1024L * 1024L)
+                                    throw new InvalidDataException("The decompressed soundboard audio exceeds the import size limit.");
+                                output.Write(buffer, 0, read);
+                            }
+                        }
+                        if (copiedBytes != entry.Length)
+                            throw new InvalidDataException("An audio entry's extracted size does not match its archive metadata.");
                         string cleanName = string.IsNullOrWhiteSpace(item.Name) ? Path.GetFileNameWithoutExtension(entryName) : item.Name.Trim();
                         if (cleanName.Length > 80) cleanName = cleanName.Substring(0, 80);
                         string route = item.Route == "Headphones" || item.Route == "Stream" ? item.Route : "Both";
