@@ -14,14 +14,17 @@ Wicked Music keeps its local library first. Search providers are independent bes
 | Audius | Public search/trending API | Uses Audius track stream endpoint for streamable tracks. |
 | YouTube via yt-dlp | Optional local yt-dlp search | Requires yt-dlp installed and an extractable public result. |
 | SoundCloud via yt-dlp | Added provider using yt-dlp's `scsearch` prefix | Requires yt-dlp installed; selected public track is resolved/downloaded through yt-dlp. |
+| Radio Browser | Public directory station search | Live station URL is opened directly by WPF MediaPlayer; not cached as a finite file. Live stations do not support seek or offline stem separation. |
+| Internet Archive audio | Advanced Search + per-item metadata lookup | Only audio files with Public Domain, CC0, CC BY, CC BY-SA, or CC BY-ND metadata are surfaced. Stream/download remains subject to item terms and metadata accuracy. |
 
-The SoundCloud and external-source download path validates HTTP/HTTPS URLs, uses a per-track cache entry, rejects missing/empty output, and does not attempt to bypass paywalls or DRM. Provider terms and creator permissions still apply. Search results and extraction can fail when upstream sites change.
+The SoundCloud and external-source download path validates HTTP/HTTPS URLs, uses a per-track cache entry, rejects missing/empty output, and does not attempt to bypass paywalls or DRM. Live radio is handled as a direct stream and never sent through the finite-file download cache. Provider terms and creator permissions still apply. Search results and extraction can fail when upstream sites change.
 
 ## Candidate additions
 
-- **Internet Archive audio:** use advanced search and metadata endpoints; only expose files whose item metadata and license/rights information permit the intended use. Do not assume every upload is public domain.
-- **Radio Browser:** add a browsable internet-radio directory with user favorites and direct stream URLs; station metadata and stream availability need refresh/fallback behavior.
-- **Podcast RSS/Atom:** publisher-provided enclosures, offline downloads, progress and OPML import/export. Covered by the podcast roadmap.
+- **Internet Archive audio:** integrated using advanced search and per-item metadata. Results are limited to files carrying Public Domain, CC0, CC BY, CC BY-SA, or CC BY-ND signals; this conservative metadata filter is not a legal review.
+- **Radio Browser:** integrated station search and direct live stream playback. Directory metadata and individual station uptime are not guaranteed; stations can disappear or reject playback.
+- **Podcast directory:** integrated Apple public podcast catalog search to discover RSS feed URLs and subscribe. RSS/Atom remains the playback/download source; catalog entries are discovery metadata, not a proprietary paid podcast stream.
+- **Podcast RSS/Atom:** publisher-provided enclosures, offline downloads, listened state and OPML import/export are integrated.
 - **Subsonic-compatible servers:** optional user-configured Navidrome, Airsonic, or Gonic server connections; user supplies server URL and credentials locally.
 - **Jellyfin:** separate user-authorized server integration; do not conflate it with the Subsonic API.
 - **Jamendo:** possible catalog integration subject to a registered client ID and the provider's applicable usage terms.
