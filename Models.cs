@@ -38,6 +38,7 @@ namespace Vesper
         [DataMember] public string YouTubeId { get; set; }
         [DataMember] public string ArtworkUrl { get; set; }
         [DataMember] public bool IsOnline { get; set; }
+        [DataMember] public bool IsLiveStream { get; set; }
         [DataMember] public bool IsLiked { get; set; }
         [DataMember] public int TimesPlayed { get; set; }
         [DataMember] public int UserRating { get; set; }
@@ -675,8 +676,8 @@ namespace Vesper
                 var errs = new List<string>();
                 object poolLock = new object();
 
-                // Query 7 fast providers in parallel (Deezer, iTunes, YouTube Music, YouTube Audio, Invidious, Audius, yt-dlp)
-                var done = new CountdownEvent(8);
+                // Independent providers run in parallel; failures are isolated per source.
+                var done = new CountdownEvent(9);
                 ThreadPool.QueueUserWorkItem(__ =>
                 {
                     try
@@ -762,6 +763,18 @@ namespace Vesper
                         lock (poolLock) { rawPool.AddRange(hits); }
                     }
                     catch (Exception ex) { lock (poolLock) { errs.Add(ex.Message); } }
+                    finally { SafeSignal(done); }
+                });
+
+
+                ThreadPool.QueueUserWorkItem(__ =>
+                {
+                    try
+                    {
+                        var hits = SearchRadioBrowser(q);
+                        lock (poolLock) { rawPool.AddRange(hits); }
+                    }
+                    catch (Exception ex) { lock (poolLock) { errs.Add("Radio Browser: " + ex.Message); } }
                     finally { SafeSignal(done); }
                 });
 
@@ -895,6 +908,65 @@ namespace Vesper
                 return vid;
             }
             catch { return null; }
+        }
+
+
+        private static List<Track> SearchRadioBrowser(string query)
+        {
+            var tracks = new List<Track>();
+            string url = "https://de1.api.radio-browser.info/json/stations/search?name=" +
+                Uri.EscapeDataString(query) + "&hidebroken=true&limit=20&order=clickcount&reverse=true";
+            var req = CreateFastRequest(url, 6000);
+            req.UserAgent = "WickedMusic/2.1 (internet radio directory)";
+            using (var response = (HttpWebResponse)req.GetResponse())
+            using (var stream = response.GetResponseStream())
+            {
+                var serializer = new DataContractJsonSerializer(typeof(List<RadioBrowserStation>));
+                var stations = serializer.ReadObject(stream) as List<RadioBrowserStation>;
+                if (stations == null) return tracks;
+                foreach (var station in stations)
+                {
+                    if (station == null || string.IsNullOrWhiteSpace(station.Name)) continue;
+                    Uri streamUri;
+                    string streamUrl = station.UrlResolved ?? station.Url;
+                    if (!Uri.TryCreate(streamUrl, UriKind.Absolute, out streamUri) ||
+                        (streamUri.Scheme != Uri.UriSchemeHttp && streamUri.Scheme != Uri.UriSchemeHttps))
+                        continue;
+                    string country = station.Country ?? string.Empty;
+                    string tags = station.Tags ?? string.Empty;
+                    string codec = station.Codec ?? "Live";
+                    tracks.Add(new Track
+                    {
+                        Id = "radio_" + (station.StationUuid ?? Guid.NewGuid().ToString("N")),
+                        Title = station.Name.Trim(),
+                        Artist = string.IsNullOrWhiteSpace(country) ? "Internet Radio" : country,
+                        Album = "Live Radio • " + codec + (string.IsNullOrWhiteSpace(tags) ? string.Empty : " • " + tags),
+                        Genre = tags,
+                        DurationSeconds = 0,
+                        SourceUrl = streamUri.AbsoluteUri,
+                        SourceProvider = "Radio Browser",
+                        ArtworkUrl = station.Favicon,
+                        PlayCount = station.ClickCount,
+                        IsOnline = true,
+                        IsLiveStream = true
+                    });
+                }
+            }
+            return tracks;
+        }
+
+        [DataContract]
+        private sealed class RadioBrowserStation
+        {
+            [DataMember(Name = "stationuuid")] public string StationUuid { get; set; }
+            [DataMember(Name = "name")] public string Name { get; set; }
+            [DataMember(Name = "url")] public string Url { get; set; }
+            [DataMember(Name = "url_resolved")] public string UrlResolved { get; set; }
+            [DataMember(Name = "favicon")] public string Favicon { get; set; }
+            [DataMember(Name = "country")] public string Country { get; set; }
+            [DataMember(Name = "tags")] public string Tags { get; set; }
+            [DataMember(Name = "codec")] public string Codec { get; set; }
+            [DataMember(Name = "clickcount")] public long ClickCount { get; set; }
         }
 
         private static List<Track> SearchDeezer(string query)
