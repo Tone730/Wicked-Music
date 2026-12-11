@@ -184,8 +184,8 @@ namespace Vesper
 
         public void LoadAndPlayAsync(Track track, StemMode stemMode = StemMode.Original, double resumeSeconds = 0)
         {
-            int gen = Interlocked.Increment(ref _loadGeneration);
             StopAndClose();
+            int gen = Interlocked.Increment(ref _loadGeneration);
             _activeStemMode = stemMode;
             _pendingSeekSeconds = Math.Max(0, resumeSeconds);
             if (track == null) return;
@@ -437,6 +437,9 @@ namespace Vesper
 
         public void StopAndClose()
         {
+            // Invalidate any background load before closing the player so a completed
+            // download cannot unexpectedly start playback after Stop or Dispose.
+            Interlocked.Increment(ref _loadGeneration);
             _seekHoldUntilUtc = DateTime.MinValue;
             _isPlaying = false;
             _isLoading = false;
