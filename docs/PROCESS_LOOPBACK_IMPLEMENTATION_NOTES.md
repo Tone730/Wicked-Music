@@ -79,3 +79,8 @@ The helper now requires the exact four-argument-pair launch shape used by the WP
 ## Reader-completion cleanup
 
 The .NET Framework client now treats reader completion as the end of the capture session. If the pipe reaches EOF or the reader exits after a malformed frame or I/O failure, the client atomically detaches that session's pipe, helper process, and cancellation source, then closes the pipe and terminates/reaps the helper. If the UI has already stopped or disposed the session, the reader's cleanup sees that ownership has moved and does not double-dispose resources. This prevents a helper from continuing to capture and fill its bounded queue after the client has stopped consuming. CI build validation is required; actual Windows disconnect and device behavior remains untested.
+
+
+## Terminal status reporting
+
+The WPF IPC client now parses terminal status frames as structured JSON instead of displaying raw JSON in the Voice Lab status line. It validates the status name and non-negative dropped-packet count, then translates normal stop, target-process exit, and capture error outcomes into readable messages. An error status without an error message and unknown terminal status values are rejected as malformed protocol data. The helper's terminal dropped-packet total is included in the user-facing message. This improves diagnostics but does not replace Windows runtime validation.
