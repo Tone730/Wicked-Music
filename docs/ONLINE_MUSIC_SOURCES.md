@@ -14,6 +14,7 @@ Wicked Music keeps its local library first. Search providers are independent bes
 | Audius | Public search/trending API | Uses Audius track stream endpoint for streamable tracks. |
 | YouTube via yt-dlp | Optional local yt-dlp search | Requires yt-dlp installed and an extractable public result. |
 | SoundCloud via yt-dlp | Added provider using yt-dlp's `scsearch` prefix | Requires yt-dlp installed; selected public track is resolved/downloaded through yt-dlp. |
+| Jamendo | Optional public catalog search using a user-supplied developer Client ID | Only tracks whose API response allows downloads and supplies a Creative Commons license URL are offered; audio is cached through the existing external-source path. |
 | Radio Browser | Public directory station search | Live station URL is opened directly by WPF MediaPlayer; not cached as a finite file. Live stations do not support seek or offline stem separation. |
 | Internet Archive audio | Advanced Search + per-item metadata lookup | Only audio files with Public Domain, CC0, CC BY, CC BY-SA, or CC BY-ND metadata are surfaced. Stream/download remains subject to item terms and metadata accuracy. |
 
@@ -22,6 +23,7 @@ The SoundCloud and external-source download path validates HTTP/HTTPS URLs, uses
 ## Candidate additions
 
 - **Internet Archive audio:** integrated using advanced search and per-item metadata. Results are limited to files carrying Public Domain, CC0, CC BY, CC BY-SA, or CC BY-ND signals; this conservative metadata filter is not a legal review.
+- **Jamendo:** integrated optional search using a user-supplied Client ID stored locally at `%AppData%\\Vesper\\jamendo-client-id.txt`; results are gated by Jamendo's `audiodownload_allowed` response and returned license URL.
 - **Radio Browser:** integrated station search and direct live stream playback. Directory metadata and individual station uptime are not guaranteed; stations can disappear or reject playback.
 - **Podcast directory:** integrated Apple public podcast catalog search to discover RSS feed URLs and subscribe. RSS/Atom remains the playback/download source; catalog entries are discovery metadata, not a proprietary paid podcast stream.
 - **Podcast RSS/Atom:** publisher-provided enclosures, offline downloads, listened state and OPML import/export are integrated.
