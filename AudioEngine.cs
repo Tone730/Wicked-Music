@@ -793,35 +793,55 @@ namespace Vesper
                     throw new InvalidOperationException("yt-dlp not found on system (install yt-dlp or check PATH)");
                 }
 
-                string partPath = targetPath + ".part";
-                if (File.Exists(partPath)) File.Delete(partPath);
-
-                var psi = new ProcessStartInfo
+                // Download to a unique yt-dlp template; never let a failed process write over the valid cache entry.
+                string tempBase = targetPath + "." + Guid.NewGuid().ToString("N");
+                string outputTemplate = tempBase + ".%(ext)s";
+                try
                 {
-                    FileName = ytDlpPath,
-                    Arguments = string.Format("--no-config --quiet --no-playlist --no-warnings --concurrent-fragments 8 -f \"140/bestaudio[ext=m4a]/bestaudio\" -o \"{0}\" \"https://www.youtube.com/watch?v={1}\"", targetPath, videoId),
-                    CreateNoWindow = true,
-                    UseShellExecute = false,
-                    RedirectStandardOutput = true,
-                    RedirectStandardError = true
-                };
-
-                using (var proc = Process.Start(psi))
-                {
-                    proc.StandardOutput.ReadToEnd();
-                    if (!proc.WaitForExit(30000))
+                    var psi = new ProcessStartInfo
                     {
-                        try { proc.Kill(); } catch { }
-                        throw new TimeoutException("Audio stream request timed out");
+                        FileName = ytDlpPath,
+                        Arguments = string.Format("--no-config --quiet --no-playlist --no-warnings --concurrent-fragments 8 -f \"140/bestaudio[ext=m4a]/bestaudio\" -o \"{0}\" \"https://www.youtube.com/watch?v={1}\"", outputTemplate, videoId),
+                        CreateNoWindow = true,
+                        UseShellExecute = false,
+                        RedirectStandardOutput = false,
+                        RedirectStandardError = true
+                    };
+
+                    using (var proc = Process.Start(psi))
+                    {
+                        if (!proc.WaitForExit(30000))
+                        {
+                            try { proc.Kill(); } catch { }
+                            throw new TimeoutException("Audio stream request timed out");
+                        }
+
+                        if (proc.ExitCode != 0)
+                        {
+                            string err = proc.StandardError.ReadToEnd();
+                            throw new InvalidOperationException(string.IsNullOrEmpty(err) ? "Audio stream fetch failed" : err.Trim());
+                        }
                     }
-                    if (proc.ExitCode != 0 || !File.Exists(targetPath))
+
+                    string downloadedPath = Directory.GetFiles(CacheDir, Path.GetFileName(tempBase) + ".*")
+                        .FirstOrDefault(p => !p.EndsWith(".part", StringComparison.OrdinalIgnoreCase));
+                    if (string.IsNullOrEmpty(downloadedPath) || !File.Exists(downloadedPath) ||
+                        new FileInfo(downloadedPath).Length <= 4096)
+                        throw new InvalidDataException("The downloaded audio file is missing, incomplete, or too small.");
+
+                    if (File.Exists(targetPath)) File.Replace(downloadedPath, targetPath, null);
+                    else File.Move(downloadedPath, targetPath);
+
+                    TrimCacheToMaxSize();
+                    return targetPath;
+                }
+                finally
+                {
+                    foreach (string leftover in Directory.GetFiles(CacheDir, Path.GetFileName(tempBase) + ".*"))
                     {
-                        string err = proc.StandardError.ReadToEnd();
-                        throw new InvalidOperationException(string.IsNullOrEmpty(err) ? "Audio stream fetch failed" : err.Trim());
+                        try { File.Delete(leftover); } catch { }
                     }
                 }
-                TrimCacheToMaxSize();
-                return targetPath;
             }
             finally
             {
