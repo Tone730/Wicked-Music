@@ -466,7 +466,21 @@ namespace Vesper
                 row.Children.Add(loop);
 
                 var midiLearn = MakeButton(string.IsNullOrWhiteSpace(clip.MidiType) ? "MIDI Learn" : "MIDI " + clip.MidiType + " " + clip.MidiNumber, false);
-                midiLearn.ToolTip = "Learn the next MIDI Note On or Control Change from the selected input";
+                midiLearn.ToolTip = "Click to learn a MIDI Note On or Control Change. Right-click to clear the mapping.";
+                var midiMenu = new ContextMenu();
+                var clearMidi = new MenuItem { Header = "Clear MIDI mapping" };
+                clearMidi.Click += (s, e) =>
+                {
+                    clip.MidiType = null;
+                    clip.MidiChannel = 0;
+                    clip.MidiNumber = 0;
+                    _learningMidiClip = ReferenceEquals(_learningMidiClip, clip) ? null : _learningMidiClip;
+                    SaveClips();
+                    RenderClips();
+                    _status.Text = "MIDI mapping cleared for " + clip.Name + ".";
+                };
+                midiMenu.Items.Add(clearMidi);
+                midiLearn.ContextMenu = midiMenu;
                 midiLearn.Click += (s, e) =>
                 {
                     if (_midiHandle == IntPtr.Zero) { _status.Text = "Select an available MIDI input device first."; return; }
@@ -695,10 +709,10 @@ namespace Vesper
                     _status.Text = "Mapped MIDI " + type + " " + data1 + " (channel " + (channel + 1) + ") to " + learned + ".";
                     return;
                 }
-                var clip = _clips.FirstOrDefault(x => x != null && string.Equals(x.MidiType, type, StringComparison.OrdinalIgnoreCase)
+                var mappedClips = _clips.Where(x => x != null && string.Equals(x.MidiType, type, StringComparison.OrdinalIgnoreCase)
                     && x.MidiChannel == channel && x.MidiNumber == data1
-                    && string.Equals(x.BoardName ?? "Default", _currentBoard, StringComparison.OrdinalIgnoreCase));
-                if (clip != null) PlayClip(clip);
+                    && string.Equals(x.BoardName ?? "Default", _currentBoard, StringComparison.OrdinalIgnoreCase)).ToList();
+                foreach (var mappedClip in mappedClips) PlayClip(mappedClip);
             }));
         }
 
