@@ -98,6 +98,12 @@ namespace Vesper
         private ComboBox _midiDevicePicker;
         private IntPtr _midiHandle = IntPtr.Zero;
         private int _midiDeviceIndex = -1;
+        private sealed class MidiInputDevice
+        {
+            public int DeviceId { get; set; }
+            public string Name { get; set; }
+            public override string ToString() { return Name + " (" + DeviceId + ")"; }
+        }
         private SoundboardClip _learningMidiClip;
         private MidiInCallback _midiCallback;
         private const uint MidiInData = 0x3C3;
@@ -621,7 +627,7 @@ namespace Vesper
             {
                 MidiInCaps caps;
                 if (midiInGetDevCaps(new IntPtr(i), out caps, (uint)Marshal.SizeOf(typeof(MidiInCaps))) == 0)
-                    _midiDevicePicker.Items.Add(caps.ProductName + " (" + i + ")");
+                    _midiDevicePicker.Items.Add(new MidiInputDevice { DeviceId = (int)i, Name = caps.ProductName });
             }
             _midiDevicePicker.SelectionChanged += MidiDeviceSelectionChanged;
             if (_midiDevicePicker.Items.Count > 0)
@@ -637,15 +643,17 @@ namespace Vesper
         private void OpenSelectedMidiDevice()
         {
             if (_midiDevicePicker == null || _midiDevicePicker.SelectedIndex < 0) { CloseMidiDevice(); return; }
-            int index = _midiDevicePicker.SelectedIndex;
-            if (_midiHandle != IntPtr.Zero && _midiDeviceIndex == index) return;
+            var selectedDevice = _midiDevicePicker.SelectedItem as MidiInputDevice;
+            if (selectedDevice == null) { CloseMidiDevice(); return; }
+            int deviceId = selectedDevice.DeviceId;
+            if (_midiHandle != IntPtr.Zero && _midiDeviceIndex == deviceId) return;
             CloseMidiDevice();
             _midiCallback = HandleMidiInput;
             IntPtr handle;
-            uint result = midiInOpen(out handle, (uint)index, _midiCallback, IntPtr.Zero, 0x00030000);
+            uint result = midiInOpen(out handle, (uint)deviceId, _midiCallback, IntPtr.Zero, 0x00030000);
             if (result != 0) { _status.Text = "Could not open MIDI input (Windows error " + result + ")."; return; }
             _midiHandle = handle;
-            _midiDeviceIndex = index;
+            _midiDeviceIndex = deviceId;
             result = midiInStart(_midiHandle);
             if (result != 0) { CloseMidiDevice(); _status.Text = "Could not start MIDI input (Windows error " + result + ")."; return; }
             _status.Text = "MIDI input active: " + _midiDevicePicker.SelectedItem + ". Use MIDI Learn on a pad.";
