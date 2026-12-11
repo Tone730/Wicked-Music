@@ -66,6 +66,8 @@ namespace Vesper
         private TextBox _podcastFeedUrlBox;
         private TextBox _podcastSearchBox;
         private TextBlock _podcastStatusText;
+        private TextBox _podcastDiscoveryQueryBox;
+        private ListBox _podcastDiscoveryList;
         private AppSettings _settings;
         private readonly AudioEngine _audio;
         private VideoSyncWindow _videoWindow;
@@ -6857,6 +6859,60 @@ namespace Vesper
             opmlRow.Children.Add(exportOpml);
             _stageStack.Children.Add(opmlRow);
 
+
+            var discoveryHeading = new TextBlock
+            {
+                Text = "Discover podcasts",
+                FontFamily = WpfTheme.DisplayFont,
+                FontSize = 17,
+                FontWeight = FontWeights.SemiBold,
+                Foreground = WpfTheme.TextPrimaryBrush,
+                Margin = new Thickness(0, 2, 0, 8)
+            };
+            _stageStack.Children.Add(discoveryHeading);
+
+            var discoveryRow = new Grid { Margin = new Thickness(0, 0, 0, 8) };
+            discoveryRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            discoveryRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            _podcastDiscoveryQueryBox = new TextBox
+            {
+                Height = 36,
+                Padding = new Thickness(10, 7, 10, 7),
+                FontSize = 11.5,
+                Foreground = WpfTheme.TextPrimaryBrush,
+                Background = WpfTheme.InputSurfaceBrush,
+                BorderBrush = WpfTheme.HairlineBrush,
+                BorderThickness = new Thickness(1),
+                VerticalContentAlignment = VerticalAlignment.Center,
+                ToolTip = "Search podcast titles, creators, and topics"
+            };
+            _podcastDiscoveryQueryBox.KeyDown += (sender, args) =>
+            {
+                if (args.Key == Key.Enter) { SearchPodcastDirectory(); args.Handled = true; }
+            };
+            discoveryRow.Children.Add(_podcastDiscoveryQueryBox);
+            var discoverButton = CreateActionPill("Search Directory", true, (sender, args) => SearchPodcastDirectory());
+            discoverButton.Margin = new Thickness(8, 0, 0, 0);
+            Grid.SetColumn(discoverButton, 1);
+            discoveryRow.Children.Add(discoverButton);
+            _stageStack.Children.Add(discoveryRow);
+
+            _podcastDiscoveryList = new ListBox
+            {
+                MinHeight = 64,
+                MaxHeight = 150,
+                Background = WpfTheme.CardSurfaceBrush,
+                Foreground = WpfTheme.TextPrimaryBrush,
+                BorderBrush = WpfTheme.HairlineBrush,
+                BorderThickness = new Thickness(1),
+                Padding = new Thickness(4),
+                DisplayMemberPath = "Title"
+            };
+            _stageStack.Children.Add(_podcastDiscoveryList);
+            var discoveryActions = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 6, 0, 14) };
+            discoveryActions.Children.Add(CreateActionPill("＋ Subscribe to Selected", false, (sender, args) => SubscribeDiscoveredPodcast()));
+            _stageStack.Children.Add(discoveryActions);
+
             var selectorRow = new Grid { Margin = new Thickness(0, 0, 0, 10) };
             selectorRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             selectorRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -7019,6 +7075,77 @@ namespace Vesper
             return template;
         }
 
+
+
+        private void SearchPodcastDirectory()
+        {
+            string query = _podcastDiscoveryQueryBox == null ? string.Empty : _podcastDiscoveryQueryBox.Text.Trim();
+            if (query.Length < 2) { SetPodcastStatus("Enter at least two characters to search podcast discovery."); return; }
+            if (_podcastDiscoveryList != null) _podcastDiscoveryList.ItemsSource = null;
+            SetPodcastStatus("Searching the podcast directory...");
+            ThreadPool.QueueUserWorkItem(_ =>
+            {
+                try
+                {
+                    var results = PodcastFeedService.SearchDirectory(query);
+                    Dispatcher.BeginInvoke(new Action(() =>
+                    {
+                        if (_podcastDiscoveryList != null) _podcastDiscoveryList.ItemsSource = results;
+                        SetPodcastStatus(results.Count == 0
+                            ? "No podcast feeds found. You can still paste a publisher RSS/Atom URL above."
+                            : "Found " + results.Count + " podcast feeds. Select one and subscribe.");
+                    }));
+                }
+                catch (Exception ex)
+                {
+                    Dispatcher.BeginInvoke(new Action(() => SetPodcastStatus("Podcast directory unavailable: " + ex.Message)));
+                }
+            });
+        }
+
+        private void SubscribeDiscoveredPodcast()
+        {
+            var selected = _podcastDiscoveryList == null ? null : _podcastDiscoveryList.SelectedItem as PodcastDiscoveryResult;
+            if (selected == null || string.IsNullOrWhiteSpace(selected.FeedUrl))
+            {
+                SetPodcastStatus("Select a podcast from the discovery results first.");
+                return;
+            }
+            if (_podcastSubscriptions.Any(x => string.Equals(x.FeedUrl, selected.FeedUrl, StringComparison.OrdinalIgnoreCase)))
+            {
+                SetPodcastStatus("That podcast is already in your subscriptions.");
+                return;
+            }
+            SetPodcastStatus("Loading " + selected.Title + "...");
+            ThreadPool.QueueUserWorkItem(_ =>
+            {
+                try
+                {
+                    var subscription = PodcastFeedService.Refresh(selected.FeedUrl);
+                    if (string.IsNullOrWhiteSpace(subscription.ImageUrl)) subscription.ImageUrl = selected.ArtworkUrl;
+                    foreach (var episode in subscription.Episodes)
+                        if (string.IsNullOrWhiteSpace(episode.ArtworkUrl)) episode.ArtworkUrl = subscription.ImageUrl;
+                    Dispatcher.BeginInvoke(new Action(() =>
+                    {
+                        _podcastSubscriptions.Insert(0, subscription);
+                        _selectedPodcast = subscription;
+                        PodcastFeedService.Save(_podcastSubscriptions);
+                        if (_podcastSubscriptionPicker != null)
+                        {
+                            _podcastSubscriptionPicker.ItemsSource = null;
+                            _podcastSubscriptionPicker.ItemsSource = _podcastSubscriptions;
+                            _podcastSubscriptionPicker.SelectedItem = subscription;
+                        }
+                        RefreshPodcastEpisodes();
+                        SetPodcastStatus("Subscribed to " + subscription.Title + " • " + subscription.Episodes.Count + " episodes loaded.");
+                    }));
+                }
+                catch (Exception ex)
+                {
+                    Dispatcher.BeginInvoke(new Action(() => SetPodcastStatus("Could not subscribe: " + ex.Message)));
+                }
+            });
+        }
 
         private void ImportPodcastOpml()
         {
