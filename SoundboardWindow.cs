@@ -9,6 +9,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Threading;
 using Microsoft.Win32;
 using NAudio.Wave;
 
@@ -24,6 +25,9 @@ namespace Vesper
         [DataMember] public string BoardName { get; set; }
         [DataMember] public int? VolumePercent { get; set; }
         [DataMember] public string Route { get; set; }
+        [DataMember] public int FadeInMs { get; set; }
+        [DataMember] public int FadeOutMs { get; set; }
+        [DataMember] public bool Loop { get; set; }
     }
 
     [DataContract]
@@ -48,6 +52,9 @@ namespace Vesper
         [DataMember] public string FileName { get; set; }
         [DataMember] public int? VolumePercent { get; set; }
         [DataMember] public string Route { get; set; }
+        [DataMember] public int FadeInMs { get; set; }
+        [DataMember] public int FadeOutMs { get; set; }
+        [DataMember] public bool Loop { get; set; }
     }
 
     // Original local SFX, named boards, and independent clip playback are implemented here.
@@ -62,6 +69,8 @@ namespace Vesper
         private readonly Dictionary<WaveOutEvent, SoundboardClip> _playerClips = new Dictionary<WaveOutEvent, SoundboardClip>();
         private readonly Dictionary<WaveOutEvent, MediaFoundationReader> _playerReaders = new Dictionary<WaveOutEvent, MediaFoundationReader>();
         private readonly Dictionary<WaveOutEvent, double> _playerBusGains = new Dictionary<WaveOutEvent, double>();
+        private readonly Dictionary<WaveOutEvent, DateTime> _playbackStartedUtc = new Dictionary<WaveOutEvent, DateTime>();
+        private DispatcherTimer _fadeTimer;
         private readonly StackPanel _clipList;
         private readonly List<string> _boards = new List<string>();
         private ComboBox _boardPicker;
@@ -94,9 +103,9 @@ namespace Vesper
         public SoundboardWindow()
         {
             Title = "Wicked Music — Soundboard";
-            Width = 620;
-            Height = 560;
-            MinWidth = 480;
+            Width = 900;
+            Height = 590;
+            MinWidth = 760;
             MinHeight = 360;
             WindowStartupLocation = WindowStartupLocation.CenterOwner;
             Background = WpfTheme.DialogBgBrush;
@@ -110,6 +119,8 @@ namespace Vesper
             _currentBoard = "Default";
             SaveClips();
             PreviewKeyDown += HandlePreviewKeyDown;
+            _fadeTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(30) };
+            _fadeTimer.Tick += (s, e) => UpdatePlaybackFades();
 
             var root = new DockPanel { Margin = new Thickness(22) };
             var header = new StackPanel { Margin = new Thickness(0, 0, 0, 16) };
@@ -171,7 +182,7 @@ namespace Vesper
             _volume.ValueChanged += (s, e) =>
             {
                 foreach (var pair in _playerClips.ToArray())
-                    try { pair.Key.Volume = (float)(_volume.Value / 100.0 * GetClipVolume(pair.Value) / 100.0 * (_playerBusGains.ContainsKey(pair.Key) ? _playerBusGains[pair.Key] : 1.0)); } catch { }
+                    UpdatePlayerVolume(pair.Key, pair.Value);
             };
             actions.Children.Add(_volume);
             header.Children.Add(actions);
@@ -320,6 +331,9 @@ namespace Vesper
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
                 var name = new TextBox
                 {
@@ -346,7 +360,7 @@ namespace Vesper
                 {
                     clip.VolumePercent = (int)Math.Round(padVolume.Value);
                     foreach (var pair in _playerClips.Where(p => ReferenceEquals(p.Value, clip)).ToArray())
-                        try { pair.Key.Volume = (float)(_volume.Value / 100.0 * GetClipVolume(clip) / 100.0 * (_playerBusGains.ContainsKey(pair.Key) ? _playerBusGains[pair.Key] : 1.0)); } catch { }
+                        UpdatePlayerVolume(pair.Key, clip);
                     SaveClips();
                 };
                 Grid.SetColumn(padVolume, 2);
@@ -373,6 +387,29 @@ namespace Vesper
                 play.Click += (s, e) => PlayClip(clip);
                 Grid.SetColumn(play, 4);
                 row.Children.Add(play);
+
+
+                var fadeInPanel = new StackPanel { Width = 68, Margin = new Thickness(7, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+                fadeInPanel.Children.Add(new TextBlock { Text = "FADE IN", FontSize = 8, Foreground = WpfTheme.TextMutedBrush });
+                var fadeIn = new Slider { Minimum = 0, Maximum = 2000, Value = Math.Max(0, Math.Min(2000, clip.FadeInMs)), Width = 64, ToolTip = "Fade-in duration (0–2000 ms)" };
+                fadeIn.ValueChanged += (s, e) => { clip.FadeInMs = (int)Math.Round(fadeIn.Value); SaveClips(); };
+                fadeInPanel.Children.Add(fadeIn);
+                Grid.SetColumn(fadeInPanel, 6);
+                row.Children.Add(fadeInPanel);
+
+                var fadeOutPanel = new StackPanel { Width = 68, Margin = new Thickness(5, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+                fadeOutPanel.Children.Add(new TextBlock { Text = "FADE OUT", FontSize = 8, Foreground = WpfTheme.TextMutedBrush });
+                var fadeOut = new Slider { Minimum = 0, Maximum = 2000, Value = Math.Max(0, Math.Min(2000, clip.FadeOutMs)), Width = 64, ToolTip = "Fade-out duration (0–2000 ms)" };
+                fadeOut.ValueChanged += (s, e) => { clip.FadeOutMs = (int)Math.Round(fadeOut.Value); SaveClips(); };
+                fadeOutPanel.Children.Add(fadeOut);
+                Grid.SetColumn(fadeOutPanel, 7);
+                row.Children.Add(fadeOutPanel);
+
+                var loop = new CheckBox { Content = "Loop", IsChecked = clip.Loop, Foreground = WpfTheme.TextSecondaryBrush, FontSize = 10, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(7, 0, 0, 0), ToolTip = "Repeat this sound until Stop is pressed" };
+                loop.Checked += (s, e) => { clip.Loop = true; SaveClips(); };
+                loop.Unchecked += (s, e) => { clip.Loop = false; SaveClips(); };
+                Grid.SetColumn(loop, 8);
+                row.Children.Add(loop);
 
                 var remove = MakeButton("Remove", false);
                 remove.Margin = new Thickness(8, 0, 0, 0);
