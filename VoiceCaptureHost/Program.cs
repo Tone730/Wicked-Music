@@ -91,7 +91,7 @@ internal static class Program
                     if (pcm.Length > 0 && !queue.Writer.TryWrite(pcm))
                         Interlocked.Increment(ref droppedPackets);
                 }
-                catch (Exception ex)
+                catch (Exception)
                 {
                     // Keep the real-time WASAPI callback free of synchronous console I/O.
                     // Count conversion failures alongside queue-overflow drops so the
