@@ -1244,17 +1244,28 @@ namespace Vesper
         private async void StartProcessLoopback(RunningAudioProcess target)
         {
             var client = new ProcessLoopbackCaptureClient();
-            client.AudioPacket += OnProcessAudioPacket;
+            client.AudioPacket += packet =>
+            {
+                // A previous async start can finish after Stop() and a newer capture
+                // session. Never let packets from that stale helper enter the new mix.
+                if (ReferenceEquals(_processCapture, client)) OnProcessAudioPacket(packet);
+            };
             client.StatusChanged += message =>
             {
-                if (!_closing) Dispatcher.BeginInvoke(new Action(() => { if (!_closing) _statusText("App capture: " + message); }));
+                if (!_closing) Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    if (!_closing && ReferenceEquals(_processCapture, client))
+                        _statusText("App capture: " + message);
+                }));
             };
             _processCapture = client;
             string helperPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "VoiceCaptureHost", "WickedMusic.VoiceCaptureHost.exe");
             try
             {
                 await client.StartAsync(helperPath, target.Id, target.StartTimeUtcTicks, true, System.Threading.CancellationToken.None);
-                if (_capture == null)
+                // StartAsync is asynchronous. The user may have stopped capture or
+                // selected a new session while helper activation was still pending.
+                if (_closing || _capture == null || !ReferenceEquals(_processCapture, client))
                 {
                     if (ReferenceEquals(_processCapture, client)) _processCapture = null;
                     client.Dispose();
@@ -1264,9 +1275,11 @@ namespace Vesper
             }
             catch (Exception ex)
             {
-                if (ReferenceEquals(_processCapture, client)) _processCapture = null;
+                bool ownsCurrentSession = ReferenceEquals(_processCapture, client);
+                if (ownsCurrentSession) _processCapture = null;
                 client.Dispose();
-                if (!_closing) _statusText("Application capture unavailable: " + ex.Message);
+                if (ownsCurrentSession && !_closing)
+                    _statusText("Application capture unavailable: " + ex.Message);
             }
         }
 
