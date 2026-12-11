@@ -1208,6 +1208,7 @@ namespace Vesper
                 _streamEnabled.IsEnabled = false;
                 foreach (var channel in _routedChannels) channel.DevicePicker.IsEnabled = false;
                 if (_processPicker != null) _processPicker.IsEnabled = false;
+                if (_processSearch != null) _processSearch.IsEnabled = false;
                 _statusText("Microphone active: " + selected.Name + (_monitor.IsChecked == true ? " • headphones: " + _outputPicker.SelectedItem : " • headphones off") + (_streamEnabled.IsChecked == true ? " • stream: " + _streamOutputPicker.SelectedItem : " • stream off"));
             }
             catch (Exception ex)
@@ -1219,7 +1220,7 @@ namespace Vesper
 
         private void LoadRunningProcesses()
         {
-            if (_processPicker == null) return;
+            if (_processPicker == null || _capture != null) return;
             _availableProcesses.Clear();
             foreach (Process process in Process.GetProcesses())
             {
@@ -1756,6 +1757,7 @@ namespace Vesper
             if (_streamEnabled != null) _streamEnabled.IsEnabled = true;
             foreach (var channel in _routedChannels) { channel.DevicePicker.IsEnabled = true; if (channel.Meter != null) channel.Meter.Value = 0; }
             if (_processPicker != null) _processPicker.IsEnabled = true;
+            if (_processSearch != null) _processSearch.IsEnabled = true;
             if (_processMeter != null) _processMeter.Value = 0;
             if (!_closing) _statusText("Stopped");
         }
