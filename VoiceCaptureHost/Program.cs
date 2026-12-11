@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO.Pipes;
 using System.Runtime.InteropServices;
 using System.Text.Json;
@@ -194,16 +195,48 @@ internal static class Program
         pipeName = string.Empty;
         processId = 0;
         processStartTimeUtcTicks = 0;
-        includeTree = true;
-        for (int i = 0; i < args.Length; i++)
+        includeTree = false;
+
+        // The launcher always supplies four named arguments. Requiring the exact
+        // shape prevents duplicate flags, ignored tokens, and implicit defaults.
+        if (args == null || args.Length != 8) return false;
+
+        bool hasPipe = false;
+        bool hasPid = false;
+        bool hasStartTime = false;
+        bool hasIncludeTree = false;
+
+        for (int i = 0; i < args.Length; i += 2)
         {
-            if (args[i] == "--pipe" && i + 1 < args.Length) pipeName = args[++i];
-            else if (args[i] == "--pid" && i + 1 < args.Length && int.TryParse(args[++i], out int pid)) processId = pid;
-            else if (args[i] == "--start-time-ticks" && i + 1 < args.Length && long.TryParse(args[++i], out long startTicks)) processStartTimeUtcTicks = startTicks;
-            else if (args[i] == "--include-tree" && i + 1 < args.Length && bool.TryParse(args[++i], out bool tree)) includeTree = tree;
-            else return false;
+            string value = args[i + 1];
+            switch (args[i])
+            {
+                case "--pipe":
+                    if (hasPipe || string.IsNullOrWhiteSpace(value)) return false;
+                    pipeName = value;
+                    hasPipe = true;
+                    break;
+                case "--pid":
+                    if (hasPid || !int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out processId) || processId <= 0) return false;
+                    hasPid = true;
+                    break;
+                case "--start-time-ticks":
+                    if (hasStartTime || !long.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out processStartTimeUtcTicks) || processStartTimeUtcTicks <= 0) return false;
+                    hasStartTime = true;
+                    break;
+                case "--include-tree":
+                    if (hasIncludeTree || !bool.TryParse(value, out includeTree)) return false;
+                    hasIncludeTree = true;
+                    break;
+                default:
+                    return false;
+            }
         }
-        return !string.IsNullOrWhiteSpace(pipeName) && pipeName.Length <= 200 && processId > 0 && processStartTimeUtcTicks > 0;
+
+        const string pipePrefix = "WickedMusic.ProcessCapture.";
+        return hasPipe && hasPid && hasStartTime && hasIncludeTree &&
+            pipeName.StartsWith(pipePrefix, StringComparison.Ordinal) &&
+            Guid.TryParseExact(pipeName.Substring(pipePrefix.Length), "N", out _);
     }
 
     private static byte[] ConvertStereoFloatToMonoPcm16(ReadOnlySpan<byte> bytes)
