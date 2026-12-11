@@ -490,7 +490,7 @@ namespace Vesper
                 _assigningHotkeyClip = null;
                 SaveClips(); RenderClips();
                 int activeCount = RefreshGlobalHotkeys();
-                _status.Text = "Global shortcut " + chord + " saved for " + assignedName + (activeCount > 0 ? "; active globally." : "; Windows could not register it (shortcut may be reserved)." );
+                _status.Text = activeCount + " global shortcut(s) registered. Windows may reserve some combinations.";
                 return;
             }
 
