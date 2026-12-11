@@ -117,9 +117,11 @@ $pidToWait = " + parentProcessId + @"
 $root = Join-Path $env:LOCALAPPDATA 'WickedMusic\Updates'
 $stage = Join-Path $root ('stage-' + [Guid]::NewGuid().ToString('N'))
 $backup = Join-Path $root ('backup-' + [Guid]::NewGuid().ToString('N'))
+$log = Join-Path $root 'installer.log'
 $changed = New-Object System.Collections.Generic.List[string]
 try {
-    try { Wait-Process -Id $pidToWait -Timeout 90 -ErrorAction Stop } catch {}
+    try { Wait-Process -Id $pidToWait -Timeout 90 -ErrorAction SilentlyContinue } catch {}
+    if (Get-Process -Id $pidToWait -ErrorAction SilentlyContinue) { throw 'Wicked Music did not close in time; no files were changed.' }
     if (-not (Test-Path -LiteralPath $install -PathType Container)) { throw 'Install directory no longer exists.' }
     New-Item -ItemType Directory -Path $stage,$backup -Force | Out-Null
     Expand-Archive -LiteralPath $zip -DestinationPath $stage -Force
@@ -139,12 +141,14 @@ try {
         $changed.Add($relative)
         Copy-Item -LiteralPath $file.FullName -Destination $destination -Force
     }
+    Add-Content -LiteralPath $log -Value ('[' + (Get-Date -Format o) + '] Installed update successfully.')
     Start-Process -FilePath $exe -WorkingDirectory $install
     Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue
     Remove-Item -LiteralPath $backup -Recurse -Force -ErrorAction SilentlyContinue
     exit 0
 }
 catch {
+    Add-Content -LiteralPath $log -Value ('[' + (Get-Date -Format o) + '] Update failed: ' + $_.Exception.Message)
     foreach ($relative in $changed) {
         $destination = Join-Path $install $relative
         $backupFile = Join-Path $backup $relative
