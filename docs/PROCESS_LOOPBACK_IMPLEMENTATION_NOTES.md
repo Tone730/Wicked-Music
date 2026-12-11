@@ -87,3 +87,6 @@ The WPF IPC client now parses terminal status frames as structured JSON instead 
 
 
 The Voice Lab status line now omits packet-loss text when the helper reports zero dropped packets. When packets were dropped, it reports the singular or plural count. This keeps normal stop/exit messages concise while preserving useful overload diagnostics.
+
+
+Startup failures now use the same terminal-status shape as an established capture session, including an explicit droppedPackets value of zero. This keeps the receiver's status contract consistent even when helper activation fails before stream metadata is sent.
