@@ -18,9 +18,9 @@ internal static class Program
 
     private static async Task<int> Main(string[] args)
     {
-        if (!TryReadArguments(args, out string pipeName, out int processId, out bool includeTree))
+        if (!TryReadArguments(args, out string pipeName, out int processId, out long processStartTimeUtcTicks, out bool includeTree))
         {
-            Console.Error.WriteLine("Usage: WickedMusic.VoiceCaptureHost.exe --pipe <name> --pid <process-id> [--include-tree true|false]");
+            Console.Error.WriteLine("Usage: WickedMusic.VoiceCaptureHost.exe --pipe <name> --pid <process-id> --start-time-ticks <utc-ticks> [--include-tree true|false]");
             return 2;
         }
 
@@ -36,7 +36,7 @@ internal static class Program
             return 4;
         }
 
-        using Process target = GetTargetProcess(processId);
+        using Process target = GetTargetProcess(processId, processStartTimeUtcTicks);
         using var shutdown = new CancellationTokenSource();
         Console.CancelKeyPress += (_, eventArgs) =>
         {
@@ -164,7 +164,7 @@ internal static class Program
         }
     }
 
-    private static Process GetTargetProcess(int processId)
+    private static Process GetTargetProcess(int processId, long expectedStartTimeUtcTicks)
     {
         try
         {
@@ -182,7 +182,7 @@ internal static class Program
         }
     }
 
-    private static bool TryReadArguments(string[] args, out string pipeName, out int processId, out bool includeTree)
+    private static bool TryReadArguments(string[] args, out string pipeName, out int processId, out long processStartTimeUtcTicks, out bool includeTree)
     {
         pipeName = string.Empty;
         processId = 0;
@@ -194,7 +194,7 @@ internal static class Program
             else if (args[i] == "--include-tree" && i + 1 < args.Length && bool.TryParse(args[++i], out bool tree)) includeTree = tree;
             else return false;
         }
-        return !string.IsNullOrWhiteSpace(pipeName) && pipeName.Length <= 200 && processId > 0;
+        return !string.IsNullOrWhiteSpace(pipeName) && pipeName.Length <= 200 && processId > 0 && processStartTimeUtcTicks > 0;
     }
 
     private static byte[] ConvertStereoFloatToMonoPcm16(ReadOnlySpan<byte> bytes)
