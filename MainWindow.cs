@@ -461,6 +461,12 @@ namespace Vesper
                     return;
                 }
 
+                if (!userInitiated && string.Equals(_settings.LastDismissedUpdateVersion, update.Version.ToString(), StringComparison.OrdinalIgnoreCase))
+                {
+                    if (statusText != null) statusText.Text = "Status: Update " + update.Version + " was previously dismissed";
+                    return;
+                }
+
                 string message = "Wicked Music " + update.Version + " is available.\n\nInstalled: " + installed +
                     "\nNew version: " + update.Version + "\n\nDownload and verify the update now?";
                 if (!string.IsNullOrWhiteSpace(update.ReleaseNotes))
@@ -472,7 +478,12 @@ namespace Vesper
                     _trayIcon.ShowBalloonTip(10000, "Wicked Music update", updateNotice + ". Open Wicked Music to install it.",
                         System.Windows.Forms.ToolTipIcon.Info);
                 var answer = MessageBox.Show(this, message, "Wicked Music Update Available", MessageBoxButton.YesNo, MessageBoxImage.Information);
-                if (answer != MessageBoxResult.Yes) return;
+                if (answer != MessageBoxResult.Yes)
+                {
+                    _settings.LastDismissedUpdateVersion = update.Version.ToString();
+                    SettingsStore.Save(_settings);
+                    return;
+                }
 
                 if (statusText != null) statusText.Text = "Status: Downloading and verifying update…";
                 string executable = Process.GetCurrentProcess().MainModule.FileName;
