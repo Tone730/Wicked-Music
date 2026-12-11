@@ -61,6 +61,9 @@ namespace Vesper
         [DataMember] public int FadeInMs { get; set; }
         [DataMember] public int FadeOutMs { get; set; }
         [DataMember] public bool Loop { get; set; }
+        [DataMember] public string MidiType { get; set; }
+        [DataMember] public int MidiChannel { get; set; }
+        [DataMember] public int MidiNumber { get; set; }
     }
 
     // Original local SFX, named boards, and independent clip playback are implemented here.
@@ -928,7 +931,10 @@ namespace Vesper
                             Route = clip.Route,
                             FadeInMs = clip.FadeInMs,
                             FadeOutMs = clip.FadeOutMs,
-                            Loop = clip.Loop
+                            Loop = clip.Loop,
+                            MidiType = clip.MidiType,
+                            MidiChannel = clip.MidiChannel,
+                            MidiNumber = clip.MidiNumber
                         });
                         index++;
                     }
@@ -1025,6 +1031,9 @@ namespace Vesper
                             FadeInMs = Math.Max(0, Math.Min(2000, item.FadeInMs)),
                             FadeOutMs = Math.Max(0, Math.Min(2000, item.FadeOutMs)),
                             Loop = item.Loop,
+                            MidiType = item.MidiType,
+                            MidiChannel = item.MidiChannel,
+                            MidiNumber = Math.Max(0, Math.Min(127, item.MidiNumber)),
                             Hotkey = null
                         });
                     }
@@ -1082,7 +1091,10 @@ namespace Vesper
                     Route = clip.Route,
                     FadeInMs = clip.FadeInMs,
                     FadeOutMs = clip.FadeOutMs,
-                    Loop = clip.Loop
+                    Loop = clip.Loop,
+                    MidiType = clip.MidiType,
+                    MidiChannel = clip.MidiChannel,
+                    MidiNumber = clip.MidiNumber
                 });
             }
             _currentBoard = name;
