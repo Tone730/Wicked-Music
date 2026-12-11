@@ -1128,6 +1128,9 @@ namespace Vesper
                     BufferMilliseconds = 20,
                     NumberOfBuffers = 3
                 };
+                // Register each device as soon as it is created so Stop() can
+                // dispose it if a later device fails during initialization.
+                _capture = capture;
                 if (_monitor.IsChecked == true && _streamEnabled.IsChecked == true && _outputPicker.SelectedItem is AudioDevice headphoneDevice && _streamOutputPicker.SelectedItem is AudioDevice streamDeviceSelected && headphoneDevice.Index == streamDeviceSelected.Index)
                     throw new InvalidOperationException("Choose different devices for headphones and stream output so the two mixes do not play twice through the same endpoint.");
 
@@ -1168,6 +1171,7 @@ namespace Vesper
                 {
                     var outputDevice = (AudioDevice)_outputPicker.SelectedItem;
                     output = new WaveOutEvent { DeviceNumber = outputDevice.Index, DesiredLatency = 80, NumberOfBuffers = 3 };
+                    _output = output;
                     output.Init(headphoneMixer);
                     output.Play();
                 }
@@ -1177,6 +1181,7 @@ namespace Vesper
                     if (_streamOutputPicker.SelectedItem == null) throw new InvalidOperationException("Select a stream output device (for example, a virtual audio cable).");
                     var streamDevice = (AudioDevice)_streamOutputPicker.SelectedItem;
                     streamOutput = new WaveOutEvent { DeviceNumber = streamDevice.Index, DesiredLatency = 80, NumberOfBuffers = 3 };
+                    _streamOutput = streamOutput;
                     streamOutput.Init(streamMixer);
                     streamOutput.Play();
                 }
