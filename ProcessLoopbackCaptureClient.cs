@@ -235,9 +235,11 @@ namespace Vesper
                         if (terminal == null || string.IsNullOrWhiteSpace(terminal.Status) || terminal.DroppedPackets < 0)
                             throw new InvalidDataException("Process-capture helper sent incomplete terminal status.");
 
-                        string dropped = terminal.DroppedPackets == 1
-                            ? " 1 audio packet was dropped."
-                            : " " + terminal.DroppedPackets + " audio packets were dropped.";
+                        string dropped = terminal.DroppedPackets == 0
+                            ? string.Empty
+                            : terminal.DroppedPackets == 1
+                                ? " 1 audio packet was dropped."
+                                : " " + terminal.DroppedPackets + " audio packets were dropped.";
                         switch (terminal.Status)
                         {
                             case "target-exited":
