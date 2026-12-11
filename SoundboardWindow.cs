@@ -882,40 +882,58 @@ var name = new TextBox
 
                 foreach (var route in routes)
                 {
-                    var reader = new MediaFoundationReader(clip.FilePath);
-                    var player = new WaveOutEvent { DeviceNumber = route.DeviceNumber, DesiredLatency = 90, NumberOfBuffers = 3 };
-                    player.Init(reader);
-                    player.Volume = (float)(_volume.Value / 100.0 * GetClipVolume(clip) / 100.0 * route.Gain * velocityGain);
-                    _players.Add(player);
-                    _playerClips[player] = clip;
-                    _playerReaders[player] = reader;
-                    _playerBusGains[player] = route.Gain;
-                    _playerVelocityGains[player] = velocityGain;
-                    _playbackStartedUtc[player] = DateTime.UtcNow;
-                    player.PlaybackStopped += (s, e) => Dispatcher.BeginInvoke((Action)(() =>
+                    MediaFoundationReader reader = null;
+                    WaveOutEvent player = null;
+                    try
                     {
-                        if (clip.Loop && _players.Contains(player) && e.Exception == null)
+                        reader = new MediaFoundationReader(clip.FilePath);
+                        player = new WaveOutEvent { DeviceNumber = route.DeviceNumber, DesiredLatency = 90, NumberOfBuffers = 3 };
+                        player.Init(reader);
+                        player.Volume = (float)(_volume.Value / 100.0 * GetClipVolume(clip) / 100.0 * route.Gain * velocityGain);
+                        _players.Add(player);
+                        _playerClips[player] = clip;
+                        _playerReaders[player] = reader;
+                        _playerBusGains[player] = route.Gain;
+                        _playerVelocityGains[player] = velocityGain;
+                        _playbackStartedUtc[player] = DateTime.UtcNow;
+                        player.PlaybackStopped += (s, e) => Dispatcher.BeginInvoke((Action)(() =>
                         {
-                            MediaFoundationReader loopReader;
-                            if (_playerReaders.TryGetValue(player, out loopReader))
+                            if (clip.Loop && _players.Contains(player) && e.Exception == null)
                             {
-                                try
+                                MediaFoundationReader loopReader;
+                                if (_playerReaders.TryGetValue(player, out loopReader))
                                 {
-                                    loopReader.Position = 0;
-                                    _playbackStartedUtc[player] = DateTime.UtcNow;
-                                    player.Play();
-                                    if (_fadeTimer != null && !_fadeTimer.IsEnabled) _fadeTimer.Start();
-                                    return;
+                                    try
+                                    {
+                                        loopReader.Position = 0;
+                                        _playbackStartedUtc[player] = DateTime.UtcNow;
+                                        player.Play();
+                                        if (_fadeTimer != null && !_fadeTimer.IsEnabled) _fadeTimer.Start();
+                                        return;
+                                    }
+                                    catch { }
                                 }
-                                catch { }
                             }
+                            RemovePlayback(player);
+                            if (_status != null) _status.Text = _players.Count == 0 ? "Ready" : _players.Count + " sound output(s) playing";
+                        }));
+                        created.Add(player);
+                        UpdatePlayerVolume(player, clip);
+                        player.Play();
+                        reader = null;
+                        player = null;
+                    }
+                    finally
+                    {
+                        if (player != null)
+                        {
+                            try { player.Dispose(); } catch { }
                         }
-                        RemovePlayback(player);
-                        if (_status != null) _status.Text = _players.Count == 0 ? "Ready" : _players.Count + " sound output(s) playing";
-                    }));
-                    created.Add(player);
-                    UpdatePlayerVolume(player, clip);
-                    player.Play();
+                        if (reader != null)
+                        {
+                            try { reader.Dispose(); } catch { }
+                        }
+                    }
                 }
                 if (_fadeTimer != null && !_fadeTimer.IsEnabled) _fadeTimer.Start();
                 _status.Text = "Playing: " + clip.Name + " • " + string.Join(" + ", routes.Select(r => r.Name));
