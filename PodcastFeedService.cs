@@ -215,6 +215,14 @@ namespace Vesper
             foreach (var child in element.Elements())
             {
                 string local = child.Name.LocalName;
+                if (local.Equals("content", StringComparison.OrdinalIgnoreCase))
+                {
+                    string medium = (string)child.Attribute("medium");
+                    string contentType = (string)child.Attribute("type");
+                    if (!string.Equals(medium, "image", StringComparison.OrdinalIgnoreCase) &&
+                        (contentType == null || !contentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase)))
+                        continue;
+                }
                 if (local.Equals("image", StringComparison.OrdinalIgnoreCase) ||
                     local.Equals("thumbnail", StringComparison.OrdinalIgnoreCase) ||
                     local.Equals("content", StringComparison.OrdinalIgnoreCase))
