@@ -679,7 +679,7 @@ namespace Vesper
                 object poolLock = new object();
 
                 // Independent providers run in parallel; failures are isolated per source.
-                var done = new CountdownEvent(10);
+                var done = new CountdownEvent(11);
                 ThreadPool.QueueUserWorkItem(__ =>
                 {
                     try
@@ -789,6 +789,18 @@ namespace Vesper
                         lock (poolLock) { rawPool.AddRange(hits); }
                     }
                     catch (Exception ex) { lock (poolLock) { errs.Add("Internet Archive: " + ex.Message); } }
+                    finally { SafeSignal(done); }
+                });
+
+
+                ThreadPool.QueueUserWorkItem(__ =>
+                {
+                    try
+                    {
+                        var hits = SearchJamendo(q);
+                        lock (poolLock) { rawPool.AddRange(hits); }
+                    }
+                    catch (Exception ex) { lock (poolLock) { errs.Add("Jamendo: " + ex.Message); } }
                     finally { SafeSignal(done); }
                 });
 
@@ -1113,6 +1125,73 @@ namespace Vesper
             [DataMember(Name = "name")] public string Name { get; set; }
             [DataMember(Name = "format")] public string Format { get; set; }
             [DataMember(Name = "private")] public string Private { get; set; }
+        }
+
+
+        private static List<Track> SearchJamendo(string query)
+        {
+            var tracks = new List<Track>();
+            string appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+            string clientIdPath = Path.Combine(appData, "Vesper", "jamendo-client-id.txt");
+            if (!File.Exists(clientIdPath)) return tracks;
+            string clientId = File.ReadAllText(clientIdPath).Trim();
+            if (clientId.Length < 4 || clientId.Length > 128) return tracks;
+
+            string url = "https://api.jamendo.com/v3.0/tracks/?client_id=" + Uri.EscapeDataString(clientId) +
+                "&format=json&limit=30&search=" + Uri.EscapeDataString(query) +
+                "&include=licenses&audioformat=mp32&imagesize=300";
+            var request = CreateFastRequest(url, 6500);
+            using (var response = (HttpWebResponse)request.GetResponse())
+            using (var stream = response.GetResponseStream())
+            {
+                var serializer = new DataContractJsonSerializer(typeof(JamendoSearchResponse));
+                var parsed = serializer.ReadObject(stream) as JamendoSearchResponse;
+                foreach (var item in parsed == null || parsed.Results == null
+                    ? new List<JamendoTrackItem>() : parsed.Results)
+                {
+                    if (item == null || string.IsNullOrWhiteSpace(item.Name) ||
+                        string.IsNullOrWhiteSpace(item.Id) || !item.DownloadAllowed ||
+                        string.IsNullOrWhiteSpace(item.AudioDownload)) continue;
+                    Uri audioUri;
+                    if (!Uri.TryCreate(item.AudioDownload, UriKind.Absolute, out audioUri) ||
+                        (audioUri.Scheme != Uri.UriSchemeHttp && audioUri.Scheme != Uri.UriSchemeHttps)) continue;
+                    if (string.IsNullOrWhiteSpace(item.LicenseUrl) ||
+                        !item.LicenseUrl.StartsWith("http", StringComparison.OrdinalIgnoreCase)) continue;
+                    tracks.Add(new Track
+                    {
+                        Id = "jam_" + item.Id,
+                        Title = item.Name,
+                        Artist = string.IsNullOrWhiteSpace(item.ArtistName) ? "Jamendo artist" : item.ArtistName,
+                        Album = string.IsNullOrWhiteSpace(item.AlbumName) ? "Jamendo" : item.AlbumName,
+                        DurationSeconds = Math.Max(0, item.Duration),
+                        SourceUrl = audioUri.AbsoluteUri,
+                        SourceProvider = "Jamendo • Creative Commons",
+                        ArtworkUrl = item.AlbumImage ?? item.Image,
+                        IsOnline = true
+                    });
+                }
+            }
+            return tracks;
+        }
+
+        [DataContract]
+        private sealed class JamendoSearchResponse
+        {
+            [DataMember(Name = "results")] public List<JamendoTrackItem> Results { get; set; }
+        }
+        [DataContract]
+        private sealed class JamendoTrackItem
+        {
+            [DataMember(Name = "id")] public string Id { get; set; }
+            [DataMember(Name = "name")] public string Name { get; set; }
+            [DataMember(Name = "artist_name")] public string ArtistName { get; set; }
+            [DataMember(Name = "album_name")] public string AlbumName { get; set; }
+            [DataMember(Name = "duration")] public int Duration { get; set; }
+            [DataMember(Name = "audiodownload")] public string AudioDownload { get; set; }
+            [DataMember(Name = "audiodownload_allowed")] public bool DownloadAllowed { get; set; }
+            [DataMember(Name = "album_image")] public string AlbumImage { get; set; }
+            [DataMember(Name = "image")] public string Image { get; set; }
+            [DataMember(Name = "license_ccurl")] public string LicenseUrl { get; set; }
         }
 
         private static List<Track> SearchDeezer(string query)
