@@ -753,9 +753,14 @@ var name = new TextBox
             int channel = status & 0x0F;
             string type = command == 0x90 && data2 > 0 ? "Note" : command == 0xB0 ? "CC" : null;
             if (type == null) return;
-            Dispatcher.BeginInvoke((Action)(() =>
+            if (Dispatcher.HasShutdownStarted || Dispatcher.HasShutdownFinished) return;
+            try
             {
-                if (_learningMidiClip != null)
+                Dispatcher.BeginInvoke((Action)(() =>
+                {
+                    // Ignore messages queued by a MIDI device that has since been closed or replaced.
+                    if (_midiHandle == IntPtr.Zero || _midiHandle != handle) return;
+                    if (_learningMidiClip != null)
                 {
                     _learningMidiClip.MidiType = type;
                     _learningMidiClip.MidiChannel = channel;
@@ -771,8 +776,13 @@ var name = new TextBox
                     && x.MidiChannel == channel && x.MidiNumber == data1
                     && string.Equals(x.BoardName ?? "Default", _currentBoard, StringComparison.OrdinalIgnoreCase)).ToList();
                 int triggerVelocity = type == "Note" ? (int)Math.Round(data2 * 100.0 / 127.0) : 100;
-                foreach (var mappedClip in mappedClips) PlayClip(mappedClip, triggerVelocity);
-            }));
+                    foreach (var mappedClip in mappedClips) PlayClip(mappedClip, triggerVelocity);
+                }));
+            }
+            catch (InvalidOperationException)
+            {
+                // The window dispatcher can shut down while Windows is delivering a final MIDI message.
+            }
         }
 
         private static int GetClipVolume(SoundboardClip clip)
