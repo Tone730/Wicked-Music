@@ -201,7 +201,7 @@ namespace Vesper
                             !string.Equals(streamMetadata.SampleFormat, "pcm_s16le", StringComparison.Ordinal))
                             throw new InvalidDataException("Process-capture helper stream format or protocol version is unsupported.");
                         metadataReceived = true;
-                        RaiseStatus(metadata);
+                        RaiseStatus("Connected to the selected app audio stream (44.1 kHz, mono PCM).");
                     }
                     else if (frameType == 2)
                     {
