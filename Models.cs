@@ -1570,21 +1570,22 @@ namespace Vesper
                         if (candidate == null || string.IsNullOrWhiteSpace(candidate.ArtworkUrl)) continue;
                         string candidateTitle = NormalizeArtworkMatch(candidate.Title);
                         string candidateArtist = NormalizeArtworkMatch(candidate.Artist);
+                        bool artistMatch = string.IsNullOrEmpty(normalizedArtist) ||
+                            candidateArtist == normalizedArtist ||
+                            candidateArtist.Contains(normalizedArtist) ||
+                            normalizedArtist.Contains(candidateArtist);
+                        if (!artistMatch) continue;
                         int score = 0;
-                        if (candidateTitle == normalizedTitle) score += 4;
-                        else if (candidateTitle.Contains(normalizedTitle) || normalizedTitle.Contains(candidateTitle)) score += 2;
-                        if (!string.IsNullOrEmpty(normalizedArtist))
-                        {
-                            if (candidateArtist == normalizedArtist) score += 3;
-                            else if (candidateArtist.Contains(normalizedArtist) || normalizedArtist.Contains(candidateArtist)) score += 1;
-                        }
+                        if (candidateTitle == normalizedTitle) score = 4;
+                        else if (candidateTitle.Contains(normalizedTitle) || normalizedTitle.Contains(candidateTitle)) score = 2;
+                        if (!string.IsNullOrEmpty(normalizedArtist)) score += 3;
                         if (score > bestScore)
                         {
                             bestScore = score;
                             artwork = candidate.ArtworkUrl;
                         }
                     }
-                    if (bestScore < 3) artwork = null;
+                    if (bestScore < (string.IsNullOrEmpty(normalizedArtist) ? 4 : 5)) artwork = null;
                 }
                 catch { }
 
