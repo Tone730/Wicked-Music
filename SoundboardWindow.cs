@@ -145,6 +145,11 @@ namespace Vesper
             var createBoard = MakeButton("＋ Board", false);
             createBoard.Click += (s, e) => CreateBoard();
             actions.Children.Add(createBoard);
+            var duplicateBoard = MakeButton("Duplicate", false);
+            duplicateBoard.ToolTip = "Create a copy of this board; clips share the existing audio files";
+            duplicateBoard.Click += (s, e) => DuplicateCurrentBoard();
+            actions.Children.Add(duplicateBoard);
+
             var renameBoard = MakeButton("Rename", false);
             renameBoard.ToolTip = "Rename the selected soundboard without moving or deleting its audio";
             renameBoard.Click += (s, e) => RenameCurrentBoard();
@@ -375,7 +380,14 @@ namespace Vesper
                 {
                     StopPlayback();
                     _clips.Remove(clip);
-                    try { if (File.Exists(clip.FilePath)) File.Delete(clip.FilePath); } catch { }
+                    // Duplicated boards intentionally share audio files; delete a file only
+                    // after its final board/clip reference has been removed.
+                    bool stillReferenced = _clips.Any(other =>
+                        string.Equals(other.FilePath, clip.FilePath, StringComparison.OrdinalIgnoreCase));
+                    if (!stillReferenced)
+                    {
+                        try { if (File.Exists(clip.FilePath)) File.Delete(clip.FilePath); } catch { }
+                    }
                     SaveClips();
                     RenderClips();
                     _status.Text = "Sound removed.";
@@ -737,6 +749,45 @@ namespace Vesper
             string safe = value ?? "Soundboard";
             foreach (char invalid in Path.GetInvalidFileNameChars()) safe = safe.Replace(invalid, '_');
             return string.IsNullOrWhiteSpace(safe) ? "Soundboard" : safe;
+        }
+
+
+        private void DuplicateCurrentBoard()
+        {
+            string original = _currentBoard ?? "Default";
+            string baseName = original + " Copy";
+            string name = baseName;
+            int suffix = 2;
+            while (_boards.Contains(name, StringComparer.OrdinalIgnoreCase))
+                name = baseName + " " + suffix++;
+
+            var originals = _clips.Where(clip =>
+                string.Equals(clip.BoardName ?? "Default", original, StringComparison.OrdinalIgnoreCase)).ToList();
+            _boards.Add(name);
+            foreach (var clip in originals)
+            {
+                _clips.Add(new SoundboardClip
+                {
+                    Id = Guid.NewGuid().ToString("N"),
+                    Name = clip.Name,
+                    FilePath = clip.FilePath,
+                    Hotkey = null,
+                    BoardName = name,
+                    VolumePercent = clip.VolumePercent,
+                    Route = clip.Route
+                });
+            }
+            _currentBoard = name;
+            if (_boardPicker != null)
+            {
+                _boardPicker.ItemsSource = null;
+                _boardPicker.ItemsSource = _boards;
+                _boardPicker.SelectedItem = name;
+            }
+            SaveClips();
+            RenderClips();
+            _status.Text = "Duplicated " + originals.Count + " sound(s) into \"" + name +
+                "\". Audio is shared safely; shortcuts were left unassigned.";
         }
 
         private void CreateBoard()
