@@ -1174,13 +1174,13 @@ var name = new TextBox
                             throw new InvalidDataException("The soundboard archive exceeds the 500 MB import limit.");
 
                         string destination = Path.Combine(SoundDir, Guid.NewGuid().ToString("N") + ext);
-                        // Track the destination before copying so a failed/oversized entry is cleaned up.
-                        createdFiles.Add(destination);
                         long copiedBytes = 0;
                         byte[] buffer = new byte[81920];
                         using (var input = entry.Open())
                         using (var output = new FileStream(destination, FileMode.CreateNew, FileAccess.Write, FileShare.None))
                         {
+                            // Track only after CreateNew succeeds, then clean up any partial extraction on failure.
+                            createdFiles.Add(destination);
                             int read;
                             while ((read = input.Read(buffer, 0, buffer.Length)) > 0)
                             {
