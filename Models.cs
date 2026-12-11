@@ -106,6 +106,7 @@ namespace Vesper
         [DataMember] public int LyricsOffsetMs { get; set; }
         [DataMember] public int MaxCacheMb { get; set; }
         [DataMember] public bool MinimizeToTray { get; set; }
+        [DataMember] public bool? AutoUpdateEnabled { get; set; }
 
         public AppSettings()
         {
@@ -132,6 +133,7 @@ namespace Vesper
             ClassicOverlayEffectsEnabled = true;
             ClassicOverlayEffectMode = "Spectrum";
             MaxCacheMb = 500;
+            AutoUpdateEnabled = true;
         }
     }
 
@@ -174,6 +176,7 @@ namespace Vesper
                             if (s.ClassicOverlayOpacity < 0.45 || s.ClassicOverlayOpacity > 1.0) s.ClassicOverlayOpacity = 0.96;
                             if (string.IsNullOrWhiteSpace(s.ClassicOverlayEffectMode) || !new[] { "Spectrum", "Orbit Rings", "Neon Wave", "Pulse Grid", "Digital Rain" }.Contains(s.ClassicOverlayEffectMode)) s.ClassicOverlayEffectMode = "Spectrum";
                             if (s.MaxCacheMb == 0) s.MaxCacheMb = 500;
+                            if (!s.AutoUpdateEnabled.HasValue) s.AutoUpdateEnabled = true;
                             return s;
                         }
                     }
