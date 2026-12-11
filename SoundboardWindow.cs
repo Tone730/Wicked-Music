@@ -1176,8 +1176,10 @@ var name = new TextBox
                             Loop = item.Loop,
                             Muted = item.Muted,
                             Solo = item.Solo,
-                            MidiType = item.MidiType,
-                            MidiChannel = item.MidiChannel,
+                            // Only accept MIDI message types and channel ranges understood by this player.
+                            MidiType = string.Equals(item.MidiType, "Note", StringComparison.OrdinalIgnoreCase) ? "Note"
+                                : string.Equals(item.MidiType, "CC", StringComparison.OrdinalIgnoreCase) ? "CC" : null,
+                            MidiChannel = Math.Max(0, Math.Min(15, item.MidiChannel)),
                             MidiNumber = Math.Max(0, Math.Min(127, item.MidiNumber)),
                             Hotkey = null
                         });
