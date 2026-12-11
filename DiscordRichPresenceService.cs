@@ -113,6 +113,8 @@ namespace Vesper
         private static void Publish(string appId, Track track, bool isPlaying, int generation)
         {
             string activity = "null";
+            string artwork = GetPublicArtworkUrl(track == null ? null : track.ArtworkUrl);
+            string album = track == null ? string.Empty : (track.Album ?? string.Empty);
             if (track != null)
             {
                 activity = "{\"type\":2,\"details\":\"" + Escape(track.Title ?? "Unknown track") +
