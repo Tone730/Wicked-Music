@@ -48,7 +48,7 @@ An isolated `VoiceCaptureHost` project now exists under `VoiceCaptureHost/`. It 
 - 1-byte frame type: `1` metadata JSON, `2` PCM16 mono audio, `3` status JSON
 - payload bytes
 
-Audio packets are queued through a bounded channel; if the consumer cannot keep up, new packets are dropped rather than blocking the WASAPI callback. The helper reports a dropped-packet total in its terminal status frame.
+Audio packets are queued through a bounded channel; if the consumer cannot keep up, new packets are dropped rather than blocking the WASAPI callback. The converter rejects any callback payload that is not aligned to a complete stereo 32-bit-float frame before downmixing to mono PCM16. The helper reports a dropped-packet total in its terminal status frame.
 
 **Integration status:** experimental end-to-end code path. The WPF application can launch the helper, connect over the named pipe, expose process selection, and route received audio into the existing Voice Lab buses. The Windows CI workflow builds the main app and publishes the helper as a self-contained x64 artifact; commit 9622526 passed both steps. Subsequent IPC hardening adds unexpected-capture-error reporting, truncated-frame rejection, cancellation-aware connection setup, helper-exit race handling, bounded reader shutdown, and strict metadata/audio-frame ordering checks. These are build-tested changes, not Windows runtime validation. Actual helper activation, audio delivery, process-exit behavior, crash recovery, disconnect handling, and device routing still require a real Windows runtime test before this can be called a verified feature.
 
