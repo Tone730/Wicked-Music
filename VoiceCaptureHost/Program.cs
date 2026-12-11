@@ -93,10 +93,10 @@ internal static class Program
                 }
                 catch (Exception ex)
                 {
+                    // Keep the real-time WASAPI callback free of synchronous console I/O.
                     // Count conversion failures alongside queue-overflow drops so the
                     // terminal diagnostic reflects packets lost before they reached IPC.
                     Interlocked.Increment(ref droppedPackets);
-                    Console.Error.WriteLine("Audio packet conversion failed: " + ex.Message);
                 }
             };
 
