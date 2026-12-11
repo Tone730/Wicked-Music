@@ -84,3 +84,6 @@ The .NET Framework client now treats reader completion as the end of the capture
 ## Terminal status reporting
 
 The WPF IPC client now parses terminal status frames as structured JSON instead of displaying raw JSON in the Voice Lab status line. It validates the status name and non-negative dropped-packet count, then translates normal stop, target-process exit, and capture error outcomes into readable messages. An error status without an error message and unknown terminal status values are rejected as malformed protocol data. The helper's terminal dropped-packet total is included in the user-facing message. This improves diagnostics but does not replace Windows runtime validation.
+
+
+The Voice Lab status line now omits packet-loss text when the helper reports zero dropped packets. When packets were dropped, it reports the singular or plural count. This keeps normal stop/exit messages concise while preserving useful overload diagnostics.
