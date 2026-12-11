@@ -14,7 +14,7 @@ Keep the current .NET Framework player stable and use a separate, optional Windo
 
 1. The WPF app selects a target process and starts the helper only when process capture is requested.
 2. The helper owns all process-loopback activation, WASAPI capture, and NAudio 3 objects.
-3. The helper sends framed PCM audio plus status metadata to the WPF app over a local named pipe. The current experimental protocol uses a 4-byte little-endian frame length and a 1-byte frame type, with a bounded maximum frame size. The receiver requires one metadata frame before audio, parses it as JSON, and verifies protocol version 2, the requested process ID, the selected process start-time identity, and include/exclude-tree mode, plus the expected 44.1 kHz mono signed-16-bit PCM format. It rejects duplicate/late metadata, malformed JSON/UTF-8, unsupported format declarations, unknown frame types, truncated frames, and empty or odd-length PCM packets. Protocol negotiation and sequence numbers remain future hardening work.
+3. The helper sends framed PCM audio plus status metadata to the WPF app over a local named pipe. The current experimental protocol uses a 4-byte little-endian frame length and a 1-byte frame type, with a bounded maximum frame size. The receiver requires one metadata frame before audio, parses it as JSON, and verifies protocol version 2, the requested process ID, the selected process start-time identity, and the required include-process-tree mode, plus the expected 44.1 kHz mono signed-16-bit PCM format. It rejects duplicate/late metadata, malformed JSON/UTF-8, unsupported format declarations, unknown frame types, truncated frames, and empty or odd-length PCM packets. Protocol negotiation and sequence numbers remain future hardening work.
 4. The WPF app converts the helper stream into its existing mixer format (44.1 kHz, mono PCM16) on a non-UI worker path, then routes it through the existing per-channel buffers and buses.
 5. Stop, helper crash, target process exit, no-audio periods, and Windows versions below the documented minimum must produce clear status and deterministic cleanup.
 6. Ship the helper self-contained if practical so users do not need to install a separate .NET runtime. Keep the helper optional and do not silently install drivers.
@@ -23,7 +23,7 @@ This isolates the framework boundary and avoids destabilizing the existing Vespe
 
 ## API behavior and constraints
 
-- Include mode captures the selected process and its child-process tree; exclude mode captures everything except that tree.
+- This app always uses include mode, which captures the selected process and its child-process tree. Exclude mode would capture everything except that tree, so it is deliberately rejected; Windows does not provide a process-loopback mode for capturing only the parent while excluding its children.
 - Process-loopback activation is asynchronous; creation must await completion before starting capture.
 - The process-loopback virtual device does not expose a normal mix format. The helper must request a known supported format explicitly and convert it before handing audio to the existing mixer.
 - A target that is not currently rendering audio may produce no capture buffers. No buffers is not evidence that activation failed.
@@ -42,7 +42,7 @@ This isolates the framework boundary and avoids destabilizing the existing Vespe
 
 ## Experimental helper implementation
 
-An isolated `VoiceCaptureHost` project now exists under `VoiceCaptureHost/`. It targets .NET 9 / Windows x64, uses NAudio 3 process-loopback activation, requests 44.1 kHz stereo float capture, converts packets to 44.1 kHz mono PCM16, and serves them over a local named pipe whose server uses `PipeOptions.CurrentUserOnly` to accept clients only from the same Windows user. It accepts a pipe name, target PID, and include-child-processes flag. The pipe framing is:
+An isolated `VoiceCaptureHost` project now exists under `VoiceCaptureHost/`. It targets .NET 9 / Windows x64, uses NAudio 3 process-loopback activation, requests 44.1 kHz stereo float capture, converts packets to 44.1 kHz mono PCM16, and serves them over a local named pipe whose server uses `PipeOptions.CurrentUserOnly` to accept clients only from the same Windows user. It accepts a pipe name, target PID, and an include-child-processes flag that must be true; exclude mode is rejected because it captures other processes rather than the selected app. The pipe framing is:
 
 - 4-byte little-endian payload length (including the following type byte)
 - 1-byte frame type: `1` metadata JSON, `2` PCM16 mono audio, `3` status JSON
@@ -60,7 +60,7 @@ The .NET Framework client now validates the stream handshake before routing samp
 These checks reduce malformed or out-of-order IPC reaching the audio mixer; they do not replace real Windows validation of activation, capture, timing, and device routing.
 
 
-Protocol version 2 also binds the stream to the requested process ID, the selected process creation timestamp (UTC ticks), and include/exclude-child-processes setting. The helper rechecks that timestamp before activating capture, preventing a recycled PID from silently targeting a different application. A helper that reports a different target or capture mode is rejected before its audio packets can enter the mixer.
+Protocol version 2 also binds the stream to the requested process ID, the selected process creation timestamp (UTC ticks), and the required include-child-processes setting (true). The helper rechecks that timestamp before activating capture, preventing a recycled PID from silently targeting a different application. A helper that reports a different target or a false include-child-processes setting is rejected before its audio packets can enter the mixer.
 
 
 ## Local IPC access control
