@@ -463,6 +463,7 @@ namespace Vesper
                 if (!string.IsNullOrWhiteSpace(update.ReleaseNotes))
                     message += "\n\nRelease notes:\n" + update.ReleaseNotes;
                 if (statusText != null) statusText.Text = "Status: Update " + update.Version + " is available";
+                ShowToast("Wicked Music " + update.Version + " is available");
                 var answer = MessageBox.Show(this, message, "Wicked Music Update Available", MessageBoxButton.YesNo, MessageBoxImage.Information);
                 if (answer != MessageBoxResult.Yes) return;
 
@@ -7870,12 +7871,27 @@ namespace Vesper
                 Margin = new Thickness(0, 0, 0, 8)
             };
             updateStack.Children.Add(updateStatus);
-            var checkUpdates = CreateActionPill("Check for Updates", true, async (sender, args) =>
+            var checkUpdates = CreateActionPill("Check / Update Now", true, async (sender, args) =>
             {
                 await CheckForWickedUpdatesAsync(true, updateStatus);
             });
             checkUpdates.Padding = new Thickness(11, 5, 11, 5);
             updateStack.Children.Add(checkUpdates);
+            var releasePage = CreateActionPill("Open Update Page", false, (sender, args) =>
+            {
+                try
+                {
+                    Process.Start(new ProcessStartInfo("https://github.com/Tone730/Wicked-Music/releases/latest") { UseShellExecute = true });
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show(this, "Could not open the Wicked Music release page.\\n\\n" + ex.Message,
+                        "Wicked Music Updates", MessageBoxButton.OK, MessageBoxImage.Warning);
+                }
+            });
+            releasePage.Padding = new Thickness(11, 5, 11, 5);
+            releasePage.Margin = new Thickness(0, 8, 0, 0);
+            updateStack.Children.Add(releasePage);
             rightCol.Children.Add(updateCard);
 
             Grid.SetColumn(rightCol, 2);
