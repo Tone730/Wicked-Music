@@ -486,8 +486,9 @@ namespace Vesper
                 string assignedName = _assigningHotkeyClip.Name;
                 string chord = FormatHotkey(flags, key.ToString());
                 _assigningHotkeyClip = null;
-                SaveClips(); RenderClips(); RefreshGlobalHotkeys();
-                _status.Text = "Global shortcut " + chord + " assigned to " + assignedName + ".";
+                SaveClips(); RenderClips();
+                int activeCount = RefreshGlobalHotkeys();
+                _status.Text = "Global shortcut " + chord + " saved for " + assignedName + (activeCount > 0 ? "; active globally." : "; Windows could not register it (shortcut may be reserved)." );
                 return;
             }
 
@@ -531,9 +532,9 @@ namespace Vesper
             _hotkeySource = null;
         }
 
-        private void RefreshGlobalHotkeys()
+        private int RefreshGlobalHotkeys()
         {
-            if (_hotkeySource == null) return;
+            if (_hotkeySource == null) return 0;
             foreach (int id in _globalHotkeys.Keys.ToArray()) UnregisterHotKey(_hotkeySource.Handle, id);
             _globalHotkeys.Clear();
             int nextId = 0x5100;
@@ -545,6 +546,7 @@ namespace Vesper
                 int id = nextId++;
                 if (vk != 0 && RegisterHotKey(_hotkeySource.Handle, id, (uint)clip.HotkeyModifiers | ModNoRepeat, vk)) _globalHotkeys[id] = clip;
             }
+            return _globalHotkeys.Count;
         }
 
         private IntPtr HandleGlobalHotkeyMessage(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
