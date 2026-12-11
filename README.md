@@ -1,8 +1,8 @@
 # Wicked Music
 
-**Created by John Wick**
+**this app was created by John Wick**
 
-**Discord support:** [Join the Wickz Leakz Discord](https://discord.gg/wickzleakz)
+**Discord support:** [Join the Wickz Leakz Discord](https://discord.gg/wickzleakz) — contact the community for help, questions, and problem reports.
 
 Wicked Music is a Windows desktop audio player based on the uploaded Vesper WPF application. The original WPF interface, playback engine, local library, playlists, queue, themes, mini-player, and vocal tools are retained as the starting foundation. Track ratings, per-track play counts, and last-played timestamps are saved in the local library.
 
@@ -55,8 +55,8 @@ Wicked Music includes a dependency-free Discord Rich Presence bridge. When Disco
 
 ## Discord community and in-app controls
 
-- **Created by:** John Wick
-- **Support and community:** [Join the Wickz Leakz Discord](https://discord.gg/wickzleakz)
+- **Creator credit:** this app was created by John Wick
+- **Support and community:** [Join the Wickz Leakz Discord](https://discord.gg/wickzleakz) for user support, questions, and issue reports.
 - The Settings page includes a clickable **Join Wickz Leakz Discord** button that opens the invite in your default browser.
 - Discord Rich Presence can be configured directly in Settings: enter your Discord Application ID and choose **Save & Enable Presence**, or disable it from the same card. When Discord desktop is running, your current track and playback state are shared. No bot token is required.
 
