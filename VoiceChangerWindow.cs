@@ -91,7 +91,6 @@ namespace Vesper
         private readonly List<VoiceLabProfile> _profiles = new List<VoiceLabProfile>();
         private readonly List<RoutedInputChannel> _routedChannels = new List<RoutedInputChannel>();
         private ComboBox _processPicker;
-        private CheckBox _processIncludeTree;
         private Slider _processLevel;
         private ProgressBar _processMeter;
         private CheckBox _processMute;
@@ -396,8 +395,7 @@ namespace Vesper
             refreshProcesses.Click += (sender, args) => LoadRunningProcesses();
             processRow.Children.Add(refreshProcesses);
             root.Children.Add(processRow);
-            _processIncludeTree = new CheckBox { Content = "Include child processes", IsChecked = true, Foreground = Brushes.White, Margin = new Thickness(0, 0, 0, 5) };
-            root.Children.Add(_processIncludeTree);
+            root.Children.Add(new TextBlock { Text = "Windows captures the selected app together with its child processes. Capturing only the parent process is not supported by the Windows process-loopback API.", FontSize = 11, Foreground = Brushes.LightGray, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) });
             _processLevel = new Slider { Minimum = 0, Maximum = 200, Value = 100, TickFrequency = 10, Margin = new Thickness(0, 0, 0, 3) };
             _processLevel.ValueChanged += (sender, args) => _processGainMilli = (int)Math.Round(args.NewValue * 10.0);
             root.Children.Add(_processLevel);
@@ -1191,7 +1189,6 @@ namespace Vesper
                 _streamEnabled.IsEnabled = false;
                 foreach (var channel in _routedChannels) channel.DevicePicker.IsEnabled = false;
                 if (_processPicker != null) _processPicker.IsEnabled = false;
-                if (_processIncludeTree != null) _processIncludeTree.IsEnabled = false;
                 _statusText("Microphone active: " + selected.Name + (_monitor.IsChecked == true ? " • headphones: " + _outputPicker.SelectedItem : " • headphones off") + (_streamEnabled.IsChecked == true ? " • stream: " + _streamOutputPicker.SelectedItem : " • stream off"));
             }
             catch (Exception ex)
@@ -1247,7 +1244,7 @@ namespace Vesper
             string helperPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "VoiceCaptureHost", "WickedMusic.VoiceCaptureHost.exe");
             try
             {
-                await client.StartAsync(helperPath, target.Id, target.StartTimeUtcTicks, _processIncludeTree.IsChecked == true, System.Threading.CancellationToken.None);
+                await client.StartAsync(helperPath, target.Id, target.StartTimeUtcTicks, true, System.Threading.CancellationToken.None);
                 if (_capture == null)
                 {
                     if (ReferenceEquals(_processCapture, client)) _processCapture = null;
@@ -1709,7 +1706,6 @@ namespace Vesper
             if (_streamEnabled != null) _streamEnabled.IsEnabled = true;
             foreach (var channel in _routedChannels) { channel.DevicePicker.IsEnabled = true; if (channel.Meter != null) channel.Meter.Value = 0; }
             if (_processPicker != null) _processPicker.IsEnabled = true;
-            if (_processIncludeTree != null) _processIncludeTree.IsEnabled = true;
             if (_processMeter != null) _processMeter.Value = 0;
             if (!_closing) _statusText("Stopped");
         }
