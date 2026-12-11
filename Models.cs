@@ -575,6 +575,9 @@ namespace Vesper
         private static readonly SemaphoreSlim ArtFetchThrottle = new SemaphoreSlim(4, 4);
         private static readonly Dictionary<string, List<Action<ImageSource>>> PendingCallbacks = new Dictionary<string, List<Action<ImageSource>>>();
         private static readonly Dictionary<string, List<Action<ImageSource>>> PendingHdCallbacks = new Dictionary<string, List<Action<ImageSource>>>();
+        private static readonly object ArtworkLookupGate = new object();
+        private static readonly Dictionary<string, string> ArtworkLookupCache = new Dictionary<string, string>();
+        private static readonly Dictionary<string, List<Action<string>>> PendingArtworkLookups = new Dictionary<string, List<Action<string>>>();
 
         private static void SafeSignal(CountdownEvent ev)
         {
@@ -1513,6 +1516,90 @@ namespace Vesper
                     SearchQueryCacheOrder.Clear();
                 }
             }
+        }
+
+
+        public static void ResolveArtworkForTrackAsync(Track track, Action<string> onComplete)
+        {
+            if (track == null || onComplete == null || string.IsNullOrWhiteSpace(track.Title)) return;
+            if (!string.IsNullOrWhiteSpace(track.ArtworkUrl))
+            {
+                onComplete(track.ArtworkUrl);
+                return;
+            }
+
+            string title = track.Title.Trim();
+            string artist = (track.Artist ?? string.Empty).Trim();
+            string key = (title + "|" + artist).ToLowerInvariant();
+            bool startLookup = false;
+            lock (ArtworkLookupGate)
+            {
+                string cached;
+                if (ArtworkLookupCache.TryGetValue(key, out cached))
+                {
+                    if (!string.IsNullOrWhiteSpace(cached)) onComplete(cached);
+                    return;
+                }
+                List<Action<string>> callbacks;
+                if (!PendingArtworkLookups.TryGetValue(key, out callbacks))
+                {
+                    callbacks = new List<Action<string>>();
+                    PendingArtworkLookups[key] = callbacks;
+                    startLookup = true;
+                }
+                callbacks.Add(onComplete);
+            }
+            if (!startLookup) return;
+
+            ThreadPool.QueueUserWorkItem(_ =>
+            {
+                string artwork = null;
+                try
+                {
+                    var candidates = SearchDeezer(title + " " + artist);
+                    string normalizedTitle = NormalizeArtworkMatch(title);
+                    string normalizedArtist = NormalizeArtworkMatch(artist);
+                    int bestScore = 0;
+                    foreach (var candidate in candidates)
+                    {
+                        if (candidate == null || string.IsNullOrWhiteSpace(candidate.ArtworkUrl)) continue;
+                        string candidateTitle = NormalizeArtworkMatch(candidate.Title);
+                        string candidateArtist = NormalizeArtworkMatch(candidate.Artist);
+                        int score = 0;
+                        if (candidateTitle == normalizedTitle) score += 4;
+                        else if (candidateTitle.Contains(normalizedTitle) || normalizedTitle.Contains(candidateTitle)) score += 2;
+                        if (!string.IsNullOrEmpty(normalizedArtist))
+                        {
+                            if (candidateArtist == normalizedArtist) score += 3;
+                            else if (candidateArtist.Contains(normalizedArtist) || normalizedArtist.Contains(candidateArtist)) score += 1;
+                        }
+                        if (score > bestScore)
+                        {
+                            bestScore = score;
+                            artwork = candidate.ArtworkUrl;
+                        }
+                    }
+                    if (bestScore < 3) artwork = null;
+                }
+                catch { }
+
+                List<Action<string>> callbacks;
+                lock (ArtworkLookupGate)
+                {
+                    ArtworkLookupCache[key] = artwork ?? string.Empty;
+                    if (!PendingArtworkLookups.TryGetValue(key, out callbacks)) callbacks = new List<Action<string>>();
+                    PendingArtworkLookups.Remove(key);
+                }
+                foreach (var callback in callbacks)
+                {
+                    try { callback(artwork); } catch { }
+                }
+            });
+        }
+
+        private static string NormalizeArtworkMatch(string value)
+        {
+            return Regex.Replace((value ?? string.Empty).ToLowerInvariant(), @"[^a-z0-9]+", string.Empty);
         }
 
         public static ImageSource GetCachedArtwork(string url)
