@@ -6906,8 +6906,8 @@ namespace Vesper
                 BorderBrush = WpfTheme.HairlineBrush,
                 BorderThickness = new Thickness(1),
                 Padding = new Thickness(4),
-                DisplayMemberPath = "Title"
             };
+            _podcastDiscoveryList.ItemTemplate = CreatePodcastDiscoveryTemplate();
             _stageStack.Children.Add(_podcastDiscoveryList);
             var discoveryActions = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 6, 0, 14) };
             discoveryActions.Children.Add(CreateActionPill("＋ Subscribe to Selected", false, (sender, args) => SubscribeDiscoveredPodcast()));
@@ -7015,6 +7015,72 @@ namespace Vesper
                 _podcastSubscriptionPicker.SelectedItem = _selectedPodcast;
                 RefreshPodcastEpisodes();
             }
+        }
+
+
+        private DataTemplate CreatePodcastDiscoveryTemplate()
+        {
+            var template = new DataTemplate(typeof(PodcastDiscoveryResult));
+            var root = new FrameworkElementFactory(typeof(StackPanel));
+            root.SetValue(StackPanel.OrientationProperty, Orientation.Horizontal);
+            root.SetValue(StackPanel.MarginProperty, new Thickness(5, 4, 5, 4));
+            root.SetValue(StackPanel.VerticalAlignmentProperty, VerticalAlignment.Center);
+
+            var frame = new FrameworkElementFactory(typeof(Border));
+            frame.SetValue(Border.WidthProperty, 44.0);
+            frame.SetValue(Border.HeightProperty, 44.0);
+            frame.SetValue(Border.CornerRadiusProperty, new CornerRadius(7));
+            frame.SetValue(Border.ClipToBoundsProperty, true);
+            frame.SetValue(Border.MarginProperty, new Thickness(0, 0, 9, 0));
+            var image = new FrameworkElementFactory(typeof(Image));
+            image.SetValue(Image.StretchProperty, Stretch.UniformToFill);
+            image.AddHandler(FrameworkElement.LoadedEvent, new RoutedEventHandler(PodcastDiscoveryArtworkLoaded));
+            frame.AppendChild(image);
+            root.AppendChild(frame);
+
+            var details = new FrameworkElementFactory(typeof(StackPanel));
+            details.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+            var title = new FrameworkElementFactory(typeof(TextBlock));
+            title.SetBinding(TextBlock.TextProperty, new System.Windows.Data.Binding("Title"));
+            title.SetValue(TextBlock.FontSizeProperty, 12.0);
+            title.SetValue(TextBlock.FontWeightProperty, FontWeights.SemiBold);
+            title.SetValue(TextBlock.ForegroundProperty, WpfTheme.TextPrimaryBrush);
+            title.SetValue(TextBlock.TextTrimmingProperty, TextTrimming.CharacterEllipsis);
+            details.AppendChild(title);
+            var artist = new FrameworkElementFactory(typeof(TextBlock));
+            artist.SetBinding(TextBlock.TextProperty, new System.Windows.Data.Binding("Artist"));
+            artist.SetValue(TextBlock.FontSizeProperty, 10.5);
+            artist.SetValue(TextBlock.ForegroundProperty, WpfTheme.TextMutedBrush);
+            artist.SetValue(TextBlock.TextTrimmingProperty, TextTrimming.CharacterEllipsis);
+            details.AppendChild(artist);
+            var genre = new FrameworkElementFactory(typeof(TextBlock));
+            genre.SetBinding(TextBlock.TextProperty, new System.Windows.Data.Binding("Genre"));
+            genre.SetValue(TextBlock.FontSizeProperty, 9.5);
+            genre.SetValue(TextBlock.ForegroundProperty, WpfTheme.LinkAccentBrush);
+            details.AppendChild(genre);
+            root.AppendChild(details);
+            template.VisualTree = root;
+            return template;
+        }
+
+        private void PodcastDiscoveryArtworkLoaded(object sender, RoutedEventArgs e)
+        {
+            var image = sender as Image;
+            var item = image == null ? null : image.DataContext as PodcastDiscoveryResult;
+            if (image == null || item == null) return;
+            image.Source = WpfArtGenerator.GetTrackArt(new Track { Title = item.Title, Artist = item.Artist });
+            string url = item.ArtworkUrl;
+            if (string.IsNullOrWhiteSpace(url)) return;
+            image.Uid = url;
+            var cached = OnlineSearchService.GetCachedArtwork(url);
+            if (cached != null) { image.Source = cached; return; }
+            OnlineSearchService.LoadArtworkForTarget(url, bitmap =>
+            {
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    if (image.Uid == url && bitmap != null) SetImageWithFade(image, bitmap);
+                }));
+            });
         }
 
         private DataTemplate CreatePodcastEpisodeTemplate()
