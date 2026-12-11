@@ -77,6 +77,7 @@ namespace Vesper
         private readonly DispatcherTimer _settingsSaveTimer;
         private DispatcherTimer _updateCheckTimer;
         private bool _updateCheckInProgress;
+        private bool _windowClosing;
         private readonly Random _rng = new Random();
         private ThumbButtonInfo _tbPrev;
         private ThumbButtonInfo _tbPlayPause;
@@ -360,6 +361,7 @@ namespace Vesper
             };
             Closing += (s, e) =>
             {
+                _windowClosing = true;
                 _playbackTimer.Stop();
                 _vizTimer.Stop();
                 _searchDebounceTimer.Stop();
@@ -432,13 +434,13 @@ namespace Vesper
             {
                 _updateCheckTimer.Stop();
                 await CheckForWickedUpdatesAsync(false, null);
-                _updateCheckTimer.Start();
+                if (!_windowClosing) _updateCheckTimer.Start();
             };
             Loaded += async (sender, args) =>
             {
                 if (_settings.AutoUpdateEnabled != false)
                     await CheckForWickedUpdatesAsync(false, null);
-                _updateCheckTimer.Start();
+                if (!_windowClosing) _updateCheckTimer.Start();
             };
         }
 
@@ -450,6 +452,7 @@ namespace Vesper
             {
                 if (statusText != null) statusText.Text = "Status: Checking the official GitHub release channel…";
                 var update = await WickedUpdater.CheckAsync();
+                if (_windowClosing) return;
                 Version installed = typeof(MainWindow).Assembly.GetName().Version;
                 if (update == null || update.Version <= installed)
                 {
