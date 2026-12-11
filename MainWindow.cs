@@ -5381,7 +5381,7 @@ namespace Vesper
                 loadHeader.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
                 loadHeader.Children.Add(new TextBlock
                 {
-                    Text = string.Format("Searching YouTube Music, Full Audio & Audius for \"{0}\"...", q),
+                    Text = string.Format("Searching music catalogs, live radio & Internet Archive for \"{0}\"...", q),
                     FontFamily = WpfTheme.DisplayFont,
                     FontSize = 16,
                     FontWeight = FontWeights.SemiBold,
