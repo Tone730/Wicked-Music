@@ -40,6 +40,7 @@ namespace Vesper
         [DataMember] public string LocalFilePath { get; set; }
         [DataMember] public bool IsDownloaded { get; set; }
         [DataMember] public bool IsPlayed { get; set; }
+        [DataMember] public string ArtworkUrl { get; set; }
     }
 
     [DataContract]
@@ -157,7 +158,8 @@ namespace Vesper
                         WebPageUrl = SafeUrl(Value(item, "link")),
                         PublishedUtc = Value(item, "pubDate"),
                         FileSizeBytes = ParseLong((string)enclosure.Attribute("length")),
-                        DurationSeconds = ParseDuration(Value(item, "duration"))
+                        DurationSeconds = ParseDuration(Value(item, "duration")),
+                        ArtworkUrl = FindEpisodeArtwork(item)
                     });
                 }
             }
@@ -190,17 +192,48 @@ namespace Vesper
                         WebPageUrl = SafeUrl((string)entry.Elements(atom + "link")
                             .Where(x => (string)x.Attribute("rel") == "alternate" || x.Attribute("rel") == null)
                             .Select(x => (string)x.Attribute("href")).FirstOrDefault()),
-                        PublishedUtc = (string)entry.Element(atom + "published") ?? (string)entry.Element(atom + "updated")
+                        PublishedUtc = (string)entry.Element(atom + "published") ?? (string)entry.Element(atom + "updated"),
+                        ArtworkUrl = FindEpisodeArtwork(entry)
                     });
                 }
             }
             else throw new InvalidDataException("Unsupported feed format. Use RSS 2.0 or Atom.");
 
             if (string.IsNullOrWhiteSpace(result.Title)) result.Title = new Uri(feedUrl).Host;
+            foreach (var episode in result.Episodes)
+                if (string.IsNullOrWhiteSpace(episode.ArtworkUrl)) episode.ArtworkUrl = result.ImageUrl;
             result.LastRefreshedUtc = DateTime.UtcNow.ToString("o");
             return result;
         }
 
+
+
+        private static string FindEpisodeArtwork(XElement element)
+        {
+            if (element == null) return null;
+            foreach (var child in element.Elements())
+            {
+                string local = child.Name.LocalName;
+                if (local.Equals("image", StringComparison.OrdinalIgnoreCase) ||
+                    local.Equals("thumbnail", StringComparison.OrdinalIgnoreCase) ||
+                    local.Equals("content", StringComparison.OrdinalIgnoreCase))
+                {
+                    string candidate = (string)child.Attribute("href") ??
+                        (string)child.Attribute("url") ??
+                        (string)child.Attribute("src");
+                    candidate = SafeUrl(candidate);
+                    if (candidate != null) return candidate;
+
+                    var nestedUrl = child.Elements().FirstOrDefault(x => x.Name.LocalName.Equals("url", StringComparison.OrdinalIgnoreCase));
+                    if (nestedUrl != null)
+                    {
+                        candidate = SafeUrl(nestedUrl.Value);
+                        if (candidate != null) return candidate;
+                    }
+                }
+            }
+            return null;
+        }
 
         public static List<PodcastSubscription> ImportOpml(string path)
         {
