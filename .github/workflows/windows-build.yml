@@ -20,6 +20,15 @@ jobs:
       - name: Restore NuGet packages
         shell: pwsh
         run: msbuild WickedMusic.csproj /t:Restore /p:Configuration=Release /p:Platform=x64
+      - name: Stamp release version
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        shell: pwsh
+        run: |
+          $version = "2.1.$env:GITHUB_RUN_NUMBER.0"
+          $info = Get-Content AssemblyInfo.cs -Raw
+          $info = [regex]::Replace($info, '\\[assembly: AssemblyVersion\\("[^"]+"\\)\\]', "[assembly: AssemblyVersion(\"$version\")]")
+          $info = [regex]::Replace($info, '\\[assembly: AssemblyFileVersion\\("[^"]+"\\)\\]', "[assembly: AssemblyFileVersion(\"$version\")]")
+          Set-Content -Path AssemblyInfo.cs -Value $info -Encoding UTF8
       - name: Build Wicked Music
         shell: pwsh
         run: msbuild WickedMusic.csproj /m /p:Configuration=Release /p:Platform=x64
@@ -32,3 +41,32 @@ jobs:
           name: WickedMusic-Windows-x64
           path: bin/Release/
           if-no-files-found: error
+
+  publish-release:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download Windows build
+        uses: actions/download-artifact@v4
+        with:
+          name: WickedMusic-Windows-x64
+          path: package
+      - name: Package update and SHA-256 checksum
+        shell: pwsh
+        run: |
+          Compress-Archive -Path package/* -DestinationPath WickedMusic-Windows-x64.zip -CompressionLevel Optimal
+          $hash = (Get-FileHash WickedMusic-Windows-x64.zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          Set-Content -Path WickedMusic-Windows-x64.zip.sha256 -Value "$hash  WickedMusic-Windows-x64.zip" -NoNewline
+      - name: Publish latest stable release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: Wicked Music 2.1.${{ github.run_number }}
+          make_latest: true
+          generate_release_notes: true
+          files: |
+            WickedMusic-Windows-x64.zip
+            WickedMusic-Windows-x64.zip.sha256
