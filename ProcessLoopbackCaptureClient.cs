@@ -51,6 +51,7 @@ namespace Vesper
             if (!File.Exists(helperPath)) throw new FileNotFoundException("The optional process-capture helper was not found beside Wicked Music.", helperPath);
             if (processId <= 0) throw new ArgumentOutOfRangeException(nameof(processId));
             if (processStartTimeUtcTicks <= 0) throw new ArgumentOutOfRangeException(nameof(processStartTimeUtcTicks));
+            if (!includeTree) throw new ArgumentException("Windows process loopback cannot capture only the parent process; this client captures the selected app and its child processes.", nameof(includeTree));
 
             CancellationTokenSource stop;
             CancellationToken stopToken;
