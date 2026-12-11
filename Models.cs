@@ -147,6 +147,31 @@ namespace Vesper
             Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
             "Vesper");
         private static readonly string SettingsFile = Path.Combine(AppDir, "settings_v2.json");
+        private static bool _settingsSaveBlocked;
+
+        private static void PreserveUnreadableSettings()
+        {
+            if (!File.Exists(SettingsFile)) return;
+            string recovery = SettingsFile + ".corrupt-" + DateTime.UtcNow.ToString("yyyyMMddHHmmssfff") + ".bak";
+            try { File.Move(SettingsFile, recovery); }
+            catch { _settingsSaveBlocked = true; }
+        }
+
+        private static void WriteSettingsAtomically(AppSettings settings)
+        {
+            string temp = SettingsFile + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            try
+            {
+                using (var fs = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                {
+                    new DataContractJsonSerializer(typeof(AppSettings)).WriteObject(fs, settings);
+                    fs.Flush(true);
+                }
+                if (File.Exists(SettingsFile)) File.Replace(temp, SettingsFile, null);
+                else File.Move(temp, SettingsFile);
+            }
+            finally { if (File.Exists(temp)) File.Delete(temp); }
+        }
 
         public static AppSettings Load()
         {
@@ -186,20 +211,17 @@ namespace Vesper
                     }
                 }
             }
-            catch { }
+            catch { PreserveUnreadableSettings(); }
             return new AppSettings();
         }
 
         public static void Save(AppSettings settings)
         {
+            if (_settingsSaveBlocked || settings == null) return;
             try
             {
                 if (!Directory.Exists(AppDir)) Directory.CreateDirectory(AppDir);
-                using (var fs = File.Create(SettingsFile))
-                {
-                    var ser = new DataContractJsonSerializer(typeof(AppSettings));
-                    ser.WriteObject(fs, settings);
-                }
+                WriteSettingsAtomically(settings);
             }
             catch { }
         }
@@ -2485,6 +2507,31 @@ namespace Vesper
             "Vesper");
 
         private static readonly string DataFile = Path.Combine(AppDir, "library.json");
+        private static bool _librarySaveBlocked;
+
+        private static void PreserveUnreadableLibrary()
+        {
+            if (!File.Exists(DataFile)) return;
+            string recovery = DataFile + ".corrupt-" + DateTime.UtcNow.ToString("yyyyMMddHHmmssfff") + ".bak";
+            try { File.Move(DataFile, recovery); }
+            catch { _librarySaveBlocked = true; }
+        }
+
+        private static void WriteLibraryAtomically(LibraryData data)
+        {
+            string temp = DataFile + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            try
+            {
+                using (var fs = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                {
+                    new DataContractJsonSerializer(typeof(LibraryData)).WriteObject(fs, data);
+                    fs.Flush(true);
+                }
+                if (File.Exists(DataFile)) File.Replace(temp, DataFile, null);
+                else File.Move(temp, DataFile);
+            }
+            finally { if (File.Exists(temp)) File.Delete(temp); }
+        }
 
         public static void RecordRecent(LibraryData data, Track track)
         {
@@ -2519,21 +2566,18 @@ namespace Vesper
                     }
                 }
             }
-            catch { }
+            catch { PreserveUnreadableLibrary(); }
 
             return CreateDefaultLibrary();
         }
 
         public static void Save(LibraryData data)
         {
+            if (_librarySaveBlocked || data == null) return;
             try
             {
                 if (!Directory.Exists(AppDir)) Directory.CreateDirectory(AppDir);
-                using (var fs = File.Create(DataFile))
-                {
-                    var ser = new DataContractJsonSerializer(typeof(LibraryData));
-                    ser.WriteObject(fs, data);
-                }
+                WriteLibraryAtomically(data);
             }
             catch { }
         }
