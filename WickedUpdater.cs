@@ -100,22 +100,45 @@ namespace Vesper
             Directory.CreateDirectory(updateRoot);
             string zipPath = Path.Combine(updateRoot, "WickedMusic-" + update.Version + ".zip");
             string checksumPath = zipPath + ".sha256";
-            using (var client = new WebClient())
+            string downloadId = Guid.NewGuid().ToString("N");
+            string zipDownloadPath = zipPath + "." + downloadId + ".download";
+            string checksumDownloadPath = checksumPath + "." + downloadId + ".download";
+            try
             {
-                client.Headers[HttpRequestHeader.UserAgent] = "Wicked-Music-Updater";
-                await client.DownloadFileTaskAsync(update.ZipUrl, zipPath).ConfigureAwait(false);
-                await client.DownloadFileTaskAsync(update.ChecksumUrl, checksumPath).ConfigureAwait(false);
-            }
+                using (var client = new WebClient())
+                {
+                    client.Headers[HttpRequestHeader.UserAgent] = "Wicked-Music-Updater";
+                    await client.DownloadFileTaskAsync(update.ZipUrl, zipDownloadPath).ConfigureAwait(false);
+                    await client.DownloadFileTaskAsync(update.ChecksumUrl, checksumDownloadPath).ConfigureAwait(false);
+                }
 
-            string expected = File.ReadAllText(checksumPath).Trim().Split(new[] { ' ', '\t', '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
-            if (expected == null || expected.Length != 64 || expected.Any(c => !Uri.IsHexDigit(c)))
-                throw new InvalidDataException("The release checksum file is invalid.");
-            string actual;
-            using (var sha = SHA256.Create())
-            using (var stream = File.OpenRead(zipPath))
-                actual = BitConverter.ToString(sha.ComputeHash(stream)).Replace("-", "").ToLowerInvariant();
-            if (!string.Equals(expected, actual, StringComparison.OrdinalIgnoreCase))
-                throw new InvalidDataException("The update package failed SHA-256 verification. Nothing was installed.");
+                string expected = File.ReadAllText(checksumDownloadPath).Trim().Split(new[] { ' ', '\t', '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
+                if (expected == null || expected.Length != 64 || expected.Any(c => !Uri.IsHexDigit(c)))
+                    throw new InvalidDataException("The release checksum file is invalid.");
+                string actual;
+                using (var sha = SHA256.Create())
+                using (var stream = File.OpenRead(zipDownloadPath))
+                    actual = BitConverter.ToString(sha.ComputeHash(stream)).Replace("-", "").ToLowerInvariant();
+                if (!string.Equals(expected, actual, StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidDataException("The update package failed SHA-256 verification. Nothing was installed.");
+
+                // Keep the previous staged package until the new download has passed checksum validation.
+                if (File.Exists(zipPath))
+                    File.Replace(zipDownloadPath, zipPath, null);
+                else
+                    File.Move(zipDownloadPath, zipPath);
+
+                if (File.Exists(checksumPath))
+                    File.Replace(checksumDownloadPath, checksumPath, null);
+                else
+                    File.Move(checksumDownloadPath, checksumPath);
+            }
+            catch
+            {
+                try { if (File.Exists(zipDownloadPath)) File.Delete(zipDownloadPath); } catch { }
+                try { if (File.Exists(checksumDownloadPath)) File.Delete(checksumDownloadPath); } catch { }
+                throw;
+            }
 
             string scriptPath = Path.Combine(updateRoot, "install-update-" + Guid.NewGuid().ToString("N") + ".ps1");
             string encodedInstall = Convert.ToBase64String(Encoding.UTF8.GetBytes(installDirectory));
