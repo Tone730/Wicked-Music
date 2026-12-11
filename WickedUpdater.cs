@@ -81,9 +81,21 @@ namespace Vesper
             if (string.IsNullOrWhiteSpace(update.ChecksumUrl) || !update.ChecksumUrl.StartsWith("https://github.com/", StringComparison.OrdinalIgnoreCase))
                 throw new InvalidOperationException("The update checksum URL is not trusted.");
 
+            bool requiresElevation = false;
             string writeProbe = Path.Combine(installDirectory, ".wicked-update-write-test");
-            using (File.Create(writeProbe)) { }
-            File.Delete(writeProbe);
+            try
+            {
+                using (File.Create(writeProbe)) { }
+                File.Delete(writeProbe);
+            }
+            catch (UnauthorizedAccessException)
+            {
+                requiresElevation = true;
+            }
+            catch (System.Security.SecurityException)
+            {
+                requiresElevation = true;
+            }
             string updateRoot = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WickedMusic", "Updates");
             Directory.CreateDirectory(updateRoot);
             string zipPath = Path.Combine(updateRoot, "WickedMusic-" + update.Version + ".zip");
@@ -166,8 +178,10 @@ catch {
             {
                 FileName = "powershell.exe",
                 Arguments = "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"" + scriptPath + "\"",
-                UseShellExecute = false,
-                CreateNoWindow = true,
+                UseShellExecute = requiresElevation,
+                Verb = requiresElevation ? "runas" : "",
+                CreateNoWindow = !requiresElevation,
+                WindowStyle = ProcessWindowStyle.Hidden,
                 WorkingDirectory = updateRoot
             };
             Process.Start(start);
