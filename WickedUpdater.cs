@@ -45,7 +45,7 @@ namespace Vesper
                 Version version;
                 if (!Version.TryParse(versionText, out version)) return null;
 
-                var assets = release["assets"] as object[];
+                var assets = release["assets"] as System.Collections.IEnumerable;
                 if (assets == null) return null;
                 string zipUrl = null;
                 string checksumUrl = null;
@@ -81,6 +81,9 @@ namespace Vesper
             if (string.IsNullOrWhiteSpace(update.ChecksumUrl) || !update.ChecksumUrl.StartsWith("https://github.com/", StringComparison.OrdinalIgnoreCase))
                 throw new InvalidOperationException("The update checksum URL is not trusted.");
 
+            string writeProbe = Path.Combine(installDirectory, ".wicked-update-write-test");
+            using (File.Create(writeProbe)) { }
+            File.Delete(writeProbe);
             string updateRoot = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WickedMusic", "Updates");
             Directory.CreateDirectory(updateRoot);
             string zipPath = Path.Combine(updateRoot, "WickedMusic-" + update.Version + ".zip");
