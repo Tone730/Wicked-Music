@@ -336,18 +336,32 @@ namespace Vesper
             catch { return new List<SoundboardClip>(); }
         }
 
-        private void SaveClips()
+        private bool SaveClips()
         {
+            string temporaryPath = IndexPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
             try
             {
                 if (!Directory.Exists(SoundDir)) Directory.CreateDirectory(SoundDir);
-                using (var stream = File.Create(IndexPath))
+                using (var stream = new FileStream(temporaryPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
                 {
                     var serializer = new DataContractJsonSerializer(typeof(SoundboardLibrary));
                     serializer.WriteObject(stream, new SoundboardLibrary { Clips = _clips, Boards = _boards });
+                    stream.Flush(true);
                 }
+
+                // Keep the previous library intact unless the complete replacement is ready.
+                if (File.Exists(IndexPath))
+                    File.Replace(temporaryPath, IndexPath, null);
+                else
+                    File.Move(temporaryPath, IndexPath);
+                return true;
             }
-            catch { _status.Text = "Could not save the soundboard list."; }
+            catch
+            {
+                try { if (File.Exists(temporaryPath)) File.Delete(temporaryPath); } catch { }
+                if (_status != null) _status.Text = "Could not save the soundboard list.";
+                return false;
+            }
         }
 
         private static bool IsSupportedSoundFile(string path)
@@ -1107,6 +1121,9 @@ var name = new TextBox
             if (dialog.ShowDialog(this) != true) return;
 
             var createdFiles = new List<string>();
+            int originalClipCount = _clips.Count;
+            int originalBoardCount = _boards.Count;
+            string originalBoardName = _currentBoard;
             try
             {
                 SoundboardExportManifest manifest;
@@ -1191,7 +1208,8 @@ var name = new TextBox
                     _boardPicker.ItemsSource = null;
                     _boardPicker.ItemsSource = _boards;
                     _boardPicker.SelectedItem = uniqueBoardName;
-                    SaveClips();
+                    if (!SaveClips())
+                        throw new IOException("The imported board could not be saved. The existing soundboard library was left unchanged.");
                     RenderClips();
                     createdFiles.Clear();
                     _status.Text = "Imported " + pending.Count + " sound(s) into board \"" + uniqueBoardName + "\". Keyboard shortcuts were left unassigned to avoid conflicts.";
@@ -1199,6 +1217,17 @@ var name = new TextBox
             }
             catch (Exception ex)
             {
+                if (_clips.Count > originalClipCount)
+                    _clips.RemoveRange(originalClipCount, _clips.Count - originalClipCount);
+                if (_boards.Count > originalBoardCount)
+                    _boards.RemoveRange(originalBoardCount, _boards.Count - originalBoardCount);
+                _currentBoard = originalBoardName;
+                if (_boardPicker != null)
+                {
+                    _boardPicker.ItemsSource = null;
+                    _boardPicker.ItemsSource = _boards;
+                    _boardPicker.SelectedItem = _currentBoard;
+                }
                 foreach (string path in createdFiles)
                     try { if (File.Exists(path)) File.Delete(path); } catch { }
                 _status.Text = "Could not import board: " + ex.Message;
