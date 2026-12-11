@@ -578,6 +578,7 @@ namespace Vesper
         private static readonly object ArtworkLookupGate = new object();
         private static readonly Dictionary<string, string> ArtworkLookupCache = new Dictionary<string, string>();
         private static readonly Dictionary<string, List<Action<string>>> PendingArtworkLookups = new Dictionary<string, List<Action<string>>>();
+        private static readonly SemaphoreSlim ArtworkLookupThrottle = new SemaphoreSlim(2, 2);
 
         private static void SafeSignal(CountdownEvent ev)
         {
@@ -1556,7 +1557,11 @@ namespace Vesper
                 string artwork = null;
                 try
                 {
-                    var candidates = SearchDeezer(title + " " + artist);
+                    if (!ArtworkLookupThrottle.Wait(5000))
+                        throw new TimeoutException("Artwork lookup queue is busy.");
+                    List<Track> candidates;
+                    try { candidates = SearchDeezer(title + " " + artist); }
+                    finally { ArtworkLookupThrottle.Release(); }
                     string normalizedTitle = NormalizeArtworkMatch(title);
                     string normalizedArtist = NormalizeArtworkMatch(artist);
                     int bestScore = 0;
