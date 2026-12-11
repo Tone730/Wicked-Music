@@ -474,9 +474,17 @@ namespace Vesper
                 if (statusText != null) statusText.Text = "Status: Update " + update.Version + " is available";
                 string updateNotice = "Wicked Music " + update.Version + " is available";
                 ShowToast(updateNotice);
-                if (_trayIcon != null && _trayIcon.Visible && WindowState == WindowState.Minimized)
-                    _trayIcon.ShowBalloonTip(10000, "Wicked Music update", updateNotice + ". Open Wicked Music to install it.",
+                bool minimizedToTray = _trayIcon != null && _trayIcon.Visible && WindowState == WindowState.Minimized;
+                if (minimizedToTray)
+                {
+                    _trayIcon.ShowBalloonTip(10000, "Wicked Music update", updateNotice + ". Choose Check for Updates from the tray menu when ready.",
                         System.Windows.Forms.ToolTipIcon.Info);
+                    if (!userInitiated)
+                    {
+                        if (statusText != null) statusText.Text = "Status: Update available; waiting until Wicked Music is restored";
+                        return;
+                    }
+                }
                 var answer = MessageBox.Show(this, message, "Wicked Music Update Available", MessageBoxButton.YesNo, MessageBoxImage.Information);
                 if (answer != MessageBoxResult.Yes)
                 {
@@ -583,7 +591,11 @@ namespace Vesper
                         ctx.Items.Add("Play / Pause", null, (s, e) => Dispatcher.BeginInvoke((Action)TogglePlayPause));
                         ctx.Items.Add("Next Track", null, (s, e) => Dispatcher.BeginInvoke((Action)(() => PlayNext(true))));
                         ctx.Items.Add("Check for Updates", null, (s, e) =>
-                            Dispatcher.BeginInvoke((Action)(async () => await CheckForWickedUpdatesAsync(true, null))));
+                            Dispatcher.BeginInvoke((Action)(async () =>
+                            {
+                                RestoreFromTray();
+                                await CheckForWickedUpdatesAsync(true, null);
+                            })));
                         ctx.Items.Add("Open Update Page", null, (s, e) =>
                             Dispatcher.BeginInvoke((Action)(() =>
                             {
