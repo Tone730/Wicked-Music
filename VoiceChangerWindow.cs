@@ -91,6 +91,8 @@ namespace Vesper
         private readonly List<VoiceLabProfile> _profiles = new List<VoiceLabProfile>();
         private readonly List<RoutedInputChannel> _routedChannels = new List<RoutedInputChannel>();
         private ComboBox _processPicker;
+        private TextBox _processSearch;
+        private readonly List<RunningAudioProcess> _availableProcesses = new List<RunningAudioProcess>();
         private Slider _processLevel;
         private ProgressBar _processMeter;
         private CheckBox _processMute;
@@ -394,6 +396,9 @@ namespace Vesper
 
             root.Children.Add(Label("INDEPENDENT INPUT CHANNELS"));
             root.Children.Add(new TextBlock { Text = "Capture a running Windows app directly without a virtual cable. Select an application, then start the Voice Lab microphone session; its audio will enter the same headphone/stream mixer. The meter responds only while the app is rendering audio and returns to zero when it goes quiet.", FontSize = 11, Foreground = Brushes.LightGray, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) });
+            _processSearch = new TextBox { Height = 28, Text = "", ToolTip = "Filter running applications by name", Margin = new Thickness(0, 0, 0, 6), Padding = new Thickness(7, 4, 7, 4) };
+            _processSearch.TextChanged += (sender, args) => ApplyProcessFilter();
+            root.Children.Add(_processSearch);
             var processRow = new DockPanel { Margin = new Thickness(0, 2, 0, 8) };
             _processPicker = new ComboBox { Height = 30, MinWidth = 260, Background = Brushes.White, Foreground = Brushes.Black };
             _processPicker.Items.Add("Disabled — choose an application");
@@ -1215,25 +1220,43 @@ namespace Vesper
         private void LoadRunningProcesses()
         {
             if (_processPicker == null) return;
-            int selectedPid = (_processPicker.SelectedItem as RunningAudioProcess)?.Id ?? 0;
-            _processPicker.Items.Clear();
-            _processPicker.Items.Add("Disabled — choose an application");
-            foreach (Process process in Process.GetProcesses().OrderBy(p => SafeProcessName(p), StringComparer.OrdinalIgnoreCase))
+            _availableProcesses.Clear();
+            foreach (Process process in Process.GetProcesses())
             {
                 try
                 {
                     if (process.Id == Process.GetCurrentProcess().Id) continue;
                     string name = process.ProcessName;
                     long startTimeUtcTicks = process.StartTime.ToUniversalTime().Ticks;
-                    _processPicker.Items.Add(new RunningAudioProcess { Id = process.Id, StartTimeUtcTicks = startTimeUtcTicks, Name = name });
+                    _availableProcesses.Add(new RunningAudioProcess { Id = process.Id, StartTimeUtcTicks = startTimeUtcTicks, Name = name });
                 }
                 catch { }
                 finally { process.Dispose(); }
             }
-            int found = -1;
-            for (int i = 1; i < _processPicker.Items.Count; i++)
-                if ((_processPicker.Items[i] as RunningAudioProcess)?.Id == selectedPid) { found = i; break; }
-            _processPicker.SelectedIndex = found >= 0 ? found : 0;
+            _availableProcesses.Sort((left, right) =>
+            {
+                int byName = StringComparer.OrdinalIgnoreCase.Compare(left.Name, right.Name);
+                return byName != 0 ? byName : left.Id.CompareTo(right.Id);
+            });
+            ApplyProcessFilter();
+        }
+
+        private void ApplyProcessFilter()
+        {
+            if (_processPicker == null) return;
+            int selectedPid = (_processPicker.SelectedItem as RunningAudioProcess)?.Id ?? 0;
+            string filter = _processSearch?.Text?.Trim() ?? string.Empty;
+            _processPicker.Items.Clear();
+            _processPicker.Items.Add("Disabled — choose an application");
+            int selectedIndex = 0;
+            foreach (RunningAudioProcess process in _availableProcesses)
+            {
+                if (filter.Length > 0 && process.Name.IndexOf(filter, StringComparison.OrdinalIgnoreCase) < 0)
+                    continue;
+                _processPicker.Items.Add(process);
+                if (process.Id == selectedPid) selectedIndex = _processPicker.Items.Count - 1;
+            }
+            _processPicker.SelectedIndex = selectedIndex;
         }
 
         private static string SafeProcessName(Process process)
