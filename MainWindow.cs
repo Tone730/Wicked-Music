@@ -7790,6 +7790,40 @@ namespace Vesper
             });
             rightCol.Children.Add(discordCard);
 
+            var creditsCard = CreateSettingsCard("Credits & Support");
+            var creditsStack = (StackPanel)creditsCard.Child;
+            creditsStack.Children.Add(new TextBlock
+            {
+                Text = "this app was created by John Wick",
+                FontSize = 13,
+                FontWeight = FontWeights.SemiBold,
+                Foreground = WpfTheme.TextPrimaryBrush,
+                Margin = new Thickness(0, 0, 0, 6)
+            });
+            creditsStack.Children.Add(new TextBlock
+            {
+                Text = "Need help, want to report a problem, or have a question? Reach out through the Wickz Leakz Discord support community.",
+                FontSize = 11.5,
+                Foreground = WpfTheme.TextSecondaryBrush,
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(0, 0, 0, 10)
+            });
+            var supportDiscord = CreateActionPill("Discord Support — Join Wickz Leakz", true, (s, e) =>
+            {
+                try
+                {
+                    Process.Start(new ProcessStartInfo
+                    {
+                        FileName = "https://discord.gg/wickzleakz",
+                        UseShellExecute = true
+                    });
+                }
+                catch { ShowToast("Could not open the Discord support invite"); }
+            });
+            supportDiscord.Padding = new Thickness(10, 5, 10, 6);
+            creditsStack.Children.Add(supportDiscord);
+            rightCol.Children.Add(creditsCard);
+
             var ecoCard = CreateSettingsCard("Gaming Overlay & Anti-Cheat Safe Mode");
             var ecoStack = (StackPanel)ecoCard.Child;
             var chkGameSafe = new CheckBox
