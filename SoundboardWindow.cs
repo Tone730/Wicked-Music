@@ -267,7 +267,19 @@ namespace Vesper
             DockPanel.SetDock(_status, Dock.Bottom);
             root.Children.Add(_status);
 
-            var scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+            var scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, AllowDrop = true };
+            scroll.DragOver += (s, e) =>
+            {
+                var files = e.Data.GetData(DataFormats.FileDrop) as string[];
+                e.Effects = files != null && files.Any(IsSupportedSoundFile) ? DragDropEffects.Copy : DragDropEffects.None;
+                e.Handled = true;
+            };
+            scroll.Drop += (s, e) =>
+            {
+                var files = e.Data.GetData(DataFormats.FileDrop) as string[];
+                if (files != null) ImportSoundFiles(files);
+                e.Handled = true;
+            };
             _clipList = new StackPanel { Margin = new Thickness(0, 4, 4, 4) };
             scroll.Content = _clipList;
             root.Children.Add(scroll);
@@ -334,6 +346,13 @@ namespace Vesper
             catch { _status.Text = "Could not save the soundboard list."; }
         }
 
+        private static bool IsSupportedSoundFile(string path)
+        {
+            if (string.IsNullOrWhiteSpace(path) || !File.Exists(path)) return false;
+            string ext = Path.GetExtension(path).ToLowerInvariant();
+            return ext == ".wav" || ext == ".mp3" || ext == ".wma";
+        }
+
         private void ImportSounds()
         {
             var dialog = new OpenFileDialog
@@ -343,14 +362,19 @@ namespace Vesper
                 Multiselect = true
             };
             if (dialog.ShowDialog(this) != true) return;
+            ImportSoundFiles(dialog.FileNames);
+        }
 
+        private void ImportSoundFiles(IEnumerable<string> sources)
+        {
             int added = 0;
-            foreach (string source in dialog.FileNames)
+            int skipped = 0;
+            foreach (string source in sources ?? Enumerable.Empty<string>())
             {
                 try
                 {
+                    if (!IsSupportedSoundFile(source)) { skipped++; continue; }
                     string ext = Path.GetExtension(source).ToLowerInvariant();
-                    if (!new[] { ".wav", ".mp3", ".wma" }.Contains(ext)) continue;
                     string destination = Path.Combine(SoundDir, Guid.NewGuid().ToString("N") + ext);
                     File.Copy(source, destination, false);
                     _clips.Add(new SoundboardClip
@@ -363,11 +387,17 @@ namespace Vesper
                     });
                     added++;
                 }
-                catch { }
+                catch { skipped++; }
             }
-            SaveClips();
-            RenderClips();
-            _status.Text = added == 0 ? "No supported files were added." : "Added " + added + " sound(s).";
+
+            if (added > 0)
+            {
+                SaveClips();
+                RenderClips();
+            }
+            _status.Text = added == 0
+                ? "No supported audio files were added."
+                : "Added " + added + " sound(s)." + (skipped > 0 ? " Skipped " + skipped + " unsupported or unreadable file(s)." : string.Empty);
         }
 
         private void RenderClips()
