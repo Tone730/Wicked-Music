@@ -466,7 +466,11 @@ namespace Vesper
                 if (!string.IsNullOrWhiteSpace(update.ReleaseNotes))
                     message += "\n\nRelease notes:\n" + update.ReleaseNotes;
                 if (statusText != null) statusText.Text = "Status: Update " + update.Version + " is available";
-                ShowToast("Wicked Music " + update.Version + " is available");
+                string updateNotice = "Wicked Music " + update.Version + " is available";
+                ShowToast(updateNotice);
+                if (_trayIcon != null && _trayIcon.Visible && WindowState == WindowState.Minimized)
+                    _trayIcon.ShowBalloonTip(10000, "Wicked Music update", updateNotice + ". Open Wicked Music to install it.",
+                        System.Windows.Forms.ToolTipIcon.Info);
                 var answer = MessageBox.Show(this, message, "Wicked Music Update Available", MessageBoxButton.YesNo, MessageBoxImage.Information);
                 if (answer != MessageBoxResult.Yes) return;
 
