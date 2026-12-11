@@ -43,6 +43,41 @@ namespace Vesper
         [DataMember] public string ArtworkUrl { get; set; }
     }
 
+
+    [DataContract]
+    public sealed class PodcastDiscoveryResult
+    {
+        [DataMember] public string Title { get; set; }
+        [DataMember] public string Artist { get; set; }
+        [DataMember] public string FeedUrl { get; set; }
+        [DataMember] public string ArtworkUrl { get; set; }
+        [DataMember] public string Description { get; set; }
+        [DataMember] public string Genre { get; set; }
+        public override string ToString()
+        {
+            return (Title ?? "Podcast") + (string.IsNullOrWhiteSpace(Artist) ? string.Empty : " — " + Artist);
+        }
+    }
+
+    [DataContract]
+    internal sealed class PodcastDirectoryResponse
+    {
+        [DataMember(Name = "results")] public List<PodcastDirectoryItem> Results { get; set; }
+    }
+
+    [DataContract]
+    internal sealed class PodcastDirectoryItem
+    {
+        [DataMember(Name = "trackName")] public string TrackName { get; set; }
+        [DataMember(Name = "collectionName")] public string CollectionName { get; set; }
+        [DataMember(Name = "artistName")] public string ArtistName { get; set; }
+        [DataMember(Name = "feedUrl")] public string FeedUrl { get; set; }
+        [DataMember(Name = "artworkUrl600")] public string ArtworkUrl600 { get; set; }
+        [DataMember(Name = "artworkUrl100")] public string ArtworkUrl100 { get; set; }
+        [DataMember(Name = "primaryGenreName")] public string PrimaryGenreName { get; set; }
+        [DataMember(Name = "trackCount")] public int TrackCount { get; set; }
+    }
+
     [DataContract]
     internal sealed class PodcastLibraryData
     {
@@ -58,6 +93,43 @@ namespace Vesper
         private static readonly string LibraryPath = Path.Combine(Root, "podcasts.json");
         private const int MaxFeedBytes = 5 * 1024 * 1024;
         private const int MaxEpisodesPerFeed = 500;
+
+
+        public static List<PodcastDiscoveryResult> SearchDirectory(string query)
+        {
+            if (string.IsNullOrWhiteSpace(query)) return new List<PodcastDiscoveryResult>();
+            string url = "https://itunes.apple.com/search?term=" + Uri.EscapeDataString(query.Trim()) +
+                "&media=podcast&entity=podcast&limit=30";
+            var request = (HttpWebRequest)WebRequest.Create(url);
+            request.Method = "GET";
+            request.UserAgent = "WickedMusic/2.1 (podcast directory search)";
+            request.Accept = "application/json";
+            request.Timeout = 8000;
+            request.ReadWriteTimeout = 8000;
+            using (var response = (HttpWebResponse)request.GetResponse())
+            using (var stream = response.GetResponseStream())
+            {
+                var serializer = new DataContractJsonSerializer(typeof(PodcastDirectoryResponse));
+                var parsed = serializer.ReadObject(stream) as PodcastDirectoryResponse;
+                var results = new List<PodcastDiscoveryResult>();
+                foreach (var item in (parsed == null || parsed.Results == null
+                    ? new List<PodcastDirectoryItem>() : parsed.Results))
+                {
+                    string feed = SafeUrl(item.FeedUrl);
+                    if (feed == null) continue;
+                    results.Add(new PodcastDiscoveryResult
+                    {
+                        Title = Clean(item.TrackName ?? item.CollectionName, 300),
+                        Artist = Clean(item.ArtistName, 200),
+                        FeedUrl = feed,
+                        ArtworkUrl = SafeUrl(item.ArtworkUrl600 ?? item.ArtworkUrl100),
+                        Genre = Clean(item.PrimaryGenreName, 100),
+                        Description = item.TrackCount > 0 ? item.TrackCount + " episodes listed" : "Podcast RSS feed"
+                    });
+                }
+                return results;
+            }
+        }
 
         public static List<PodcastSubscription> Load()
         {
