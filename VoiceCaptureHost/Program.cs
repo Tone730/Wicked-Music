@@ -93,6 +93,9 @@ internal static class Program
                 }
                 catch (Exception ex)
                 {
+                    // Count conversion failures alongside queue-overflow drops so the
+                    // terminal diagnostic reflects packets lost before they reached IPC.
+                    Interlocked.Increment(ref droppedPackets);
                     Console.Error.WriteLine("Audio packet conversion failed: " + ex.Message);
                 }
             };
