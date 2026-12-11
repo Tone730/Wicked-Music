@@ -1090,6 +1090,7 @@ var name = new TextBox
             };
             if (dialog.ShowDialog(this) != true) return;
 
+            string temporaryPath = dialog.FileName + "." + Guid.NewGuid().ToString("N") + ".tmp";
             try
             {
                 var manifest = new SoundboardExportManifest
@@ -1097,46 +1098,57 @@ var name = new TextBox
                     BoardName = _currentBoard,
                     Clips = new List<SoundboardExportClip>()
                 };
-                using (var file = new FileStream(dialog.FileName, FileMode.Create, FileAccess.ReadWrite, FileShare.None))
-                using (var archive = new ZipArchive(file, ZipArchiveMode.Create, false))
+                using (var file = new FileStream(temporaryPath, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None))
                 {
-                    int index = 0;
-                    foreach (var clip in clips)
+                    using (var archive = new ZipArchive(file, ZipArchiveMode.Create, true))
                     {
-                        string ext = Path.GetExtension(clip.FilePath).ToLowerInvariant();
-                        if (ext != ".wav" && ext != ".mp3" && ext != ".wma") continue;
-                        string entryName = "audio/" + index.ToString("D4") + ext;
-                        var entry = archive.CreateEntry(entryName, CompressionLevel.Optimal);
-                        using (var input = File.OpenRead(clip.FilePath))
-                        using (var output = entry.Open()) input.CopyTo(output);
-                        manifest.Clips.Add(new SoundboardExportClip
+                        int index = 0;
+                        foreach (var clip in clips)
                         {
-                            Name = clip.Name,
-                            FileName = entryName,
-                            VolumePercent = clip.VolumePercent,
-                            Route = clip.Route,
-                            FadeInMs = clip.FadeInMs,
-                            FadeOutMs = clip.FadeOutMs,
-                            Loop = clip.Loop,
-                            Muted = clip.Muted,
-                            Solo = clip.Solo,
-                            MidiType = clip.MidiType,
-                            MidiChannel = clip.MidiChannel,
-                            MidiNumber = clip.MidiNumber
-                        });
-                        index++;
+                            string ext = Path.GetExtension(clip.FilePath).ToLowerInvariant();
+                            if (ext != ".wav" && ext != ".mp3" && ext != ".wma") continue;
+                            string entryName = "audio/" + index.ToString("D4") + ext;
+                            var entry = archive.CreateEntry(entryName, CompressionLevel.Optimal);
+                            using (var input = File.OpenRead(clip.FilePath))
+                            using (var output = entry.Open()) input.CopyTo(output);
+                            manifest.Clips.Add(new SoundboardExportClip
+                            {
+                                Name = clip.Name,
+                                FileName = entryName,
+                                VolumePercent = clip.VolumePercent,
+                                Route = clip.Route,
+                                FadeInMs = clip.FadeInMs,
+                                FadeOutMs = clip.FadeOutMs,
+                                Loop = clip.Loop,
+                                Muted = clip.Muted,
+                                Solo = clip.Solo,
+                                MidiType = clip.MidiType,
+                                MidiChannel = clip.MidiChannel,
+                                MidiNumber = clip.MidiNumber
+                            });
+                            index++;
+                        }
+                        var manifestEntry = archive.CreateEntry("manifest.json", CompressionLevel.Optimal);
+                        using (var output = manifestEntry.Open())
+                        {
+                            var serializer = new DataContractJsonSerializer(typeof(SoundboardExportManifest));
+                            serializer.WriteObject(output, manifest);
+                        }
                     }
-                    var manifestEntry = archive.CreateEntry("manifest.json", CompressionLevel.Optimal);
-                    using (var output = manifestEntry.Open())
-                    {
-                        var serializer = new DataContractJsonSerializer(typeof(SoundboardExportManifest));
-                        serializer.WriteObject(output, manifest);
-                    }
+                    file.Flush(true);
                 }
+
+                // Replace the destination only after the complete archive has been closed and flushed.
+                if (File.Exists(dialog.FileName))
+                    File.Replace(temporaryPath, dialog.FileName, null);
+                else
+                    File.Move(temporaryPath, dialog.FileName);
+
                 _status.Text = "Exported " + manifest.Clips.Count + " sound(s) to " + Path.GetFileName(dialog.FileName) + ".";
             }
             catch (Exception ex)
             {
+                try { if (File.Exists(temporaryPath)) File.Delete(temporaryPath); } catch { }
                 _status.Text = "Could not export board: " + ex.Message;
             }
         }
