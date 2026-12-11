@@ -677,7 +677,7 @@ namespace Vesper
                 object poolLock = new object();
 
                 // Independent providers run in parallel; failures are isolated per source.
-                var done = new CountdownEvent(9);
+                var done = new CountdownEvent(10);
                 ThreadPool.QueueUserWorkItem(__ =>
                 {
                     try
@@ -775,6 +775,18 @@ namespace Vesper
                         lock (poolLock) { rawPool.AddRange(hits); }
                     }
                     catch (Exception ex) { lock (poolLock) { errs.Add("Radio Browser: " + ex.Message); } }
+                    finally { SafeSignal(done); }
+                });
+
+
+                ThreadPool.QueueUserWorkItem(__ =>
+                {
+                    try
+                    {
+                        var hits = SearchInternetArchive(q);
+                        lock (poolLock) { rawPool.AddRange(hits); }
+                    }
+                    catch (Exception ex) { lock (poolLock) { errs.Add("Internet Archive: " + ex.Message); } }
                     finally { SafeSignal(done); }
                 });
 
@@ -967,6 +979,139 @@ namespace Vesper
             [DataMember(Name = "tags")] public string Tags { get; set; }
             [DataMember(Name = "codec")] public string Codec { get; set; }
             [DataMember(Name = "clickcount")] public long ClickCount { get; set; }
+        }
+
+
+        private static List<Track> SearchInternetArchive(string query)
+        {
+            var tracks = new List<Track>();
+            string phrase = "\"" + (query ?? string.Empty).Trim().Replace("\\", " ").Replace("\"", " ") + "\"";
+            string archiveQuery = "mediatype:audio AND (title:" + phrase + " OR creator:" + phrase + ")";
+            string searchUrl = "https://archive.org/advancedsearch.php?q=" + Uri.EscapeDataString(archiveQuery) +
+                "&fl%5B%5D=identifier&fl%5B%5D=title&fl%5B%5D=creator&rows=8&page=1&output=json";
+            var searchRequest = CreateFastRequest(searchUrl, 5500);
+            using (var response = (HttpWebResponse)searchRequest.GetResponse())
+            using (var stream = response.GetResponseStream())
+            {
+                var serializer = new DataContractJsonSerializer(typeof(ArchiveSearchResponse));
+                var parsed = serializer.ReadObject(stream) as ArchiveSearchResponse;
+                var docs = parsed == null || parsed.Response == null || parsed.Response.Docs == null
+                    ? new List<ArchiveSearchItem>() : parsed.Response.Docs;
+                foreach (var item in docs.Take(5))
+                {
+                    if (item == null || string.IsNullOrWhiteSpace(item.Identifier) ||
+                        item.Identifier.Contains("/") || item.Identifier.Contains("\\") ||
+                        item.Identifier == "." || item.Identifier == "..") continue;
+                    try
+                    {
+                        string metadataUrl = "https://archive.org/metadata/" + Uri.EscapeDataString(item.Identifier);
+                        var metadataRequest = CreateFastRequest(metadataUrl, 2500);
+                        using (var metadataResponse = (HttpWebResponse)metadataRequest.GetResponse())
+                        using (var metadataStream = metadataResponse.GetResponseStream())
+                        {
+                            var metadataSerializer = new DataContractJsonSerializer(typeof(ArchiveMetadataResponse));
+                            var metadata = metadataSerializer.ReadObject(metadataStream) as ArchiveMetadataResponse;
+                            if (metadata == null || metadata.Metadata == null || !HasPermissiveAudioRights(
+                                metadata.Metadata.LicenseUrl, metadata.Metadata.Rights)) continue;
+                            var file = (metadata.Files ?? new List<ArchiveFile>())
+                                .Where(x => x != null && !string.IsNullOrWhiteSpace(x.Name) &&
+                                    !string.Equals(x.Private, "true", StringComparison.OrdinalIgnoreCase) &&
+                                    IsSupportedArchiveAudio(x.Name, x.Format))
+                                .OrderBy(x => ArchiveAudioPriority(x.Name, x.Format))
+                                .FirstOrDefault();
+                            if (file == null) continue;
+                            string safeName = file.Name.Replace("\\", "/");
+                            if (safeName.StartsWith("/", StringComparison.Ordinal) ||
+                                safeName.Split('/').Any(part => part == ".." || part == ".")) continue;
+                            string encodedName = string.Join("/", safeName.Split('/').Select(Uri.EscapeDataString));
+                            string mediaUrl = "https://archive.org/download/" + Uri.EscapeDataString(item.Identifier) + "/" + encodedName;
+                            string title = metadata.Metadata.Title ?? item.Title;
+                            string creator = metadata.Metadata.Creator ?? item.Creator;
+                            tracks.Add(new Track
+                            {
+                                Id = "ia_" + item.Identifier + "_" + file.Name.GetHashCode().ToString("x8"),
+                                Title = string.IsNullOrWhiteSpace(title) ? Path.GetFileNameWithoutExtension(file.Name) : title,
+                                Artist = string.IsNullOrWhiteSpace(creator) ? "Internet Archive contributor" : creator,
+                                Album = "Internet Archive • " + (metadata.Metadata.LicenseUrl ?? "Public-domain / CC rights"),
+                                DurationSeconds = 0,
+                                SourceUrl = mediaUrl,
+                                SourceProvider = "Internet Archive",
+                                ArtworkUrl = "https://archive.org/services/img/" + Uri.EscapeDataString(item.Identifier),
+                                IsOnline = true
+                            });
+                        }
+                    }
+                    catch { }
+                }
+            }
+            return tracks;
+        }
+
+        private static bool HasPermissiveAudioRights(string licenseUrl, string rights)
+        {
+            string license = (licenseUrl ?? string.Empty).ToLowerInvariant();
+            string statement = (rights ?? string.Empty).ToLowerInvariant();
+            return statement.Contains("public domain") || license.Contains("creativecommons.org/publicdomain/zero/") ||
+                license.Contains("creativecommons.org/publicdomain/mark/") ||
+                license.Contains("creativecommons.org/licenses/by/") ||
+                license.Contains("creativecommons.org/licenses/by-sa/") ||
+                license.Contains("creativecommons.org/licenses/by-nd/");
+        }
+
+        private static bool IsSupportedArchiveAudio(string name, string format)
+        {
+            string ext = Path.GetExtension(name ?? string.Empty).ToLowerInvariant();
+            return new[] { ".mp3", ".flac", ".ogg", ".oga", ".opus", ".wav", ".m4a", ".aac" }.Contains(ext) ||
+                (format ?? string.Empty).ToLowerInvariant().Contains("audio");
+        }
+
+        private static int ArchiveAudioPriority(string name, string format)
+        {
+            string ext = Path.GetExtension(name ?? string.Empty).ToLowerInvariant();
+            if (ext == ".mp3") return 0;
+            if (ext == ".m4a" || ext == ".aac") return 1;
+            if (ext == ".ogg" || ext == ".oga" || ext == ".opus") return 2;
+            if (ext == ".flac") return 3;
+            return 4;
+        }
+
+        [DataContract]
+        private sealed class ArchiveSearchResponse
+        {
+            [DataMember(Name = "response")] public ArchiveSearchEnvelope Response { get; set; }
+        }
+        [DataContract]
+        private sealed class ArchiveSearchEnvelope
+        {
+            [DataMember(Name = "docs")] public List<ArchiveSearchItem> Docs { get; set; }
+        }
+        [DataContract]
+        private sealed class ArchiveSearchItem
+        {
+            [DataMember(Name = "identifier")] public string Identifier { get; set; }
+            [DataMember(Name = "title")] public string Title { get; set; }
+            [DataMember(Name = "creator")] public string Creator { get; set; }
+        }
+        [DataContract]
+        private sealed class ArchiveMetadataResponse
+        {
+            [DataMember(Name = "metadata")] public ArchiveMetadata Metadata { get; set; }
+            [DataMember(Name = "files")] public List<ArchiveFile> Files { get; set; }
+        }
+        [DataContract]
+        private sealed class ArchiveMetadata
+        {
+            [DataMember(Name = "title")] public string Title { get; set; }
+            [DataMember(Name = "creator")] public string Creator { get; set; }
+            [DataMember(Name = "licenseurl")] public string LicenseUrl { get; set; }
+            [DataMember(Name = "rights")] public string Rights { get; set; }
+        }
+        [DataContract]
+        private sealed class ArchiveFile
+        {
+            [DataMember(Name = "name")] public string Name { get; set; }
+            [DataMember(Name = "format")] public string Format { get; set; }
+            [DataMember(Name = "private")] public string Private { get; set; }
         }
 
         private static List<Track> SearchDeezer(string query)
