@@ -87,6 +87,8 @@ namespace Vesper
         private DispatcherTimer _fadeTimer;
         private readonly StackPanel _clipList;
         private readonly List<string> _boards = new List<string>();
+        private bool _libraryLoadFailed;
+        private string _libraryRecoveryPath;
         private ComboBox _boardPicker;
         private TextBox _newBoardName;
         private string _currentBoard = "Default";
@@ -263,7 +265,11 @@ namespace Vesper
 
             _status = new TextBlock
             {
-                Text = _clips.Count == 0 ? "Add WAV, MP3, or WMA files to create your soundboard." : _clips.Count + " local sound(s)",
+                Text = _libraryRecoveryPath != null
+                    ? "The previous soundboard library was unreadable and was preserved as " + Path.GetFileName(_libraryRecoveryPath) + "."
+                    : _libraryLoadFailed
+                        ? "The soundboard library could not be read or preserved. Saving is disabled to protect it."
+                        : _clips.Count == 0 ? "Add WAV, MP3, or WMA files to create your soundboard." : _clips.Count + " local sound(s)",
                 FontSize = 11,
                 Foreground = WpfTheme.TextMutedBrush,
                 Margin = new Thickness(2, 12, 0, 0)
@@ -333,11 +339,36 @@ namespace Vesper
                     return loaded;
                 }
             }
-            catch { return new List<SoundboardClip>(); }
+            catch
+            {
+                // Never silently replace an unreadable library with an empty one.
+                _libraryLoadFailed = true;
+                try
+                {
+                    if (File.Exists(IndexPath))
+                    {
+                        string recoveryPath = IndexPath + ".corrupt-" + DateTime.UtcNow.ToString("yyyyMMdd-HHmmss") + "-" + Guid.NewGuid().ToString("N");
+                        File.Move(IndexPath, recoveryPath);
+                        _libraryRecoveryPath = recoveryPath;
+                        _libraryLoadFailed = false;
+                    }
+                }
+                catch
+                {
+                    // Keep writes blocked if the original could not be preserved.
+                }
+                return new List<SoundboardClip>();
+            }
         }
 
         private bool SaveClips()
         {
+            if (_libraryLoadFailed)
+            {
+                if (_status != null) _status.Text = "Saving blocked: the original soundboard library could not be preserved.";
+                return false;
+            }
+
             string temporaryPath = IndexPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
             try
             {
