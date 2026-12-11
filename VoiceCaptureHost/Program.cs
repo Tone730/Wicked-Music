@@ -199,6 +199,12 @@ internal static class Program
 
     private static byte[] ConvertStereoFloatToMonoPcm16(ReadOnlySpan<byte> bytes)
     {
+        // Each frame must contain one complete 32-bit float for both channels.
+        // Reject partial frames instead of silently shifting or truncating samples.
+        int bytesPerFrame = sizeof(float) * Channels;
+        if (bytes.Length % bytesPerFrame != 0)
+            throw new InvalidDataException("WASAPI supplied a partial stereo-float audio frame.");
+
         ReadOnlySpan<float> samples = MemoryMarshal.Cast<byte, float>(bytes);
         int frames = samples.Length / Channels;
         if (frames == 0) return Array.Empty<byte>();
