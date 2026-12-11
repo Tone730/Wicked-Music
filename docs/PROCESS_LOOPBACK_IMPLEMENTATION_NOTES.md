@@ -90,3 +90,6 @@ The Voice Lab status line now omits packet-loss text when the helper reports zer
 
 
 Startup failures now use the same terminal-status shape as an established capture session, including an explicit droppedPackets value of zero. This keeps the receiver's status contract consistent even when helper activation fails before stream metadata is sent.
+
+
+The WASAPI data callback does not write conversion exceptions to standard error. Callback failures increment the same dropped-packet counter reported in the terminal status, avoiding synchronous console I/O on the real-time audio callback thread.
