@@ -7183,6 +7183,9 @@ namespace Vesper
             var episodes = _selectedPodcast == null
                 ? new List<PodcastEpisode>()
                 : (_selectedPodcast.Episodes ?? new List<PodcastEpisode>());
+            foreach (var episode in episodes)
+                if (episode != null && string.IsNullOrWhiteSpace(episode.ArtworkUrl) && _selectedPodcast != null)
+                    episode.ArtworkUrl = _selectedPodcast.ImageUrl;
             string query = _podcastSearchBox == null ? "" : _podcastSearchBox.Text.Trim();
             var visible = string.IsNullOrWhiteSpace(query) ? episodes : episodes.Where(x =>
                 x != null &&
@@ -8522,6 +8525,33 @@ namespace Vesper
                             if (_miniBgWashImg != null) _miniBgWashImg.Source = bmp;
                             ApplyStaticAmbientBrush(dynamicPal.Item1, dynamicPal.Item2);
                         }
+                    }));
+                });
+            }
+            else if (string.IsNullOrWhiteSpace(track.ArtworkUrl))
+            {
+                OnlineSearchService.ResolveArtworkForTrackAsync(track, url =>
+                {
+                    if (string.IsNullOrWhiteSpace(url)) return;
+                    Dispatcher.BeginInvoke((Action)(() =>
+                    {
+                        if (_currentTrack != track) return;
+                        track.ArtworkUrl = url;
+                        DiscordRichPresenceService.Update(track, _audio != null && _audio.IsPlaying);
+                        OnlineSearchService.LoadHdArtworkForTarget(url, bmp =>
+                        {
+                            var dynamicPal = WpfArtGenerator.ExtractAmbientPalette(bmp);
+                            Dispatcher.BeginInvoke((Action)(() =>
+                            {
+                                if (_currentTrack == track)
+                                {
+                                    SetImageWithFade(_playerArtImage, bmp);
+                                    SetImageWithFade(_miniArtImage, bmp);
+                                    if (_miniBgWashImg != null) _miniBgWashImg.Source = bmp;
+                                    ApplyStaticAmbientBrush(dynamicPal.Item1, dynamicPal.Item2);
+                                }
+                            }));
+                        });
                     }));
                 });
             }
