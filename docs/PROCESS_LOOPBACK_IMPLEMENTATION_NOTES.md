@@ -14,7 +14,7 @@ Keep the current .NET Framework player stable and use a separate, optional Windo
 
 1. The WPF app selects a target process and starts the helper only when process capture is requested.
 2. The helper owns all process-loopback activation, WASAPI capture, and NAudio 3 objects.
-3. The helper sends framed PCM audio plus status metadata to the WPF app over a local named pipe. The current experimental protocol uses a 4-byte little-endian frame length and a 1-byte frame type, with a bounded maximum frame size. The receiver requires one metadata frame before audio, parses it as JSON, and verifies protocol version 1, the requested process ID and include/exclude-tree mode, plus the expected 44.1 kHz mono signed-16-bit PCM format. It rejects duplicate/late metadata, malformed JSON/UTF-8, unsupported format declarations, unknown frame types, truncated frames, and empty or odd-length PCM packets. Protocol negotiation and sequence numbers remain future hardening work.
+3. The helper sends framed PCM audio plus status metadata to the WPF app over a local named pipe. The current experimental protocol uses a 4-byte little-endian frame length and a 1-byte frame type, with a bounded maximum frame size. The receiver requires one metadata frame before audio, parses it as JSON, and verifies protocol version 2, the requested process ID, the selected process start-time identity, and include/exclude-tree mode, plus the expected 44.1 kHz mono signed-16-bit PCM format. It rejects duplicate/late metadata, malformed JSON/UTF-8, unsupported format declarations, unknown frame types, truncated frames, and empty or odd-length PCM packets. Protocol negotiation and sequence numbers remain future hardening work.
 4. The WPF app converts the helper stream into its existing mixer format (44.1 kHz, mono PCM16) on a non-UI worker path, then routes it through the existing per-channel buffers and buses.
 5. Stop, helper crash, target process exit, no-audio periods, and Windows versions below the documented minimum must produce clear status and deterministic cleanup.
 6. Ship the helper self-contained if practical so users do not need to install a separate .NET runtime. Keep the helper optional and do not silently install drivers.
@@ -60,7 +60,7 @@ The .NET Framework client now validates the stream handshake before routing samp
 These checks reduce malformed or out-of-order IPC reaching the audio mixer; they do not replace real Windows validation of activation, capture, timing, and device routing.
 
 
-The handshake also binds the stream to the requested process ID and include/exclude-child-processes setting. A helper that reports a different target or capture mode is rejected before its audio packets can enter the mixer.
+Protocol version 2 also binds the stream to the requested process ID, the selected process creation timestamp (UTC ticks), and include/exclude-child-processes setting. The helper rechecks that timestamp before activating capture, preventing a recycled PID from silently targeting a different application. A helper that reports a different target or capture mode is rejected before its audio packets can enter the mixer.
 
 
 ## Local IPC access control
