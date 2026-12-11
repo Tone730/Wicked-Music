@@ -115,7 +115,7 @@ namespace Vesper
             var list = new List<Track>();
             foreach (var t in upcomingTracks)
             {
-                if (t != null && StreamCache.GetCachedFilePathIfPresent(t) == null) list.Add(t);
+                if (t != null && !t.IsLiveStream && StreamCache.GetCachedFilePathIfPresent(t) == null) list.Add(t);
             }
             if (list.Count == 0) return;
 
@@ -191,6 +191,19 @@ namespace Vesper
             if (track == null) return;
             _isLoading = true;
             _loadingTrackId = track.Id;
+
+            if (track.IsLiveStream)
+            {
+                if (stemMode != StemMode.Original)
+                {
+                    _isLoading = false;
+                    _loadingTrackId = null;
+                    if (StreamFailed != null) StreamFailed(this, "Live radio cannot use offline stem separation.");
+                    return;
+                }
+                _dispatcher.BeginInvoke((Action)(() => OpenAndPlayStreamUrl(track.SourceUrl, gen)));
+                return;
+            }
 
             bool isLocal = !string.IsNullOrEmpty(track.FilePath) && File.Exists(track.FilePath);
             if (isLocal && stemMode == StemMode.Original)
@@ -293,6 +306,38 @@ namespace Vesper
                     }));
                 }
             });
+        }
+
+
+        private void OpenAndPlayStreamUrl(string streamUrl, int generation)
+        {
+            if (generation != _loadGeneration) return;
+            Uri uri;
+            if (!Uri.TryCreate(streamUrl, UriKind.Absolute, out uri) ||
+                (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
+            {
+                _isLoading = false;
+                _loadingTrackId = null;
+                if (StreamFailed != null) StreamFailed(this, "The live radio stream URL is invalid.");
+                return;
+            }
+            try
+            {
+                _pendingSeekSeconds = 0;
+                _player.Open(uri);
+                double norm = _volume / 100.0;
+                _player.Volume = norm <= 0.001 ? 0.0 : Math.Min(1.0, Math.Pow(norm, 1.35));
+                _player.SpeedRatio = 1.0;
+                _player.Play();
+                _isPlaying = true;
+            }
+            catch (Exception ex)
+            {
+                _isPlaying = false;
+                _isLoading = false;
+                _loadingTrackId = null;
+                if (StreamFailed != null) StreamFailed(this, ex.Message);
+            }
         }
 
         private void OpenAndPlayLocalFile(string filePath)
