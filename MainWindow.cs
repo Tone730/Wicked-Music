@@ -75,6 +75,8 @@ namespace Vesper
         private readonly DispatcherTimer _searchDebounceTimer;
         private readonly DispatcherTimer _toastTimer;
         private readonly DispatcherTimer _settingsSaveTimer;
+        private DispatcherTimer _updateCheckTimer;
+        private bool _updateCheckInProgress;
         private readonly Random _rng = new Random();
         private ThumbButtonInfo _tbPrev;
         private ThumbButtonInfo _tbPlayPause;
@@ -363,6 +365,7 @@ namespace Vesper
                 _searchDebounceTimer.Stop();
                 _toastTimer.Stop();
                 if (_settingsSaveTimer != null) _settingsSaveTimer.Stop();
+                if (_updateCheckTimer != null) _updateCheckTimer.Stop();
                 DisposeTrayIcon();
                 DiscordRichPresenceService.Clear();
                 UnregisterGlobalHotkeys();
@@ -423,6 +426,64 @@ namespace Vesper
             SyncPinControls();
             RenderStage(false);
             LoadFeed(_activeFeedGenre);
+
+            _updateCheckTimer = new DispatcherTimer { Interval = TimeSpan.FromHours(6) };
+            _updateCheckTimer.Tick += async (sender, args) =>
+            {
+                _updateCheckTimer.Stop();
+                await CheckForWickedUpdatesAsync(false, null);
+                _updateCheckTimer.Start();
+            };
+            Loaded += async (sender, args) =>
+            {
+                if (_settings.AutoUpdateEnabled != false)
+                    await CheckForWickedUpdatesAsync(false, null);
+                _updateCheckTimer.Start();
+            };
+        }
+
+        private async Task CheckForWickedUpdatesAsync(bool userInitiated, TextBlock statusText)
+        {
+            if (_updateCheckInProgress || (!userInitiated && _settings.AutoUpdateEnabled == false)) return;
+            _updateCheckInProgress = true;
+            try
+            {
+                if (statusText != null) statusText.Text = "Status: Checking the official GitHub release channel…";
+                var update = await WickedUpdater.CheckAsync();
+                Version installed = typeof(MainWindow).Assembly.GetName().Version;
+                if (update == null || update.Version <= installed)
+                {
+                    if (statusText != null) statusText.Text = "Status: You are up to date (" + installed + ")";
+                    if (userInitiated) ShowToast("Wicked Music is up to date");
+                    return;
+                }
+
+                string message = "Wicked Music " + update.Version + " is available.\n\nInstalled: " + installed +
+                    "\nNew version: " + update.Version + "\n\nDownload and verify the update now?";
+                if (!string.IsNullOrWhiteSpace(update.ReleaseNotes))
+                    message += "\n\nRelease notes:\n" + update.ReleaseNotes;
+                if (statusText != null) statusText.Text = "Status: Update " + update.Version + " is available";
+                var answer = MessageBox.Show(this, message, "Wicked Music Update Available", MessageBoxButton.YesNo, MessageBoxImage.Information);
+                if (answer != MessageBoxResult.Yes) return;
+
+                if (statusText != null) statusText.Text = "Status: Downloading and verifying update…";
+                string executable = Process.GetCurrentProcess().MainModule.FileName;
+                string installDirectory = Path.GetDirectoryName(executable);
+                await WickedUpdater.DownloadAndStageAsync(update, installDirectory, Process.GetCurrentProcess().Id);
+                if (statusText != null) statusText.Text = "Status: Verified. Closing to install and restart…";
+                ShowToast("Update verified. Restarting Wicked Music…");
+                Close();
+            }
+            catch (Exception ex)
+            {
+                if (statusText != null) statusText.Text = "Status: Update check failed — " + ex.Message;
+                if (userInitiated) MessageBox.Show(this, "Wicked Music could not check or install the update.\n\n" + ex.Message,
+                    "Wicked Music Updater", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+            finally
+            {
+                _updateCheckInProgress = false;
+            }
         }
 
         private void CompactMemory(int keepArtCount)
@@ -7761,6 +7822,61 @@ namespace Vesper
                 guideStack.Children.Add(row);
             }
             rightCol.Children.Add(guideCard);
+
+            var updateCard = CreateSettingsCard("Wicked Music Updates");
+            var updateStack = (StackPanel)updateCard.Child;
+            Version installedVersion = typeof(MainWindow).Assembly.GetName().Version;
+            updateStack.Children.Add(new TextBlock
+            {
+                Text = "Installed version: " + installedVersion,
+                FontFamily = WpfTheme.MonoFont,
+                FontSize = 11,
+                Foreground = WpfTheme.TextSecondaryBrush,
+                Margin = new Thickness(0, 0, 0, 8)
+            });
+            updateStack.Children.Add(new TextBlock
+            {
+                Text = "Checks the official GitHub release channel every six hours. New packages are downloaded and SHA-256 checked, then you choose when to close and install. Your Vesper library and settings folder are not part of the update package.",
+                FontSize = 11.5,
+                Foreground = WpfTheme.TextSecondaryBrush,
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(0, 0, 0, 10)
+            });
+            var autoUpdateCheck = new CheckBox
+            {
+                Content = "Automatically check for and download updates",
+                IsChecked = _settings.AutoUpdateEnabled != false,
+                Margin = new Thickness(0, 0, 0, 10)
+            };
+            autoUpdateCheck.Checked += (sender, args) =>
+            {
+                _settings.AutoUpdateEnabled = true;
+                SettingsStore.Save(_settings);
+                ShowToast("Automatic update checks enabled");
+            };
+            autoUpdateCheck.Unchecked += (sender, args) =>
+            {
+                _settings.AutoUpdateEnabled = false;
+                SettingsStore.Save(_settings);
+                ShowToast("Automatic update checks disabled");
+            };
+            updateStack.Children.Add(autoUpdateCheck);
+            var updateStatus = new TextBlock
+            {
+                Text = "Status: Ready to check GitHub releases",
+                FontSize = 10.5,
+                Foreground = WpfTheme.TextMutedBrush,
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(0, 0, 0, 8)
+            };
+            updateStack.Children.Add(updateStatus);
+            var checkUpdates = CreateActionPill("Check for Updates", true, async (sender, args) =>
+            {
+                await CheckForWickedUpdatesAsync(true, updateStatus);
+            });
+            checkUpdates.Padding = new Thickness(11, 5, 11, 5);
+            updateStack.Children.Add(checkUpdates);
+            rightCol.Children.Add(updateCard);
 
             Grid.SetColumn(rightCol, 2);
             grid.Children.Add(rightCol);
