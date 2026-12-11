@@ -565,7 +565,9 @@ namespace Vesper
             }
             _playerClips.Remove(player);
             _playerBusGains.Remove(player);
+            _playbackStartedUtc.Remove(player);
             _players.Remove(player);
+            if (_players.Count == 0 && _fadeTimer != null) _fadeTimer.Stop();
         }
 
         private void PlayClip(SoundboardClip clip)
@@ -595,14 +597,33 @@ namespace Vesper
                     _playerClips[player] = clip;
                     _playerReaders[player] = reader;
                     _playerBusGains[player] = route.Gain;
+                    _playbackStartedUtc[player] = DateTime.UtcNow;
                     player.PlaybackStopped += (s, e) => Dispatcher.BeginInvoke((Action)(() =>
                     {
+                        if (clip.Loop && _players.Contains(player) && e.Exception == null)
+                        {
+                            MediaFoundationReader loopReader;
+                            if (_playerReaders.TryGetValue(player, out loopReader))
+                            {
+                                try
+                                {
+                                    loopReader.Position = 0;
+                                    _playbackStartedUtc[player] = DateTime.UtcNow;
+                                    player.Play();
+                                    if (_fadeTimer != null && !_fadeTimer.IsEnabled) _fadeTimer.Start();
+                                    return;
+                                }
+                                catch { }
+                            }
+                        }
                         RemovePlayback(player);
                         if (_status != null) _status.Text = _players.Count == 0 ? "Ready" : _players.Count + " sound output(s) playing";
                     }));
                     created.Add(player);
                     player.Play();
                 }
+                if (_fadeTimer != null && !_fadeTimer.IsEnabled) _fadeTimer.Start();
+                foreach (var player in created) UpdatePlayerVolume(player, clip);
                 _status.Text = "Playing: " + clip.Name + " • " + string.Join(" + ", routes.Select(r => r.Name));
             }
             catch (Exception ex)
@@ -610,6 +631,41 @@ namespace Vesper
                 foreach (var player in created.ToArray()) RemovePlayback(player);
                 _status.Text = "Could not route " + clip.Name + ": " + ex.Message;
             }
+        }
+
+
+        private void UpdatePlayerVolume(WaveOutEvent player, SoundboardClip clip)
+        {
+            if (player == null || clip == null) return;
+            double busGain = _playerBusGains.ContainsKey(player) ? _playerBusGains[player] : 1.0;
+            double gain = _volume.Value / 100.0 * GetClipVolume(clip) / 100.0 * busGain;
+            double fade = 1.0;
+            DateTime started;
+            if (clip.FadeInMs > 0 && _playbackStartedUtc.TryGetValue(player, out started))
+                fade = Math.Min(fade, Math.Max(0.0, Math.Min(1.0,
+                    (DateTime.UtcNow - started).TotalMilliseconds / clip.FadeInMs)));
+            MediaFoundationReader reader;
+            if (clip.FadeOutMs > 0 && _playerReaders.TryGetValue(player, out reader))
+            {
+                try
+                {
+                    if (reader.TotalTime > TimeSpan.Zero)
+                    {
+                        double remaining = (reader.TotalTime - reader.CurrentTime).TotalMilliseconds;
+                        if (remaining <= clip.FadeOutMs)
+                            fade = Math.Min(fade, Math.Max(0.0, Math.Min(1.0, remaining / clip.FadeOutMs)));
+                    }
+                }
+                catch { }
+            }
+            try { player.Volume = (float)Math.Max(0.0, Math.Min(1.0, gain * fade)); } catch { }
+        }
+
+        private void UpdatePlaybackFades()
+        {
+            foreach (var pair in _playerClips.ToArray())
+                UpdatePlayerVolume(pair.Key, pair.Value);
+            if (_players.Count == 0 && _fadeTimer != null) _fadeTimer.Stop();
         }
 
         private void StopPlayback()
@@ -663,7 +719,10 @@ namespace Vesper
                             Name = clip.Name,
                             FileName = entryName,
                             VolumePercent = clip.VolumePercent,
-                            Route = clip.Route
+                            Route = clip.Route,
+                            FadeInMs = clip.FadeInMs,
+                            FadeOutMs = clip.FadeOutMs,
+                            Loop = clip.Loop
                         });
                         index++;
                     }
@@ -757,6 +816,9 @@ namespace Vesper
                             BoardName = uniqueBoardName,
                             VolumePercent = item.VolumePercent.HasValue ? (int?)Math.Max(0, Math.Min(100, item.VolumePercent.Value)) : null,
                             Route = route,
+                            FadeInMs = Math.Max(0, Math.Min(2000, item.FadeInMs)),
+                            FadeOutMs = Math.Max(0, Math.Min(2000, item.FadeOutMs)),
+                            Loop = item.Loop,
                             Hotkey = null
                         });
                     }
@@ -811,7 +873,10 @@ namespace Vesper
                     Hotkey = null,
                     BoardName = name,
                     VolumePercent = clip.VolumePercent,
-                    Route = clip.Route
+                    Route = clip.Route,
+                    FadeInMs = clip.FadeInMs,
+                    FadeOutMs = clip.FadeOutMs,
+                    Loop = clip.Loop
                 });
             }
             _currentBoard = name;
