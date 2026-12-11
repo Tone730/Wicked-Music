@@ -552,7 +552,7 @@ var name = new TextBox
                 remove.Margin = new Thickness(8, 0, 0, 0);
                 remove.Click += (s, e) =>
                 {
-                    StopPlayback();
+                    StopClipPlayback(clip);
                     _clips.Remove(clip);
                     // Duplicated boards intentionally share audio files; delete a file only
                     // after its final board/clip reference has been removed.
