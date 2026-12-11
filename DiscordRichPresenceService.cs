@@ -60,7 +60,7 @@ namespace Vesper
             string title = track == null ? string.Empty : (track.Title ?? "Unknown track");
             string artist = track == null ? string.Empty : (track.Artist ?? "Unknown artist");
             string artwork = GetPublicArtworkUrl(track == null ? null : track.ArtworkUrl);
-            string album = track == null ? string.Empty : (track.Album ?? string.Empty);
+            string album = track == null ? string.Empty : GetArtworkTooltip(track);
             string stateKey = appId + "|" + title + "|" + artist + "|" + album + "|" + artwork + "|" + isPlaying;
             int generation;
             lock (Gate)
@@ -81,6 +81,15 @@ namespace Vesper
             ThreadPool.QueueUserWorkItem(_ => Publish(appId, null, false, generation));
         }
 
+
+        private static string GetArtworkTooltip(Track track)
+        {
+            if (track == null) return string.Empty;
+            // Podcast tracks use the show name as Artist and a generic Album label.
+            if (string.Equals(track.Album, "Podcast", StringComparison.OrdinalIgnoreCase) &&
+                !string.IsNullOrWhiteSpace(track.Artist)) return track.Artist;
+            return string.IsNullOrWhiteSpace(track.Album) ? (track.Title ?? "Album artwork") : track.Album;
+        }
 
         private static string GetPublicArtworkUrl(string value)
         {
@@ -114,7 +123,7 @@ namespace Vesper
         {
             string activity = "null";
             string artwork = GetPublicArtworkUrl(track == null ? null : track.ArtworkUrl);
-            string album = track == null ? string.Empty : (track.Album ?? string.Empty);
+            string album = track == null ? string.Empty : GetArtworkTooltip(track);
             if (track != null)
             {
                 activity = "{\"type\":2,\"details\":\"" + Escape(track.Title ?? "Unknown track") +
