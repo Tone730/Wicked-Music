@@ -5514,12 +5514,9 @@ namespace Vesper
                     tcGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
 
                     var topArt = new Border { Width = 84, Height = 84, CornerRadius = new CornerRadius(12), ClipToBounds = true, Margin = new Thickness(0, 0, 16, 0), VerticalAlignment = VerticalAlignment.Center };
-                    var topImg = new Image { Source = WpfArtGenerator.GetTrackArt(topTrack), Stretch = Stretch.UniformToFill };
+                    var topImg = new Image { Stretch = Stretch.UniformToFill };
                     RenderOptions.SetBitmapScalingMode(topImg, BitmapScalingMode.HighQuality);
-                    if (!string.IsNullOrEmpty(topTrack.ArtworkUrl) && OnlineSearchService.GetCachedArtwork(topTrack.ArtworkUrl) == null)
-                    {
-                        OnlineSearchService.LoadArtworkForTarget(topTrack.ArtworkUrl, bmp => Dispatcher.BeginInvoke((Action)(() => SetImageWithFade(topImg, bmp))));
-                    }
+                    LoadTrackArtwork(topImg, topTrack);
                     topArt.Child = topImg;
                     tcGrid.Children.Add(topArt);
 
