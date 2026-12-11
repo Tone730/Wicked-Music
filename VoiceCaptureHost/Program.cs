@@ -162,7 +162,7 @@ internal static class Program
             try
             {
                 if (pipe.IsConnected)
-                    await WriteFrameAsync(pipe, 3, JsonSerializer.SerializeToUtf8Bytes(new { status = "error", message = ex.Message }), CancellationToken.None);
+                    await WriteFrameAsync(pipe, 3, JsonSerializer.SerializeToUtf8Bytes(new { status = "error", message = ex.Message, droppedPackets = 0L }), CancellationToken.None);
             }
             catch { }
             return 1;
