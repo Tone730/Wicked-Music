@@ -32,6 +32,7 @@ namespace Vesper
         [DataMember] public int FadeOutMs { get; set; }
         [DataMember] public bool Loop { get; set; }
         [DataMember] public bool Muted { get; set; }
+        [DataMember] public bool Solo { get; set; }
         [DataMember] public string MidiType { get; set; }
         [DataMember] public int MidiChannel { get; set; }
         [DataMember] public int MidiNumber { get; set; }
@@ -425,6 +426,8 @@ namespace Vesper
 
                                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
 var name = new TextBox
                 {
                     Text = clip.Name,
@@ -506,6 +509,12 @@ var name = new TextBox
                 mute.Unchecked += (sender, args) => { clip.Muted = false; foreach (var pair in _playerClips.Where(p => ReferenceEquals(p.Value, clip)).ToArray()) UpdatePlayerVolume(pair.Key, clip); SaveClips(); };
                 Grid.SetColumn(mute, 10);
                 row.Children.Add(mute);
+
+                var solo = new CheckBox { Content = "Solo", IsChecked = clip.Solo, Foreground = WpfTheme.TextSecondaryBrush, FontSize = 10, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 0, 0), ToolTip = "Solo this pad; other pads are temporarily silenced" };
+                solo.Checked += (sender, args) => { clip.Solo = true; foreach (var pair in _playerClips.ToArray()) UpdatePlayerVolume(pair.Key, pair.Value); SaveClips(); };
+                solo.Unchecked += (sender, args) => { clip.Solo = false; foreach (var pair in _playerClips.ToArray()) UpdatePlayerVolume(pair.Key, pair.Value); SaveClips(); };
+                Grid.SetColumn(solo, 12);
+                row.Children.Add(solo);
 
                 var stopPad = MakeButton("■ Stop pad", false);
                 stopPad.ToolTip = "Stop only this sound, leaving other pads playing";
@@ -923,7 +932,9 @@ var name = new TextBox
             if (player == null || clip == null) return;
             double busGain = _playerBusGains.ContainsKey(player) ? _playerBusGains[player] : 1.0;
             double velocityGain = _playerVelocityGains.ContainsKey(player) ? _playerVelocityGains[player] : 1.0;
-            double gain = clip.Muted ? 0.0 : _volume.Value / 100.0 * GetClipVolume(clip) / 100.0 * busGain * velocityGain;
+            bool anySolo = _clips.Any(c => c.Solo);
+            bool soloMuted = anySolo && !clip.Solo;
+            double gain = clip.Muted || soloMuted ? 0.0 : _volume.Value / 100.0 * GetClipVolume(clip) / 100.0 * busGain * velocityGain;
             double fade = 1.0;
             DateTime started;
             if (clip.FadeInMs > 0 && _playbackStartedUtc.TryGetValue(player, out started))
@@ -1019,6 +1030,7 @@ var name = new TextBox
                             FadeOutMs = clip.FadeOutMs,
                             Loop = clip.Loop,
                             Muted = clip.Muted,
+                            Solo = clip.Solo,
                             MidiType = clip.MidiType,
                             MidiChannel = clip.MidiChannel,
                             MidiNumber = clip.MidiNumber
@@ -1119,6 +1131,7 @@ var name = new TextBox
                             FadeOutMs = Math.Max(0, Math.Min(2000, item.FadeOutMs)),
                             Loop = item.Loop,
                             Muted = item.Muted,
+                            Solo = item.Solo,
                             MidiType = item.MidiType,
                             MidiChannel = item.MidiChannel,
                             MidiNumber = Math.Max(0, Math.Min(127, item.MidiNumber)),
