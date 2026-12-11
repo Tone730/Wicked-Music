@@ -877,7 +877,7 @@ var name = new TextBox
                     return;
                 }
 
-                while (_players.Count >= 24)
+                while (_players.Count + routes.Count > 24 && _players.Count > 0)
                     RemovePlayback(_players[0]);
 
                 foreach (var route in routes)
@@ -914,10 +914,10 @@ var name = new TextBox
                         if (_status != null) _status.Text = _players.Count == 0 ? "Ready" : _players.Count + " sound output(s) playing";
                     }));
                     created.Add(player);
+                    UpdatePlayerVolume(player, clip);
                     player.Play();
                 }
                 if (_fadeTimer != null && !_fadeTimer.IsEnabled) _fadeTimer.Start();
-                foreach (var player in created) UpdatePlayerVolume(player, clip);
                 _status.Text = "Playing: " + clip.Name + " • " + string.Join(" + ", routes.Select(r => r.Name));
             }
             catch (Exception ex)
