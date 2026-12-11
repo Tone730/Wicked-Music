@@ -109,6 +109,7 @@ namespace Vesper
         private volatile bool _processToStream = true;
         private double _processCurrentGain = 1.0;
         private int _processLastMeterUpdate;
+        private readonly System.Windows.Threading.DispatcherTimer _processMeterDecayTimer;
 
         // Mixes independent PCM16 mono inputs into one bus. Each source keeps its own
         // FIFO so simultaneous microphone and auxiliary callbacks are summed, not queued
@@ -279,6 +280,14 @@ namespace Vesper
 
         public VoiceChangerWindow()
         {
+            _processMeterDecayTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(50) };
+            _processMeterDecayTimer.Tick += (sender, args) =>
+            {
+                if (_processMeter != null && Environment.TickCount - _processLastMeterUpdate > 200)
+                    _processMeter.Value = 0;
+            };
+            _processMeterDecayTimer.Start();
+
             Title = "Wicked Voice Changer";
             Width = 600;
             Height = 760;
@@ -384,7 +393,7 @@ namespace Vesper
             root.Children.Add(_streamBusLevel);
 
             root.Children.Add(Label("INDEPENDENT INPUT CHANNELS"));
-            root.Children.Add(new TextBlock { Text = "Capture a running Windows app directly without a virtual cable. Select an application, then start the Voice Lab microphone session; its audio will enter the same headphone/stream mixer.", FontSize = 11, Foreground = Brushes.LightGray, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) });
+            root.Children.Add(new TextBlock { Text = "Capture a running Windows app directly without a virtual cable. Select an application, then start the Voice Lab microphone session; its audio will enter the same headphone/stream mixer. The meter responds only while the app is rendering audio and returns to zero when it goes quiet.", FontSize = 11, Foreground = Brushes.LightGray, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) });
             var processRow = new DockPanel { Margin = new Thickness(0, 2, 0, 8) };
             _processPicker = new ComboBox { Height = 30, MinWidth = 260, Background = Brushes.White, Foreground = Brushes.Black };
             _processPicker.Items.Add("Disabled — choose an application");
@@ -593,7 +602,7 @@ namespace Vesper
             PreviewKeyDown += HandleDeckShortcut;
             PreviewKeyUp += HandleDeckShortcutKeyUp;
             Deactivated += (s, e) => { _pushToTalkHeld = false; };
-            Closed += (s, e) => { _pushToTalkHeld = false; SaveSettings(); SaveProfiles(); _closing = true; Stop(); };
+            Closed += (s, e) => { _pushToTalkHeld = false; _processMeterDecayTimer.Stop(); SaveSettings(); SaveProfiles(); _closing = true; Stop(); };
         }
 
         private List<RoutedChannelProfile> GetRoutedChannelSettings()
