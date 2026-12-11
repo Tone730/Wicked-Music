@@ -31,6 +31,9 @@ namespace Vesper
         [DataMember] public int FadeInMs { get; set; }
         [DataMember] public int FadeOutMs { get; set; }
         [DataMember] public bool Loop { get; set; }
+        [DataMember] public string MidiType { get; set; }
+        [DataMember] public int MidiChannel { get; set; }
+        [DataMember] public int MidiNumber { get; set; }
     }
 
     [DataContract]
@@ -89,6 +92,29 @@ namespace Vesper
         [DllImport("user32.dll", SetLastError = true)] private static extern bool UnregisterHotKey(IntPtr hWnd, int id);
         private Slider _volume;
         private TextBlock _status;
+        private ComboBox _midiDevicePicker;
+        private IntPtr _midiHandle = IntPtr.Zero;
+        private int _midiDeviceIndex = -1;
+        private SoundboardClip _learningMidiClip;
+        private MidiInCallback _midiCallback;
+        private const uint MidiInData = 0x3C3;
+        private delegate void MidiInCallback(IntPtr handle, uint message, IntPtr instance, IntPtr param1, IntPtr param2);
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Auto)]
+        private struct MidiInCaps
+        {
+            public ushort ManufacturerId;
+            public ushort ProductId;
+            public uint DriverVersion;
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string ProductName;
+            public uint Support;
+        }
+        [DllImport("winmm.dll")] private static extern uint midiInGetNumDevs();
+        [DllImport("winmm.dll", CharSet = CharSet.Auto)] private static extern uint midiInGetDevCaps(IntPtr deviceId, out MidiInCaps caps, uint size);
+        [DllImport("winmm.dll")] private static extern uint midiInOpen(out IntPtr handle, uint deviceId, MidiInCallback callback, IntPtr instance, uint flags);
+        [DllImport("winmm.dll")] private static extern uint midiInStart(IntPtr handle);
+        [DllImport("winmm.dll")] private static extern uint midiInStop(IntPtr handle);
+        [DllImport("winmm.dll")] private static extern uint midiInReset(IntPtr handle);
+        [DllImport("winmm.dll")] private static extern uint midiInClose(IntPtr handle);
 
         [DataContract]
         private sealed class VoiceRouteSettings
@@ -187,6 +213,13 @@ namespace Vesper
             importBoard.ToolTip = "Import a portable Wicked Music soundboard ZIP";
             importBoard.Click += (s, e) => ImportBoard();
             actions.Children.Add(importBoard);
+            actions.Children.Add(new TextBlock { Text = "MIDI", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 5, 0), Foreground = WpfTheme.TextSecondaryBrush });
+            _midiDevicePicker = new ComboBox { Width = 145, Height = 30, Margin = new Thickness(0, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center, ToolTip = "Select a Windows MIDI input device" };
+            _midiDevicePicker.SelectionChanged += MidiDeviceSelectionChanged;
+            actions.Children.Add(_midiDevicePicker);
+            var refreshMidi = MakeButton("Refresh MIDI", false);
+            refreshMidi.Click += (s, e) => RefreshMidiDevices();
+            actions.Children.Add(refreshMidi);
             actions.Children.Add(new TextBlock { Text = "Volume", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 6, 0), Foreground = WpfTheme.TextSecondaryBrush });
             _volume = new Slider { Minimum = 0, Maximum = 100, Value = 85, Width = 82, VerticalAlignment = VerticalAlignment.Center };
             _volume.ValueChanged += (s, e) =>
@@ -230,7 +263,8 @@ namespace Vesper
             root.Children.Add(scroll);
             Content = root;
 
-            Closing += (s, e) => { DetachGlobalHotkeys(); StopPlayback(); };
+            Closing += (s, e) => { DetachGlobalHotkeys(); CloseMidiDevice(); StopPlayback(); };
+            RefreshMidiDevices();
             RenderClips();
         }
 
@@ -344,6 +378,7 @@ namespace Vesper
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
                 var name = new TextBox
                 {
@@ -420,6 +455,17 @@ namespace Vesper
                 loop.Unchecked += (s, e) => { clip.Loop = false; SaveClips(); };
                 Grid.SetColumn(loop, 8);
                 row.Children.Add(loop);
+
+                var midiLearn = MakeButton(string.IsNullOrWhiteSpace(clip.MidiType) ? "MIDI Learn" : "MIDI " + clip.MidiType + " " + clip.MidiNumber, false);
+                midiLearn.ToolTip = "Learn the next MIDI Note On or Control Change from the selected input";
+                midiLearn.Click += (s, e) =>
+                {
+                    if (_midiHandle == IntPtr.Zero) { _status.Text = "Select an available MIDI input device first."; return; }
+                    _learningMidiClip = clip;
+                    _status.Text = "MIDI learn armed for " + clip.Name + " — send a note or controller movement.";
+                };
+                Grid.SetColumn(midiLearn, 9);
+                row.Children.Add(midiLearn);
 
                 var remove = MakeButton("Remove", false);
                 remove.Margin = new Thickness(8, 0, 0, 0);
@@ -559,6 +605,90 @@ namespace Vesper
                 if (_globalHotkeys.TryGetValue(wParam.ToInt32(), out clip)) { handled = true; PlayClip(clip); }
             }
             return IntPtr.Zero;
+        }
+
+        private void RefreshMidiDevices()
+        {
+            if (_midiDevicePicker == null) return;
+            CloseMidiDevice();
+            _midiDevicePicker.SelectionChanged -= MidiDeviceSelectionChanged;
+            _midiDevicePicker.Items.Clear();
+            uint count = midiInGetNumDevs();
+            for (uint i = 0; i < count; i++)
+            {
+                MidiInCaps caps;
+                if (midiInGetDevCaps(new IntPtr(i), out caps, (uint)Marshal.SizeOf(typeof(MidiInCaps))) == 0)
+                    _midiDevicePicker.Items.Add(caps.ProductName + " (" + i + ")");
+            }
+            _midiDevicePicker.SelectionChanged += MidiDeviceSelectionChanged;
+            if (_midiDevicePicker.Items.Count > 0)
+            {
+                _midiDevicePicker.SelectedIndex = 0;
+                OpenSelectedMidiDevice();
+            }
+            else _status.Text = "No MIDI input devices detected. Connect a controller and choose Refresh MIDI.";
+        }
+
+        private void MidiDeviceSelectionChanged(object sender, SelectionChangedEventArgs e) { OpenSelectedMidiDevice(); }
+
+        private void OpenSelectedMidiDevice()
+        {
+            if (_midiDevicePicker == null || _midiDevicePicker.SelectedIndex < 0) { CloseMidiDevice(); return; }
+            int index = _midiDevicePicker.SelectedIndex;
+            if (_midiHandle != IntPtr.Zero && _midiDeviceIndex == index) return;
+            CloseMidiDevice();
+            _midiCallback = HandleMidiInput;
+            IntPtr handle;
+            uint result = midiInOpen(out handle, (uint)index, _midiCallback, IntPtr.Zero, 0x00030000);
+            if (result != 0) { _status.Text = "Could not open MIDI input (Windows error " + result + ")."; return; }
+            _midiHandle = handle;
+            _midiDeviceIndex = index;
+            result = midiInStart(_midiHandle);
+            if (result != 0) { CloseMidiDevice(); _status.Text = "Could not start MIDI input (Windows error " + result + ")."; return; }
+            _status.Text = "MIDI input active: " + _midiDevicePicker.SelectedItem + ". Use MIDI Learn on a pad.";
+        }
+
+        private void CloseMidiDevice()
+        {
+            if (_midiHandle != IntPtr.Zero)
+            {
+                try { midiInStop(_midiHandle); midiInReset(_midiHandle); midiInClose(_midiHandle); } catch { }
+                _midiHandle = IntPtr.Zero;
+            }
+            _midiDeviceIndex = -1;
+            _midiCallback = null;
+        }
+
+        private void HandleMidiInput(IntPtr handle, uint message, IntPtr instance, IntPtr param1, IntPtr param2)
+        {
+            if (message != MidiInData) return;
+            int packed = param1.ToInt32();
+            int status = packed & 0xFF;
+            int data1 = (packed >> 8) & 0x7F;
+            int data2 = (packed >> 16) & 0x7F;
+            int command = status & 0xF0;
+            int channel = status & 0x0F;
+            string type = command == 0x90 && data2 > 0 ? "Note" : command == 0xB0 ? "CC" : null;
+            if (type == null) return;
+            Dispatcher.BeginInvoke((Action)(() =>
+            {
+                if (_learningMidiClip != null)
+                {
+                    _learningMidiClip.MidiType = type;
+                    _learningMidiClip.MidiChannel = channel;
+                    _learningMidiClip.MidiNumber = data1;
+                    string learned = _learningMidiClip.Name;
+                    _learningMidiClip = null;
+                    SaveClips();
+                    RenderClips();
+                    _status.Text = "Mapped MIDI " + type + " " + data1 + " (channel " + (channel + 1) + ") to " + learned + ".";
+                    return;
+                }
+                var clip = _clips.FirstOrDefault(x => x != null && string.Equals(x.MidiType, type, StringComparison.OrdinalIgnoreCase)
+                    && x.MidiChannel == channel && x.MidiNumber == data1
+                    && string.Equals(x.BoardName ?? "Default", _currentBoard, StringComparison.OrdinalIgnoreCase));
+                if (clip != null) PlayClip(clip);
+            }));
         }
 
         private static int GetClipVolume(SoundboardClip clip)
