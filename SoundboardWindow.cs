@@ -423,7 +423,9 @@ namespace Vesper
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
-                var name = new TextBox
+                                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+var name = new TextBox
                 {
                     Text = clip.Name,
                     FontSize = 12,
@@ -504,6 +506,12 @@ namespace Vesper
                 mute.Unchecked += (sender, args) => { clip.Muted = false; foreach (var pair in _playerClips.Where(p => ReferenceEquals(p.Value, clip)).ToArray()) UpdatePlayerVolume(pair.Key, clip); SaveClips(); };
                 Grid.SetColumn(mute, 10);
                 row.Children.Add(mute);
+
+                var stopPad = MakeButton("■ Stop pad", false);
+                stopPad.ToolTip = "Stop only this sound, leaving other pads playing";
+                stopPad.Click += (sender, args) => StopClipPlayback(clip);
+                Grid.SetColumn(stopPad, 11);
+                row.Children.Add(stopPad);
 
                 var midiLearn = MakeButton(string.IsNullOrWhiteSpace(clip.MidiType) ? "MIDI Learn" : "MIDI " + clip.MidiType + " " + clip.MidiNumber, false);
                 midiLearn.ToolTip = "Click to learn a MIDI Note On or Control Change. Right-click to clear the mapping.";
@@ -943,6 +951,16 @@ namespace Vesper
             foreach (var pair in _playerClips.ToArray())
                 UpdatePlayerVolume(pair.Key, pair.Value);
             if (_players.Count == 0 && _fadeTimer != null) _fadeTimer.Stop();
+        }
+
+        private void StopClipPlayback(SoundboardClip clip)
+        {
+            if (clip == null) return;
+            var matching = _playerClips.Where(pair => ReferenceEquals(pair.Value, clip)).Select(pair => pair.Key).ToArray();
+            foreach (var player in matching) RemovePlayback(player);
+            if (_status != null) _status.Text = matching.Length == 0
+                ? "This pad is not playing."
+                : "Stopped " + clip.Name + " (" + matching.Length + " output(s)).";
         }
 
         private void StopPlayback()
