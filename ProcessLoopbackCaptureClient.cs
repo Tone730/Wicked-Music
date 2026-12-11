@@ -186,7 +186,7 @@ namespace Vesper
                         {
                             throw new InvalidDataException("Process-capture helper sent invalid stream metadata.", ex);
                         }
-                        if (streamMetadata == null || streamMetadata.Protocol != 1 ||
+                        if (streamMetadata == null || streamMetadata.Protocol != 2 ||
                             streamMetadata.ProcessId != expectedProcessId || streamMetadata.ProcessStartTimeUtcTicks != expectedProcessStartTimeUtcTicks || streamMetadata.IncludeProcessTree != expectedIncludeTree ||
                             streamMetadata.SampleRate != 44100 || streamMetadata.Channels != 1 ||
                             !string.Equals(streamMetadata.SampleFormat, "pcm_s16le", StringComparison.Ordinal))
