@@ -53,7 +53,7 @@ internal static class Program
             await pipe.WaitForConnectionAsync(shutdown.Token);
             await WriteFrameAsync(pipe, 1, JsonSerializer.SerializeToUtf8Bytes(new
             {
-                protocol = 1,
+                protocol = 2,
                 processId,
                 includeProcessTree = includeTree,
                 sampleRate = SampleRate,
