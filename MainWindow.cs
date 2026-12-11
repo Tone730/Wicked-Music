@@ -1709,6 +1709,75 @@ namespace Vesper
             }
         }
 
+
+        private void LoadTrackArtwork(Image image, Track track)
+        {
+            if (image == null || track == null) return;
+            image.Tag = track;
+            image.Source = WpfArtGenerator.GetTrackArt(track);
+
+            Action<string> loadArtwork = url =>
+            {
+                if (string.IsNullOrWhiteSpace(url)) return;
+                OnlineSearchService.LoadArtworkForTarget(url, bmp =>
+                {
+                    Dispatcher.BeginInvoke((Action)(() =>
+                    {
+                        if (ReferenceEquals(image.Tag, track) && bmp != null)
+                            SetImageWithFade(image, bmp);
+                    }));
+                });
+            };
+
+            if (!string.IsNullOrWhiteSpace(track.ArtworkUrl))
+            {
+                loadArtwork(track.ArtworkUrl);
+                return;
+            }
+
+            OnlineSearchService.ResolveArtworkForTrackAsync(track, url =>
+            {
+                if (string.IsNullOrWhiteSpace(url)) return;
+                Dispatcher.BeginInvoke((Action)(() =>
+                {
+                    if (string.IsNullOrWhiteSpace(track.ArtworkUrl)) track.ArtworkUrl = url;
+                    if (_currentTrack == track)
+                        DiscordRichPresenceService.Update(track, _audio != null && _audio.IsPlaying);
+                    loadArtwork(track.ArtworkUrl);
+                }));
+            });
+        }
+
+        private void PodcastEpisodeArtworkLoaded(object sender, RoutedEventArgs e)
+        {
+            var image = sender as Image;
+            var episode = image == null ? null : image.DataContext as PodcastEpisode;
+            if (image == null || episode == null) return;
+
+            image.Source = WpfArtGenerator.GetTrackArt(new Track
+            {
+                Title = episode.Title ?? "Podcast",
+                Artist = _selectedPodcast == null ? "Podcast" : _selectedPodcast.Title
+            });
+            string url = episode.ArtworkUrl;
+            if (string.IsNullOrWhiteSpace(url) || image.Uid == url) return;
+            image.Uid = url;
+
+            var cached = OnlineSearchService.GetCachedArtwork(url);
+            if (cached != null)
+            {
+                image.Source = cached;
+                return;
+            }
+            OnlineSearchService.LoadArtworkForTarget(url, bmp =>
+            {
+                Dispatcher.BeginInvoke((Action)(() =>
+                {
+                    if (image.Uid == url && bmp != null) SetImageWithFade(image, bmp);
+                }));
+            });
+        }
+
         private Border CreateCoverSheenOverlay(double cornerRadius, double sizePx)
         {
             var sheenTr = new TranslateTransform(-sizePx, 0);
@@ -3810,14 +3879,11 @@ namespace Vesper
                 cg.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
                 cg.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
-                var artBox = new Border { Width = 46, Height = 46, CornerRadius = new CornerRadius(10), ClipToBounds = true, Margin = new Thickness(0, 0, 10, 0) };
+                var artBox = new Border { Width = 58, Height = 58, CornerRadius = new CornerRadius(11), ClipToBounds = true, Margin = new Thickness(0, 0, 12, 0) };
                 var artLayers = new Grid();
-                var img = new Image { Source = WpfArtGenerator.GetTrackArt(t), Stretch = Stretch.UniformToFill };
+                var img = new Image { Stretch = Stretch.UniformToFill };
                 RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.HighQuality);
-                if (!string.IsNullOrEmpty(t.ArtworkUrl) && OnlineSearchService.GetCachedArtwork(t.ArtworkUrl) == null)
-                {
-                    OnlineSearchService.LoadArtworkForTarget(t.ArtworkUrl, bmp => Dispatcher.BeginInvoke((Action)(() => SetImageWithFade(img, bmp))));
-                }
+                LoadTrackArtwork(img, t);
                 artLayers.Children.Add(img);
                 var hoverPlayOverlay = new Border
                 {
@@ -4462,19 +4528,16 @@ namespace Vesper
 
                 var thumbFrame = new Border
                 {
-                    Width = 36,
-                    Height = 36,
+                    Width = 44,
+                    Height = 44,
                     CornerRadius = new CornerRadius(9),
                     ClipToBounds = true,
                     Margin = new Thickness(0, 0, 12, 0),
                     VerticalAlignment = VerticalAlignment.Center
                 };
-                var thumbImg = new Image { Source = WpfArtGenerator.GetTrackArt(track), Stretch = Stretch.UniformToFill };
+                var thumbImg = new Image { Stretch = Stretch.UniformToFill };
                 RenderOptions.SetBitmapScalingMode(thumbImg, BitmapScalingMode.HighQuality);
-                if (!string.IsNullOrEmpty(track.ArtworkUrl) && OnlineSearchService.GetCachedArtwork(track.ArtworkUrl) == null)
-                {
-                    OnlineSearchService.LoadArtworkForTarget(track.ArtworkUrl, bmp => Dispatcher.BeginInvoke((Action)(() => SetImageWithFade(thumbImg, bmp))));
-                }
+                LoadTrackArtwork(thumbImg, track);
                 thumbFrame.Child = thumbImg;
                 Grid.SetColumn(thumbFrame, 0);
                 titleCell.Children.Add(thumbFrame);
@@ -5996,13 +6059,10 @@ namespace Vesper
                 titleCell.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
                 titleCell.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
 
-                var thumbFrame = new Border { Width = 36, Height = 36, CornerRadius = new CornerRadius(9), ClipToBounds = true, Margin = new Thickness(0, 0, 12, 0), VerticalAlignment = VerticalAlignment.Center };
-                var thumbImg = new Image { Source = WpfArtGenerator.GetTrackArt(track), Stretch = Stretch.UniformToFill };
+                var thumbFrame = new Border { Width = 44, Height = 44, CornerRadius = new CornerRadius(9), ClipToBounds = true, Margin = new Thickness(0, 0, 12, 0), VerticalAlignment = VerticalAlignment.Center };
+                var thumbImg = new Image { Stretch = Stretch.UniformToFill };
                 RenderOptions.SetBitmapScalingMode(thumbImg, BitmapScalingMode.HighQuality);
-                if (!string.IsNullOrEmpty(track.ArtworkUrl) && OnlineSearchService.GetCachedArtwork(track.ArtworkUrl) == null)
-                {
-                    OnlineSearchService.LoadArtworkForTarget(track.ArtworkUrl, bmp => Dispatcher.BeginInvoke((Action)(() => SetImageWithFade(thumbImg, bmp))));
-                }
+                LoadTrackArtwork(thumbImg, track);
                 thumbFrame.Child = thumbImg;
                 Grid.SetColumn(thumbFrame, 0);
                 titleCell.Children.Add(thumbFrame);
@@ -6905,32 +6965,58 @@ namespace Vesper
         private DataTemplate CreatePodcastEpisodeTemplate()
         {
             var template = new DataTemplate(typeof(PodcastEpisode));
-            var panel = new FrameworkElementFactory(typeof(StackPanel));
-            panel.SetValue(StackPanel.MarginProperty, new Thickness(8, 7, 8, 7));
+            var root = new FrameworkElementFactory(typeof(StackPanel));
+            root.SetValue(StackPanel.OrientationProperty, Orientation.Horizontal);
+            root.SetValue(StackPanel.MarginProperty, new Thickness(8, 7, 8, 7));
+            root.SetValue(StackPanel.VerticalAlignmentProperty, VerticalAlignment.Center);
+
+            var cover = new FrameworkElementFactory(typeof(Border));
+            cover.SetValue(Border.WidthProperty, 64.0);
+            cover.SetValue(Border.HeightProperty, 64.0);
+            cover.SetValue(Border.CornerRadiusProperty, new CornerRadius(10));
+            cover.SetValue(Border.ClipToBoundsProperty, true);
+            cover.SetValue(Border.MarginProperty, new Thickness(0, 0, 12, 0));
+            var image = new FrameworkElementFactory(typeof(Image));
+            image.SetValue(Image.StretchProperty, Stretch.UniformToFill);
+            image.SetValue(FrameworkElement.WidthProperty, 64.0);
+            image.SetValue(FrameworkElement.HeightProperty, 64.0);
+            image.AddHandler(FrameworkElement.LoadedEvent, new RoutedEventHandler(PodcastEpisodeArtworkLoaded));
+            cover.AppendChild(image);
+            root.AppendChild(cover);
+
+            var details = new FrameworkElementFactory(typeof(StackPanel));
+            details.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+            details.SetValue(FrameworkElement.MinWidthProperty, 0.0);
             var title = new FrameworkElementFactory(typeof(TextBlock));
             title.SetBinding(TextBlock.TextProperty, new System.Windows.Data.Binding("Title"));
             title.SetValue(TextBlock.FontSizeProperty, 13.0);
             title.SetValue(TextBlock.FontWeightProperty, FontWeights.SemiBold);
             title.SetValue(TextBlock.ForegroundProperty, WpfTheme.TextPrimaryBrush);
-            panel.AppendChild(title);
+            title.SetValue(TextBlock.TextTrimmingProperty, TextTrimming.CharacterEllipsis);
+            details.AppendChild(title);
+
             var detail = new FrameworkElementFactory(typeof(TextBlock));
             detail.SetBinding(TextBlock.TextProperty, new System.Windows.Data.Binding("Description"));
             detail.SetValue(TextBlock.FontSizeProperty, 10.5);
             detail.SetValue(TextBlock.ForegroundProperty, WpfTheme.TextMutedBrush);
             detail.SetValue(TextBlock.TextTrimmingProperty, TextTrimming.CharacterEllipsis);
             detail.SetValue(TextBlock.MaxWidthProperty, 720.0);
-            panel.AppendChild(detail);
+            details.AppendChild(detail);
+
             var state = new FrameworkElementFactory(typeof(TextBlock));
             state.SetBinding(TextBlock.TextProperty, new System.Windows.Data.Binding("IsDownloaded") { StringFormat = "Downloaded: {0}" });
             state.SetValue(TextBlock.FontSizeProperty, 9.5);
             state.SetValue(TextBlock.ForegroundProperty, WpfTheme.LinkAccentBrush);
-            panel.AppendChild(state);
+            details.AppendChild(state);
+
             var played = new FrameworkElementFactory(typeof(TextBlock));
             played.SetBinding(TextBlock.TextProperty, new System.Windows.Data.Binding("IsPlayed") { StringFormat = "Listened: {0}" });
             played.SetValue(TextBlock.FontSizeProperty, 9.5);
             played.SetValue(TextBlock.ForegroundProperty, WpfTheme.TextMutedBrush);
-            panel.AppendChild(played);
-            template.VisualTree = panel;
+            details.AppendChild(played);
+
+            root.AppendChild(details);
+            template.VisualTree = root;
             return template;
         }
 
@@ -7238,6 +7324,7 @@ namespace Vesper
                 Title = string.IsNullOrWhiteSpace(episode.Title) ? "Podcast Episode" : episode.Title,
                 Artist = subscription == null || string.IsNullOrWhiteSpace(subscription.Title) ? "Podcast" : subscription.Title,
                 Album = "Podcast",
+                ArtworkUrl = !string.IsNullOrWhiteSpace(episode.ArtworkUrl) ? episode.ArtworkUrl : (subscription == null ? null : subscription.ImageUrl),
                 FilePath = episode.LocalFilePath,
                 IsOnline = false,
                 DurationSeconds = (int)Math.Min(int.MaxValue, Math.Max(0, episode.DurationSeconds))
@@ -7253,7 +7340,12 @@ namespace Vesper
                 try { return string.Equals(System.IO.Path.GetFullPath(x.FilePath), fullPath, StringComparison.OrdinalIgnoreCase); }
                 catch { return false; }
             });
-            if (existing != null) return existing;
+            if (existing != null)
+            {
+                if (string.IsNullOrWhiteSpace(existing.ArtworkUrl))
+                    existing.ArtworkUrl = !string.IsNullOrWhiteSpace(episode.ArtworkUrl) ? episode.ArtworkUrl : (subscription == null ? null : subscription.ImageUrl);
+                return existing;
+            }
             var track = CreatePodcastTrack(episode, subscription);
             _library.Tracks.Insert(0, track);
             return track;
@@ -7710,7 +7802,7 @@ namespace Vesper
             var discordStack = (StackPanel)discordCard.Child;
             discordStack.Children.Add(new TextBlock
             {
-                Text = "Show the track you are listening to on your Discord profile. Discord desktop must be running, and you need an Application ID from the Discord Developer Portal.",
+                Text = "Show the track you are listening to on your Discord profile, including its album or podcast cover when the artwork URL is publicly reachable over HTTPS. Discord desktop must be running, and you need an Application ID from the Discord Developer Portal.",
                 FontSize = 11.5,
                 Foreground = WpfTheme.TextSecondaryBrush,
                 TextWrapping = TextWrapping.Wrap,
