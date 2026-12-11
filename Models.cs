@@ -107,6 +107,7 @@ namespace Vesper
         [DataMember] public int MaxCacheMb { get; set; }
         [DataMember] public bool MinimizeToTray { get; set; }
         [DataMember] public bool? AutoUpdateEnabled { get; set; }
+        [DataMember] public string LastDismissedUpdateVersion { get; set; }
 
         public AppSettings()
         {
