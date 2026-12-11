@@ -21,7 +21,7 @@ internal static class Program
     {
         if (!TryReadArguments(args, out string pipeName, out int processId, out long processStartTimeUtcTicks, out bool includeTree))
         {
-            Console.Error.WriteLine("Usage: WickedMusic.VoiceCaptureHost.exe --pipe <name> --pid <process-id> --start-time-ticks <utc-ticks> [--include-tree true|false]");
+            Console.Error.WriteLine("Usage: WickedMusic.VoiceCaptureHost.exe --pipe <name> --pid <process-id> --start-time-ticks <utc-ticks> --include-tree true");
             return 2;
         }
 
