@@ -42,6 +42,14 @@ namespace Vesper
             [DataMember(Name = "sampleFormat")] public string SampleFormat { get; set; }
         }
 
+        [DataContract]
+        private sealed class CaptureTerminalStatus
+        {
+            [DataMember(Name = "status")] public string Status { get; set; }
+            [DataMember(Name = "message")] public string Message { get; set; }
+            [DataMember(Name = "droppedPackets")] public long DroppedPackets { get; set; }
+        }
+
         public event Action<byte[]> AudioPacket;
         public event Action<string> StatusChanged;
 
@@ -211,7 +219,42 @@ namespace Vesper
                     {
                         if (payload.Length == 0)
                             throw new InvalidDataException("Process-capture helper sent an empty terminal status frame.");
-                        RaiseStatus(strictUtf8.GetString(payload));
+
+                        CaptureTerminalStatus terminal;
+                        try
+                        {
+                            var serializer = new DataContractJsonSerializer(typeof(CaptureTerminalStatus));
+                            using (var statusStream = new MemoryStream(payload))
+                                terminal = (CaptureTerminalStatus)serializer.ReadObject(statusStream);
+                        }
+                        catch (Exception ex)
+                        {
+                            throw new InvalidDataException("Process-capture helper sent invalid terminal status.", ex);
+                        }
+
+                        if (terminal == null || string.IsNullOrWhiteSpace(terminal.Status) || terminal.DroppedPackets < 0)
+                            throw new InvalidDataException("Process-capture helper sent incomplete terminal status.");
+
+                        string dropped = terminal.DroppedPackets == 1
+                            ? " 1 audio packet was dropped."
+                            : " " + terminal.DroppedPackets + " audio packets were dropped.";
+                        switch (terminal.Status)
+                        {
+                            case "target-exited":
+                                RaiseStatus("Selected application exited." + dropped);
+                                break;
+                            case "stopped":
+                                RaiseStatus("Capture stopped." + dropped);
+                                break;
+                            case "error":
+                                if (string.IsNullOrWhiteSpace(terminal.Message))
+                                    throw new InvalidDataException("Process-capture helper reported an error without a message.");
+                                RaiseStatus("Capture error: " + terminal.Message + dropped);
+                                break;
+                            default:
+                                throw new InvalidDataException("Process-capture helper sent an unknown terminal status.");
+                        }
+
                         terminalStatusReported = true;
                         break;
                     }
