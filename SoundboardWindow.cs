@@ -31,6 +31,7 @@ namespace Vesper
         [DataMember] public int FadeInMs { get; set; }
         [DataMember] public int FadeOutMs { get; set; }
         [DataMember] public bool Loop { get; set; }
+        [DataMember] public bool Muted { get; set; }
         [DataMember] public string MidiType { get; set; }
         [DataMember] public int MidiChannel { get; set; }
         [DataMember] public int MidiNumber { get; set; }
@@ -61,6 +62,7 @@ namespace Vesper
         [DataMember] public int FadeInMs { get; set; }
         [DataMember] public int FadeOutMs { get; set; }
         [DataMember] public bool Loop { get; set; }
+        [DataMember] public bool Muted { get; set; }
         [DataMember] public string MidiType { get; set; }
         [DataMember] public int MidiChannel { get; set; }
         [DataMember] public int MidiNumber { get; set; }
@@ -419,6 +421,7 @@ namespace Vesper
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
                 var name = new TextBox
                 {
@@ -495,6 +498,12 @@ namespace Vesper
                 loop.Unchecked += (s, e) => { clip.Loop = false; SaveClips(); };
                 Grid.SetColumn(loop, 8);
                 row.Children.Add(loop);
+
+                var mute = new CheckBox { Content = "Mute", IsChecked = clip.Muted, Foreground = WpfTheme.TextSecondaryBrush, FontSize = 10, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(7, 0, 0, 0), ToolTip = "Mute this pad without changing its saved volume" };
+                mute.Checked += (sender, args) => { clip.Muted = true; foreach (var pair in _playerClips.Where(p => ReferenceEquals(p.Value, clip)).ToArray()) UpdatePlayerVolume(pair.Key, clip); SaveClips(); };
+                mute.Unchecked += (sender, args) => { clip.Muted = false; foreach (var pair in _playerClips.Where(p => ReferenceEquals(p.Value, clip)).ToArray()) UpdatePlayerVolume(pair.Key, clip); SaveClips(); };
+                Grid.SetColumn(mute, 10);
+                row.Children.Add(mute);
 
                 var midiLearn = MakeButton(string.IsNullOrWhiteSpace(clip.MidiType) ? "MIDI Learn" : "MIDI " + clip.MidiType + " " + clip.MidiNumber, false);
                 midiLearn.ToolTip = "Click to learn a MIDI Note On or Control Change. Right-click to clear the mapping.";
@@ -906,7 +915,7 @@ namespace Vesper
             if (player == null || clip == null) return;
             double busGain = _playerBusGains.ContainsKey(player) ? _playerBusGains[player] : 1.0;
             double velocityGain = _playerVelocityGains.ContainsKey(player) ? _playerVelocityGains[player] : 1.0;
-            double gain = _volume.Value / 100.0 * GetClipVolume(clip) / 100.0 * busGain * velocityGain;
+            double gain = clip.Muted ? 0.0 : _volume.Value / 100.0 * GetClipVolume(clip) / 100.0 * busGain * velocityGain;
             double fade = 1.0;
             DateTime started;
             if (clip.FadeInMs > 0 && _playbackStartedUtc.TryGetValue(player, out started))
@@ -991,6 +1000,7 @@ namespace Vesper
                             FadeInMs = clip.FadeInMs,
                             FadeOutMs = clip.FadeOutMs,
                             Loop = clip.Loop,
+                            Muted = clip.Muted,
                             MidiType = clip.MidiType,
                             MidiChannel = clip.MidiChannel,
                             MidiNumber = clip.MidiNumber
@@ -1090,6 +1100,7 @@ namespace Vesper
                             FadeInMs = Math.Max(0, Math.Min(2000, item.FadeInMs)),
                             FadeOutMs = Math.Max(0, Math.Min(2000, item.FadeOutMs)),
                             Loop = item.Loop,
+                            Muted = item.Muted,
                             MidiType = item.MidiType,
                             MidiChannel = item.MidiChannel,
                             MidiNumber = Math.Max(0, Math.Min(127, item.MidiNumber)),
