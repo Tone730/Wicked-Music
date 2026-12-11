@@ -55,6 +55,7 @@ internal static class Program
             {
                 protocol = 2,
                 processId,
+                processStartTimeUtcTicks,
                 includeProcessTree = includeTree,
                 sampleRate = SampleRate,
                 channels = 1,
@@ -174,6 +175,12 @@ internal static class Program
                 process.Dispose();
                 throw new InvalidOperationException("The target process has already exited.");
             }
+            long actualStartTimeUtcTicks = process.StartTime.ToUniversalTime().Ticks;
+            if (actualStartTimeUtcTicks != expectedStartTimeUtcTicks)
+            {
+                process.Dispose();
+                throw new InvalidOperationException("The selected process exited and its PID was reused; refresh the application list and select the process again.");
+            }
             return process;
         }
         catch (ArgumentException)
@@ -186,11 +193,13 @@ internal static class Program
     {
         pipeName = string.Empty;
         processId = 0;
+        processStartTimeUtcTicks = 0;
         includeTree = true;
         for (int i = 0; i < args.Length; i++)
         {
             if (args[i] == "--pipe" && i + 1 < args.Length) pipeName = args[++i];
             else if (args[i] == "--pid" && i + 1 < args.Length && int.TryParse(args[++i], out int pid)) processId = pid;
+            else if (args[i] == "--start-time-ticks" && i + 1 < args.Length && long.TryParse(args[++i], out long startTicks)) processStartTimeUtcTicks = startTicks;
             else if (args[i] == "--include-tree" && i + 1 < args.Length && bool.TryParse(args[++i], out bool tree)) includeTree = tree;
             else return false;
         }
