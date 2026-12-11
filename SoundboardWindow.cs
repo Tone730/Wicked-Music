@@ -898,7 +898,10 @@ var name = new TextBox
                         _playbackStartedUtc[activePlayer] = DateTime.UtcNow;
                         activePlayer.PlaybackStopped += (s, e) => Dispatcher.BeginInvoke((Action)(() =>
                         {
-                            if (clip.Loop && _players.Contains(activePlayer) && e.Exception == null)
+                            // StopPlayback/RemovePlayback can trigger this event while disposing.
+                            // Ignore the queued callback once this player has already been removed.
+                            if (!_players.Contains(activePlayer)) return;
+                            if (clip.Loop && e.Exception == null)
                             {
                                 MediaFoundationReader loopReader;
                                 if (_playerReaders.TryGetValue(activePlayer, out loopReader))
