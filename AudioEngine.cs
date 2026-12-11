@@ -600,8 +600,9 @@ namespace Vesper
                     }
                 }
 
-                if (File.Exists(targetPath)) File.Delete(targetPath);
-                File.Move(tmpPath, targetPath);
+                // Replace the prior stem only after the new render has passed validation.
+                if (File.Exists(targetPath)) File.Replace(tmpPath, targetPath, null);
+                else File.Move(tmpPath, targetPath);
                 TrimOldStems(10);
                 return targetPath;
             }
@@ -960,8 +961,9 @@ namespace Vesper
             }
             if (written < bestLen * 0.98) return false;
 
-            if (File.Exists(targetPath)) File.Delete(targetPath);
-            File.Move(tmpPath, targetPath);
+            // Preserve the previous cache entry until the complete ranged download is ready.
+            if (File.Exists(targetPath)) File.Replace(tmpPath, targetPath, null);
+            else File.Move(tmpPath, targetPath);
             return true;
         }
 
@@ -1098,36 +1100,48 @@ namespace Vesper
                 return targetPath;
             }
 
-            string tmpPath = targetPath + ".part";
-            var req = (HttpWebRequest)WebRequest.Create(track.PreviewUrl);
-            req.UserAgent = "WickedMusic/2.1";
-            req.Timeout = 15000;
-
-            using (var resp = (HttpWebResponse)req.GetResponse())
-            using (var stream = resp.GetResponseStream())
-            using (var fs = File.Create(tmpPath))
+            // Use a unique temporary file so concurrent/interrupted downloads cannot truncate a staged cache entry.
+            string tmpPath = targetPath + "." + Guid.NewGuid().ToString("N") + ".part";
+            try
             {
-                long total = resp.ContentLength;
-                long received = 0;
-                byte[] buf = new byte[32768];
-                int read;
-                int lastPct = -1;
-                while ((read = stream.Read(buf, 0, buf.Length)) > 0)
-                {
-                    fs.Write(buf, 0, read);
-                    received += read;
-                    if (total > 0 && onProgress != null)
-                    {
-                        int pct = (int)((received * 100L) / total);
-                        if (pct != lastPct) { lastPct = pct; onProgress(pct); }
-                    }
-                }
-            }
+                var req = (HttpWebRequest)WebRequest.Create(track.PreviewUrl);
+                req.UserAgent = "WickedMusic/2.1";
+                req.Timeout = 15000;
 
-            if (File.Exists(targetPath)) File.Delete(targetPath);
-            File.Move(tmpPath, targetPath);
-            TrimCacheToMaxSize();
-            return targetPath;
+                long received = 0;
+                using (var resp = (HttpWebResponse)req.GetResponse())
+                using (var stream = resp.GetResponseStream())
+                using (var fs = new FileStream(tmpPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                {
+                    long total = resp.ContentLength;
+                    byte[] buf = new byte[32768];
+                    int read;
+                    int lastPct = -1;
+                    while ((read = stream.Read(buf, 0, buf.Length)) > 0)
+                    {
+                        fs.Write(buf, 0, read);
+                        received += read;
+                        if (total > 0 && onProgress != null)
+                        {
+                            int pct = (int)((received * 100L) / total);
+                            if (pct != lastPct) { lastPct = pct; onProgress(pct); }
+                        }
+                    }
+                    fs.Flush(true);
+                    if ((total > 0 && received != total) || received <= 4096)
+                        throw new InvalidDataException("The preview download was incomplete or too small to be a valid audio file.");
+                }
+
+                // Keep any previous cached copy unless the new download completed validation.
+                if (File.Exists(targetPath)) File.Replace(tmpPath, targetPath, null);
+                else File.Move(tmpPath, targetPath);
+                TrimCacheToMaxSize();
+                return targetPath;
+            }
+            finally
+            {
+                if (File.Exists(tmpPath)) File.Delete(tmpPath);
+            }
         }
     }
 
