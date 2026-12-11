@@ -5,6 +5,8 @@ using System.IO.Compression;
 using System.Linq;
 using System.Runtime.Serialization;
 using System.Runtime.Serialization.Json;
+using System.Runtime.InteropServices;
+using System.Windows.Interop;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -22,6 +24,7 @@ namespace Vesper
         [DataMember] public string Name { get; set; }
         [DataMember] public string FilePath { get; set; }
         [DataMember] public string Hotkey { get; set; }
+        [DataMember] public int HotkeyModifiers { get; set; }
         [DataMember] public string BoardName { get; set; }
         [DataMember] public int? VolumePercent { get; set; }
         [DataMember] public string Route { get; set; }
@@ -78,6 +81,12 @@ namespace Vesper
         private string _currentBoard = "Default";
         private TextBox _search;
         private SoundboardClip _assigningHotkeyClip;
+        private HwndSource _hotkeySource;
+        private readonly Dictionary<int, SoundboardClip> _globalHotkeys = new Dictionary<int, SoundboardClip>();
+        private const int WmHotkey = 0x0312;
+        private const uint ModAlt = 1, ModControl = 2, ModShift = 4, ModWin = 8, ModNoRepeat = 0x4000;
+        [DllImport("user32.dll", SetLastError = true)] private static extern bool RegisterHotKey(IntPtr hWnd, int id, uint modifiers, uint vk);
+        [DllImport("user32.dll", SetLastError = true)] private static extern bool UnregisterHotKey(IntPtr hWnd, int id);
         private Slider _volume;
         private TextBlock _status;
 
@@ -119,6 +128,7 @@ namespace Vesper
             _currentBoard = "Default";
             SaveClips();
             PreviewKeyDown += HandlePreviewKeyDown;
+            SourceInitialized += (s, e) => AttachGlobalHotkeys();
             _fadeTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(30) };
             _fadeTimer.Tick += (s, e) => UpdatePlaybackFades();
 
@@ -220,7 +230,7 @@ namespace Vesper
             root.Children.Add(scroll);
             Content = root;
 
-            Closing += (s, e) => StopPlayback();
+            Closing += (s, e) => { DetachGlobalHotkeys(); StopPlayback(); };
             RenderClips();
         }
 
@@ -371,12 +381,12 @@ namespace Vesper
                 Grid.SetColumn(route, 1);
                 row.Children.Add(route);
 
-                var hotkey = MakeButton(string.IsNullOrWhiteSpace(clip.Hotkey) ? "Set key" : "⌨ " + clip.Hotkey, false);
-                hotkey.ToolTip = "Assign a keyboard shortcut for this sound";
+                var hotkey = MakeButton(string.IsNullOrWhiteSpace(clip.Hotkey) ? "Set global key" : "⌨ " + FormatHotkey(clip.HotkeyModifiers, clip.Hotkey), false);
+                hotkey.ToolTip = "Assign a global shortcut. Use Ctrl, Alt, or Shift with a key.";
                 hotkey.Click += (s, e) =>
                 {
                     _assigningHotkeyClip = clip;
-                    _status.Text = "Press any key for \"" + clip.Name + "\" (Esc cancels).";
+                    _status.Text = "Press Ctrl, Alt, or Shift + a key for a global shortcut (Esc cancels).";
                     Focus();
                 };
                 Grid.SetColumn(hotkey, 3);
@@ -460,29 +470,91 @@ namespace Vesper
                     return;
                 }
                 if (key == Key.None || key == Key.System) return;
+                ModifierKeys modifiers = Keyboard.Modifiers;
+                if ((modifiers & (ModifierKeys.Control | ModifierKeys.Alt | ModifierKeys.Shift | ModifierKeys.Windows)) == ModifierKeys.None)
+                { _status.Text = "Hold Ctrl, Alt, or Shift while pressing the shortcut key."; return; }
+                int flags = 0;
+                if ((modifiers & ModifierKeys.Alt) != 0) flags |= (int)ModAlt;
+                if ((modifiers & ModifierKeys.Control) != 0) flags |= (int)ModControl;
+                if ((modifiers & ModifierKeys.Shift) != 0) flags |= (int)ModShift;
+                if ((modifiers & ModifierKeys.Windows) != 0) flags |= (int)ModWin;
                 foreach (var existing in _clips)
-                {
-                    if (!ReferenceEquals(existing, _assigningHotkeyClip) &&
-                        string.Equals(existing.Hotkey, key.ToString(), StringComparison.OrdinalIgnoreCase))
-                        existing.Hotkey = null;
-                }
+                    if (!ReferenceEquals(existing, _assigningHotkeyClip) && existing.Hotkey == key.ToString() && existing.HotkeyModifiers == flags)
+                    { existing.Hotkey = null; existing.HotkeyModifiers = 0; }
                 _assigningHotkeyClip.Hotkey = key.ToString();
+                _assigningHotkeyClip.HotkeyModifiers = flags;
                 string assignedName = _assigningHotkeyClip.Name;
+                string chord = FormatHotkey(flags, key.ToString());
                 _assigningHotkeyClip = null;
-                SaveClips();
-                RenderClips();
-                _status.Text = "Shortcut " + key + " assigned to " + assignedName + ".";
+                SaveClips(); RenderClips(); RefreshGlobalHotkeys();
+                _status.Text = "Global shortcut " + chord + " assigned to " + assignedName + ".";
                 return;
             }
 
             if (Keyboard.FocusedElement is TextBox) return;
-            var match = _clips.FirstOrDefault(c => !string.IsNullOrWhiteSpace(c.Hotkey) &&
+            if (Keyboard.Modifiers != ModifierKeys.None) return;
+            var match = _clips.FirstOrDefault(c => !string.IsNullOrWhiteSpace(c.Hotkey) && c.HotkeyModifiers == 0 &&
                 string.Equals(c.Hotkey, key.ToString(), StringComparison.OrdinalIgnoreCase));
             if (match != null)
             {
                 e.Handled = true;
                 PlayClip(match);
             }
+        }
+
+        private static string FormatHotkey(int modifiers, string key)
+        {
+            var parts = new List<string>();
+            if ((modifiers & (int)ModControl) != 0) parts.Add("Ctrl");
+            if ((modifiers & (int)ModAlt) != 0) parts.Add("Alt");
+            if ((modifiers & (int)ModShift) != 0) parts.Add("Shift");
+            if ((modifiers & (int)ModWin) != 0) parts.Add("Win");
+            parts.Add(key ?? string.Empty);
+            return string.Join("+", parts);
+        }
+
+        private void AttachGlobalHotkeys()
+        {
+            IntPtr handle = new WindowInteropHelper(this).Handle;
+            if (handle == IntPtr.Zero) return;
+            _hotkeySource = HwndSource.FromHwnd(handle);
+            if (_hotkeySource != null) _hotkeySource.AddHook(HandleGlobalHotkeyMessage);
+            RefreshGlobalHotkeys();
+        }
+
+        private void DetachGlobalHotkeys()
+        {
+            if (_hotkeySource == null) return;
+            foreach (int id in _globalHotkeys.Keys.ToArray()) UnregisterHotKey(_hotkeySource.Handle, id);
+            _globalHotkeys.Clear();
+            _hotkeySource.RemoveHook(HandleGlobalHotkeyMessage);
+            _hotkeySource = null;
+        }
+
+        private void RefreshGlobalHotkeys()
+        {
+            if (_hotkeySource == null) return;
+            foreach (int id in _globalHotkeys.Keys.ToArray()) UnregisterHotKey(_hotkeySource.Handle, id);
+            _globalHotkeys.Clear();
+            int nextId = 0x5100;
+            foreach (var clip in _clips.Where(x => x != null && !string.IsNullOrWhiteSpace(x.Hotkey) && x.HotkeyModifiers != 0))
+            {
+                Key parsed;
+                if (!Enum.TryParse(clip.Hotkey, true, out parsed)) continue;
+                uint vk = (uint)KeyInterop.VirtualKeyFromKey(parsed);
+                int id = nextId++;
+                if (vk != 0 && RegisterHotKey(_hotkeySource.Handle, id, (uint)clip.HotkeyModifiers | ModNoRepeat, vk)) _globalHotkeys[id] = clip;
+            }
+        }
+
+        private IntPtr HandleGlobalHotkeyMessage(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+        {
+            if (msg == WmHotkey)
+            {
+                SoundboardClip clip;
+                if (_globalHotkeys.TryGetValue(wParam.ToInt32(), out clip)) { handled = true; PlayClip(clip); }
+            }
+            return IntPtr.Zero;
         }
 
         private static int GetClipVolume(SoundboardClip clip)
