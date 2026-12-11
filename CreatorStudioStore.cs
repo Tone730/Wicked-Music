@@ -81,6 +81,8 @@ namespace Vesper
             Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Vesper", "CreatorStudio");
         private static readonly string ProfileFile = Path.Combine(Root, "profile.json");
         private static readonly string SkinsFile = Path.Combine(Root, "media-skins.json");
+        private static bool _profileLoadBlocked;
+        private static bool _skinsLoadBlocked;
         public static string AssetsDirectory { get { return Path.Combine(Root, "Assets"); } }
 
         public static WickedProfileData LoadProfile()
@@ -91,26 +93,26 @@ namespace Vesper
                 using (var stream = File.OpenRead(ProfileFile))
                 {
                     var value = new DataContractJsonSerializer(typeof(WickedProfileData)).ReadObject(stream) as WickedProfileData;
-                    if (value != null)
-                    {
-                        if (value.Tags == null) value.Tags = new List<WickedProfileTag>();
-                        if (value.FeaturedPlaylists == null) value.FeaturedPlaylists = new List<string>();
-                        if (value.SavedMediaPaths == null) value.SavedMediaPaths = new List<string>();
-                        return value;
-                    }
+                    if (value == null) throw new InvalidDataException("The saved profile is empty or invalid.");
+                    if (value.Tags == null) value.Tags = new List<WickedProfileTag>();
+                    if (value.FeaturedPlaylists == null) value.FeaturedPlaylists = new List<string>();
+                    if (value.SavedMediaPaths == null) value.SavedMediaPaths = new List<string>();
+                    return value;
                 }
             }
-            catch { }
+            catch
+            {
+                _profileLoadBlocked = !TryPreserveUnreadableFile(ProfileFile);
+            }
             return new WickedProfileData();
         }
 
         public static void SaveProfile(WickedProfileData profile)
         {
             if (profile == null) throw new ArgumentNullException("profile");
-            Directory.CreateDirectory(Root);
+            if (_profileLoadBlocked) throw new InvalidOperationException("The existing profile could not be preserved, so saving is blocked.");
             profile.UpdatedUtc = DateTime.UtcNow.ToString("o");
-            using (var stream = File.Create(ProfileFile))
-                new DataContractJsonSerializer(typeof(WickedProfileData)).WriteObject(stream, profile);
+            WriteJsonAtomically(ProfileFile, typeof(WickedProfileData), profile);
         }
 
         public static void ExportProfile(string destinationPath)
@@ -145,10 +147,14 @@ namespace Vesper
                 using (var stream = File.OpenRead(SkinsFile))
                 {
                     var values = new DataContractJsonSerializer(typeof(List<WickedMediaSkin>)).ReadObject(stream) as List<WickedMediaSkin>;
-                    if (values != null) return values.Where(IsValidSkin).ToList();
+                    if (values == null) throw new InvalidDataException("The saved skin library is empty or invalid.");
+                    return values.Where(IsValidSkin).ToList();
                 }
             }
-            catch { }
+            catch
+            {
+                _skinsLoadBlocked = !TryPreserveUnreadableFile(SkinsFile);
+            }
             return new List<WickedMediaSkin>();
         }
 
@@ -161,20 +167,18 @@ namespace Vesper
         {
             if (!IsValidSkin(skin)) throw new InvalidDataException("The custom skin is missing a name or valid color values.");
             var values = LoadSkins();
+            if (_skinsLoadBlocked) throw new InvalidOperationException("The existing skin library could not be preserved, so saving is blocked.");
             values.RemoveAll(x => string.Equals(x.Name, skin.Name, StringComparison.OrdinalIgnoreCase));
             values.Add(skin);
-            Directory.CreateDirectory(Root);
-            using (var stream = File.Create(SkinsFile))
-                new DataContractJsonSerializer(typeof(List<WickedMediaSkin>)).WriteObject(stream, values);
+            WriteJsonAtomically(SkinsFile, typeof(List<WickedMediaSkin>), values);
         }
 
         public static void DeleteSkin(string name)
         {
             var values = LoadSkins();
+            if (_skinsLoadBlocked) throw new InvalidOperationException("The existing skin library could not be preserved, so deletion is blocked.");
             values.RemoveAll(x => string.Equals(x.Name, name, StringComparison.OrdinalIgnoreCase));
-            Directory.CreateDirectory(Root);
-            using (var stream = File.Create(SkinsFile))
-                new DataContractJsonSerializer(typeof(List<WickedMediaSkin>)).WriteObject(stream, values);
+            WriteJsonAtomically(SkinsFile, typeof(List<WickedMediaSkin>), values);
         }
 
         public static string ImportAsset(string sourcePath)
@@ -191,6 +195,41 @@ namespace Vesper
             string destination = Path.Combine(AssetsDirectory, safe + "_" + Guid.NewGuid().ToString("N").Substring(0, 8) + ext);
             File.Copy(sourcePath, destination, false);
             return destination;
+        }
+
+        private static bool TryPreserveUnreadableFile(string path)
+        {
+            if (!File.Exists(path)) return true;
+            string backupPath = path + ".corrupt-" + DateTime.UtcNow.ToString("yyyyMMdd-HHmmss") + "-" + Guid.NewGuid().ToString("N") + ".bak";
+            try
+            {
+                File.Move(path, backupPath);
+                return true;
+            }
+            catch { return false; }
+        }
+
+        private static void WriteJsonAtomically(string path, Type dataType, object value)
+        {
+            Directory.CreateDirectory(Root);
+            string temporaryPath = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            try
+            {
+                using (var stream = new FileStream(temporaryPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                {
+                    new DataContractJsonSerializer(dataType).WriteObject(stream, value);
+                    stream.Flush(true);
+                }
+                if (File.Exists(path))
+                    File.Replace(temporaryPath, path, null);
+                else
+                    File.Move(temporaryPath, path);
+            }
+            catch
+            {
+                try { if (File.Exists(temporaryPath)) File.Delete(temporaryPath); } catch { }
+                throw;
+            }
         }
 
         private static bool IsValidSkin(WickedMediaSkin skin)
