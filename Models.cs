@@ -1605,7 +1605,7 @@ namespace Vesper
 
         private static string NormalizeArtworkMatch(string value)
         {
-            return Regex.Replace((value ?? string.Empty).ToLowerInvariant(), @"[^a-z0-9]+", string.Empty);
+            return new string((value ?? string.Empty).Where(char.IsLetterOrDigit).Select(char.ToLowerInvariant).ToArray());
         }
 
         public static ImageSource GetCachedArtwork(string url)
