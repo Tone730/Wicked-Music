@@ -1741,6 +1741,8 @@ namespace Vesper
                 Dispatcher.BeginInvoke((Action)(() =>
                 {
                     if (string.IsNullOrWhiteSpace(track.ArtworkUrl)) track.ArtworkUrl = url;
+                    if (_library != null && _library.Tracks != null && _library.Tracks.Contains(track))
+                        LibraryStore.Save(_library);
                     if (_currentTrack == track)
                         DiscordRichPresenceService.Update(track, _audio != null && _audio.IsPlaying);
                     loadArtwork(track.ArtworkUrl);
@@ -7180,9 +7182,15 @@ namespace Vesper
             var episodes = _selectedPodcast == null
                 ? new List<PodcastEpisode>()
                 : (_selectedPodcast.Episodes ?? new List<PodcastEpisode>());
+            bool podcastArtworkBackfilled = false;
             foreach (var episode in episodes)
-                if (episode != null && string.IsNullOrWhiteSpace(episode.ArtworkUrl) && _selectedPodcast != null)
+                if (episode != null && string.IsNullOrWhiteSpace(episode.ArtworkUrl) && _selectedPodcast != null &&
+                    !string.IsNullOrWhiteSpace(_selectedPodcast.ImageUrl))
+                {
                     episode.ArtworkUrl = _selectedPodcast.ImageUrl;
+                    podcastArtworkBackfilled = true;
+                }
+            if (podcastArtworkBackfilled) PodcastFeedService.Save(_podcastSubscriptions);
             string query = _podcastSearchBox == null ? "" : _podcastSearchBox.Text.Trim();
             var visible = string.IsNullOrWhiteSpace(query) ? episodes : episodes.Where(x =>
                 x != null &&
@@ -8534,6 +8542,8 @@ namespace Vesper
                     {
                         if (_currentTrack != track) return;
                         track.ArtworkUrl = url;
+                        if (_library != null && _library.Tracks != null && _library.Tracks.Contains(track))
+                            LibraryStore.Save(_library);
                         DiscordRichPresenceService.Update(track, _audio != null && _audio.IsPlaying);
                         OnlineSearchService.LoadHdArtworkForTarget(url, bmp =>
                         {
