@@ -141,7 +141,8 @@ namespace Vesper
                 result.Description = Value(channel, "description");
                 result.WebsiteUrl = SafeUrl(Value(channel, "link"));
                 var image = channel.Element("image");
-                result.ImageUrl = image == null ? null : SafeUrl(Value(image, "url"));
+                result.ImageUrl = FindEpisodeArtwork(channel) ??
+                    (image == null ? null : SafeUrl(Value(image, "url")));
                 foreach (var item in channel.Elements("item").Take(MaxEpisodesPerFeed))
                 {
                     var enclosure = item.Elements("enclosure").FirstOrDefault();
