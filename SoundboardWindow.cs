@@ -64,6 +64,7 @@ namespace Vesper
         [DataMember] public int FadeOutMs { get; set; }
         [DataMember] public bool Loop { get; set; }
         [DataMember] public bool Muted { get; set; }
+        [DataMember] public bool Solo { get; set; }
         [DataMember] public string MidiType { get; set; }
         [DataMember] public int MidiChannel { get; set; }
         [DataMember] public int MidiNumber { get; set; }
