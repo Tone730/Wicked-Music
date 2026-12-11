@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Runtime.Serialization;
 using System.Runtime.Serialization.Json;
@@ -31,6 +32,22 @@ namespace Vesper
         [DataMember] public List<SoundboardClip> Clips { get; set; }
         [DataMember] public List<string> Boards { get; set; }
         public SoundboardLibrary() { Clips = new List<SoundboardClip>(); Boards = new List<string>(); }
+    }
+
+    [DataContract]
+    internal sealed class SoundboardExportManifest
+    {
+        [DataMember] public string BoardName { get; set; }
+        [DataMember] public List<SoundboardExportClip> Clips { get; set; }
+    }
+
+    [DataContract]
+    internal sealed class SoundboardExportClip
+    {
+        [DataMember] public string Name { get; set; }
+        [DataMember] public string FileName { get; set; }
+        [DataMember] public int? VolumePercent { get; set; }
+        [DataMember] public string Route { get; set; }
     }
 
     // Original local SFX, named boards, and independent clip playback are implemented here.
@@ -136,6 +153,14 @@ namespace Vesper
             deleteBoard.ToolTip = "Delete this board and move its sounds to Default; audio files are preserved";
             deleteBoard.Click += (s, e) => DeleteCurrentBoard();
             actions.Children.Add(deleteBoard);
+            var exportBoard = MakeButton("Export board", false);
+            exportBoard.ToolTip = "Export this board and its audio as a portable ZIP";
+            exportBoard.Click += (s, e) => ExportCurrentBoard();
+            actions.Children.Add(exportBoard);
+            var importBoard = MakeButton("Import board", false);
+            importBoard.ToolTip = "Import a portable Wicked Music soundboard ZIP";
+            importBoard.Click += (s, e) => ImportBoard();
+            actions.Children.Add(importBoard);
             actions.Children.Add(new TextBlock { Text = "Volume", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 6, 0), Foreground = WpfTheme.TextSecondaryBrush });
             _volume = new Slider { Minimum = 0, Maximum = 100, Value = 85, Width = 82, VerticalAlignment = VerticalAlignment.Center };
             _volume.ValueChanged += (s, e) =>
@@ -543,6 +568,175 @@ namespace Vesper
             foreach (var player in _players.ToArray())
                 RemovePlayback(player);
             if (_status != null) _status.Text = "Ready";
+        }
+
+
+        private void ExportCurrentBoard()
+        {
+            var clips = _clips.Where(c => string.Equals(c.BoardName ?? "Default", _currentBoard, StringComparison.OrdinalIgnoreCase) && File.Exists(c.FilePath)).ToList();
+            if (clips.Count == 0)
+            {
+                _status.Text = "This board has no available audio files to export.";
+                return;
+            }
+
+            var dialog = new SaveFileDialog
+            {
+                Title = "Export Wicked Music soundboard",
+                Filter = "Wicked Music soundboard (*.wickedboard)|*.wickedboard|ZIP archive (*.zip)|*.zip",
+                AddExtension = true,
+                DefaultExt = ".wickedboard",
+                FileName = MakeSafeFileName(_currentBoard) + ".wickedboard"
+            };
+            if (dialog.ShowDialog(this) != true) return;
+
+            try
+            {
+                var manifest = new SoundboardExportManifest
+                {
+                    BoardName = _currentBoard,
+                    Clips = new List<SoundboardExportClip>()
+                };
+                using (var file = new FileStream(dialog.FileName, FileMode.Create, FileAccess.ReadWrite, FileShare.None))
+                using (var archive = new ZipArchive(file, ZipArchiveMode.Create, false))
+                {
+                    int index = 0;
+                    foreach (var clip in clips)
+                    {
+                        string ext = Path.GetExtension(clip.FilePath).ToLowerInvariant();
+                        if (ext != ".wav" && ext != ".mp3" && ext != ".wma") continue;
+                        string entryName = "audio/" + index.ToString("D4") + ext;
+                        var entry = archive.CreateEntry(entryName, CompressionLevel.Optimal);
+                        using (var input = File.OpenRead(clip.FilePath))
+                        using (var output = entry.Open()) input.CopyTo(output);
+                        manifest.Clips.Add(new SoundboardExportClip
+                        {
+                            Name = clip.Name,
+                            FileName = entryName,
+                            VolumePercent = clip.VolumePercent,
+                            Route = clip.Route
+                        });
+                        index++;
+                    }
+                    var manifestEntry = archive.CreateEntry("manifest.json", CompressionLevel.Optimal);
+                    using (var output = manifestEntry.Open())
+                    {
+                        var serializer = new DataContractJsonSerializer(typeof(SoundboardExportManifest));
+                        serializer.WriteObject(output, manifest);
+                    }
+                }
+                _status.Text = "Exported " + manifest.Clips.Count + " sound(s) to " + Path.GetFileName(dialog.FileName) + ".";
+            }
+            catch (Exception ex)
+            {
+                _status.Text = "Could not export board: " + ex.Message;
+            }
+        }
+
+        private void ImportBoard()
+        {
+            var dialog = new OpenFileDialog
+            {
+                Title = "Import Wicked Music soundboard",
+                Filter = "Wicked Music soundboard (*.wickedboard;*.zip)|*.wickedboard;*.zip|All files (*.*)|*.*",
+                Multiselect = false
+            };
+            if (dialog.ShowDialog(this) != true) return;
+
+            var createdFiles = new List<string>();
+            try
+            {
+                SoundboardExportManifest manifest;
+                using (var file = File.OpenRead(dialog.FileName))
+                using (var archive = new ZipArchive(file, ZipArchiveMode.Read, false))
+                {
+                    var manifestEntry = archive.GetEntry("manifest.json");
+                    if (manifestEntry == null || manifestEntry.Length > 1024 * 1024)
+                        throw new InvalidDataException("The soundboard manifest is missing or too large.");
+                    using (var input = manifestEntry.Open())
+                    {
+                        var serializer = new DataContractJsonSerializer(typeof(SoundboardExportManifest));
+                        manifest = serializer.ReadObject(input) as SoundboardExportManifest;
+                    }
+                    if (manifest == null || manifest.Clips == null || manifest.Clips.Count == 0 || manifest.Clips.Count > 500)
+                        throw new InvalidDataException("The soundboard manifest contains no clips or exceeds the 500-clip limit.");
+
+                    string boardName = (manifest.BoardName ?? "Imported Board").Trim();
+                    if (string.IsNullOrWhiteSpace(boardName)) boardName = "Imported Board";
+                    if (boardName.Length > 32) boardName = boardName.Substring(0, 32);
+                    string uniqueBoardName = boardName;
+                    int suffix = 2;
+                    while (_boards.Contains(uniqueBoardName, StringComparer.OrdinalIgnoreCase))
+                    {
+                        string ending = " (" + suffix++ + ")";
+                        uniqueBoardName = boardName.Substring(0, Math.Min(boardName.Length, 32 - ending.Length)) + ending;
+                    }
+
+                    long totalBytes = 0;
+                    var pending = new List<SoundboardClip>();
+                    foreach (var item in manifest.Clips)
+                    {
+                        if (item == null || string.IsNullOrWhiteSpace(item.FileName))
+                            throw new InvalidDataException("A sound entry is missing its audio filename.");
+                        string entryName = item.FileName.Replace('\\', '/');
+                        string ext = Path.GetExtension(entryName).ToLowerInvariant();
+                        string relativeName = entryName.StartsWith("audio/", StringComparison.Ordinal) ? entryName.Substring(6) : string.Empty;
+                        if (string.IsNullOrWhiteSpace(relativeName) || relativeName.Contains("/") || relativeName.Contains("\\") ||
+                            relativeName.IndexOf("..", StringComparison.Ordinal) >= 0 || relativeName.Contains(":") ||
+                            (ext != ".wav" && ext != ".mp3" && ext != ".wma"))
+                            throw new InvalidDataException("The archive contains an unsupported or unsafe audio path.");
+                        var entry = archive.GetEntry(entryName);
+                        if (entry == null || entry.Length <= 0 || entry.Length > 100L * 1024L * 1024L)
+                            throw new InvalidDataException("An audio file is missing, empty, or larger than 100 MB.");
+                        totalBytes += entry.Length;
+                        if (totalBytes > 500L * 1024L * 1024L)
+                            throw new InvalidDataException("The soundboard archive exceeds the 500 MB import limit.");
+
+                        string destination = Path.Combine(SoundDir, Guid.NewGuid().ToString("N") + ext);
+                        using (var input = entry.Open())
+                        using (var output = new FileStream(destination, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                            input.CopyTo(output);
+                        createdFiles.Add(destination);
+                        string cleanName = string.IsNullOrWhiteSpace(item.Name) ? Path.GetFileNameWithoutExtension(entryName) : item.Name.Trim();
+                        if (cleanName.Length > 80) cleanName = cleanName.Substring(0, 80);
+                        string route = item.Route == "Headphones" || item.Route == "Stream" ? item.Route : "Both";
+                        pending.Add(new SoundboardClip
+                        {
+                            Id = Guid.NewGuid().ToString("N"),
+                            Name = cleanName,
+                            FilePath = destination,
+                            BoardName = uniqueBoardName,
+                            VolumePercent = item.VolumePercent.HasValue ? (int?)Math.Max(0, Math.Min(100, item.VolumePercent.Value)) : null,
+                            Route = route,
+                            Hotkey = null
+                        });
+                    }
+
+                    _boards.Add(uniqueBoardName);
+                    _clips.AddRange(pending);
+                    _currentBoard = uniqueBoardName;
+                    _boardPicker.ItemsSource = null;
+                    _boardPicker.ItemsSource = _boards;
+                    _boardPicker.SelectedItem = uniqueBoardName;
+                    SaveClips();
+                    RenderClips();
+                    createdFiles.Clear();
+                    _status.Text = "Imported " + pending.Count + " sound(s) into board \"" + uniqueBoardName + "\". Keyboard shortcuts were left unassigned to avoid conflicts.";
+                }
+            }
+            catch (Exception ex)
+            {
+                foreach (string path in createdFiles)
+                    try { if (File.Exists(path)) File.Delete(path); } catch { }
+                _status.Text = "Could not import board: " + ex.Message;
+            }
+        }
+
+        private static string MakeSafeFileName(string value)
+        {
+            string safe = value ?? "Soundboard";
+            foreach (char invalid in Path.GetInvalidFileNameChars()) safe = safe.Replace(invalid, '_');
+            return string.IsNullOrWhiteSpace(safe) ? "Soundboard" : safe;
         }
 
         private void CreateBoard()
