@@ -239,7 +239,50 @@ namespace Vesper
             {
                 if (!cancellationToken.IsCancellationRequested && !terminalStatusReported)
                     RaiseStatus("Process capture stopped.");
+
+                // A reader can finish because of EOF, a malformed frame, or an I/O
+                // failure. Release the helper and pipe instead of leaving capture
+                // running with no consumer.
+                CleanupCompletedReader(pipe);
             }
+        }
+
+        private void CleanupCompletedReader(NamedPipeClientStream completedPipe)
+        {
+            NamedPipeClientStream pipe = null;
+            Process host = null;
+            CancellationTokenSource stop = null;
+
+            lock (_sync)
+            {
+                // Stop()/Dispose() may already own cleanup. Only the session that
+                // still owns this exact pipe is allowed to detach and release it.
+                if (!ReferenceEquals(_pipe, completedPipe)) return;
+
+                pipe = _pipe;
+                _pipe = null;
+                host = _host;
+                _host = null;
+                stop = _stop;
+                _stop = null;
+                _reader = null;
+            }
+
+            if (stop != null)
+            {
+                try { stop.Cancel(); } catch (ObjectDisposedException) { }
+            }
+            if (pipe != null)
+            {
+                try { pipe.Dispose(); } catch { }
+            }
+            if (host != null)
+            {
+                try { if (!host.HasExited) host.Kill(); } catch { }
+                try { host.WaitForExit(1500); } catch { }
+                host.Dispose();
+            }
+            if (stop != null) stop.Dispose();
         }
 
         private static async Task<bool> ReadExactlyAsync(Stream stream, byte[] buffer, int offset, int count, CancellationToken cancellationToken)
