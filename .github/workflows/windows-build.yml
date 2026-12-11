@@ -26,8 +26,8 @@ jobs:
         run: |
           $version = "2.1.$env:GITHUB_RUN_NUMBER.0"
           $info = Get-Content AssemblyInfo.cs -Raw
-          $info = [regex]::Replace($info, '\\[assembly: AssemblyVersion\\("[^"]+"\\)\\]', "[assembly: AssemblyVersion(\"$version\")]")
-          $info = [regex]::Replace($info, '\\[assembly: AssemblyFileVersion\\("[^"]+"\\)\\]', "[assembly: AssemblyFileVersion(\"$version\")]")
+          $info = $info -replace '\[assembly: AssemblyVersion\("[^"]+"\)\]', ('[assembly: AssemblyVersion("' + $version + '")]')
+          $info = $info -replace '\[assembly: AssemblyFileVersion\("[^"]+"\)\]', ('[assembly: AssemblyFileVersion("' + $version + '")]')
           Set-Content -Path AssemblyInfo.cs -Value $info -Encoding UTF8
       - name: Build Wicked Music
         shell: pwsh
