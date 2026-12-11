@@ -199,7 +199,7 @@ namespace Vesper
             actions.Children.Add(add);
             actions.Children.Add(stop);
             _boardPicker = new ComboBox { Width = 125, Height = 32, Margin = new Thickness(8, 0, 6, 0), ItemsSource = _boards, SelectedItem = _currentBoard };
-            _boardPicker.SelectionChanged += (s, e) => { if (_boardPicker.SelectedItem == null) return; _currentBoard = _boardPicker.SelectedItem.ToString(); RenderClips(); };
+            _boardPicker.SelectionChanged += (s, e) => { if (_boardPicker.SelectedItem == null) return; CancelMidiLearn("the soundboard changed"); _currentBoard = _boardPicker.SelectedItem.ToString(); RenderClips(); };
             actions.Children.Add(_boardPicker);
             _newBoardName = new TextBox { Width = 105, Height = 32, Padding = new Thickness(7, 6, 7, 6), Margin = new Thickness(0, 0, 5, 0), Background = WpfTheme.CardSurfaceBrush, Foreground = WpfTheme.TextPrimaryBrush, BorderBrush = WpfTheme.HairlineBrush, ToolTip = "Name for a new soundboard" };
             actions.Children.Add(_newBoardName);
@@ -552,7 +552,9 @@ var name = new TextBox
                 remove.Margin = new Thickness(8, 0, 0, 0);
                 remove.Click += (s, e) =>
                 {
+                    bool cancelledMidiLearn = ReferenceEquals(_learningMidiClip, clip);
                     StopClipPlayback(clip);
+                    if (cancelledMidiLearn) CancelMidiLearn("the pad was removed");
                     _clips.Remove(clip);
                     // Duplicated boards intentionally share audio files; delete a file only
                     // after its final board/clip reference has been removed.
@@ -564,7 +566,7 @@ var name = new TextBox
                     }
                     SaveClips();
                     RenderClips();
-                    _status.Text = "Sound removed.";
+                    _status.Text = cancelledMidiLearn ? "Sound removed. MIDI Learn cancelled." : "Sound removed.";
                 };
                 Grid.SetColumn(remove, 5);
                 row.Children.Add(remove);
@@ -731,8 +733,18 @@ var name = new TextBox
             _status.Text = "MIDI input active: " + _midiDevicePicker.SelectedItem + ". Use MIDI Learn on a pad.";
         }
 
+        private void CancelMidiLearn(string reason)
+        {
+            if (_learningMidiClip == null) return;
+            string clipName = _learningMidiClip.Name;
+            _learningMidiClip = null;
+            if (_status != null)
+                _status.Text = "MIDI Learn cancelled for " + clipName + " because " + reason + ".";
+        }
+
         private void CloseMidiDevice()
         {
+            CancelMidiLearn("the MIDI input device was closed");
             if (_midiHandle != IntPtr.Zero)
             {
                 try { midiInStop(_midiHandle); midiInReset(_midiHandle); midiInClose(_midiHandle); } catch { }
