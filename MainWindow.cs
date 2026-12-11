@@ -571,6 +571,11 @@ namespace Vesper
                         ctx.Items.Add("Restore Wicked Music", null, (s, e) => Dispatcher.BeginInvoke((Action)RestoreFromTray));
                         ctx.Items.Add("Play / Pause", null, (s, e) => Dispatcher.BeginInvoke((Action)TogglePlayPause));
                         ctx.Items.Add("Next Track", null, (s, e) => Dispatcher.BeginInvoke((Action)(() => PlayNext(true))));
+                        ctx.Items.Add("Check for Updates", null, (s, e) =>
+                            Dispatcher.BeginInvoke((Action)(async () => await CheckForWickedUpdatesAsync(true, null))));
+                        ctx.Items.Add("Open Update Page", null, (s, e) =>
+                            Dispatcher.BeginInvoke((Action)(() =>
+                                Process.Start(new ProcessStartInfo("https://github.com/Tone730/Wicked-Music/releases/latest") { UseShellExecute = true }))));
                         ctx.Items.Add("Exit Wicked Music", null, (s, e) => Dispatcher.BeginInvoke((Action)Close));
 
                         System.Drawing.Icon trayIco = null;
