@@ -469,7 +469,9 @@ namespace Vesper
                     _status.Text = "Shortcut assignment cancelled.";
                     return;
                 }
-                if (key == Key.None || key == Key.System) return;
+                if (key == Key.None || key == Key.System || key == Key.LeftCtrl || key == Key.RightCtrl ||
+                    key == Key.LeftAlt || key == Key.RightAlt || key == Key.LeftShift || key == Key.RightShift ||
+                    key == Key.LWin || key == Key.RWin) return;
                 ModifierKeys modifiers = Keyboard.Modifiers;
                 if ((modifiers & (ModifierKeys.Control | ModifierKeys.Alt | ModifierKeys.Shift | ModifierKeys.Windows)) == ModifierKeys.None)
                 { _status.Text = "Hold Ctrl, Alt, or Shift while pressing the shortcut key."; return; }
