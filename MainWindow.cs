@@ -468,7 +468,7 @@ namespace Vesper
 
                 if (statusText != null) statusText.Text = "Status: Downloading and verifying update…";
                 string executable = Process.GetCurrentProcess().MainModule.FileName;
-                string installDirectory = Path.GetDirectoryName(executable);
+                string installDirectory = System.IO.Path.GetDirectoryName(executable);
                 await WickedUpdater.DownloadAndStageAsync(update, installDirectory, Process.GetCurrentProcess().Id);
                 if (statusText != null) statusText.Text = "Status: Verified. Closing to install and restart…";
                 ShowToast("Update verified. Restarting Wicked Music…");
