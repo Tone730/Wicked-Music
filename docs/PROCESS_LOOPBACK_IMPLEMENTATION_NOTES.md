@@ -69,3 +69,8 @@ The .NET 9 helper creates its named-pipe server with `PipeOptions.CurrentUserOnl
 
 
 The client authenticates the named-pipe server process using the Windows `GetNamedPipeServerProcessId` API and compares it with the PID of the helper process started by the app. This avoids claiming that the .NET Framework client can use the newer `PipeOptions.CurrentUserOnly` flag, which is unavailable in its target reference assemblies. See [Microsoft's GetNamedPipeServerProcessId documentation](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-getnamedpipeserverprocessid).
+
+
+## Helper command-line validation
+
+The helper now requires the exact four-argument-pair launch shape used by the WPF client: `--pipe`, `--pid`, `--start-time-ticks`, and `--include-tree`. Each option must appear exactly once, numeric identity values are parsed with invariant culture and must be positive, and the pipe name must match the application's fixed prefix followed by a GUID in `N` format. Unknown, duplicate, missing, malformed, or extra arguments are rejected before the helper creates a pipe or starts capture. This is build-tested hardening; Windows runtime behavior remains unverified.
