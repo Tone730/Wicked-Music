@@ -35,6 +35,7 @@ namespace Vesper
         {
             [DataMember(Name = "protocol")] public int Protocol { get; set; }
             [DataMember(Name = "processId")] public int ProcessId { get; set; }
+            [DataMember(Name = "processStartTimeUtcTicks")] public long ProcessStartTimeUtcTicks { get; set; }
             [DataMember(Name = "includeProcessTree")] public bool IncludeProcessTree { get; set; }
             [DataMember(Name = "sampleRate")] public int SampleRate { get; set; }
             [DataMember(Name = "channels")] public int Channels { get; set; }
@@ -44,11 +45,12 @@ namespace Vesper
         public event Action<byte[]> AudioPacket;
         public event Action<string> StatusChanged;
 
-        public async Task StartAsync(string helperPath, int processId, bool includeTree, CancellationToken cancellationToken)
+        public async Task StartAsync(string helperPath, int processId, long processStartTimeUtcTicks, bool includeTree, CancellationToken cancellationToken)
         {
             if (string.IsNullOrWhiteSpace(helperPath)) throw new ArgumentException("Capture helper path is required.", nameof(helperPath));
             if (!File.Exists(helperPath)) throw new FileNotFoundException("The optional process-capture helper was not found beside Wicked Music.", helperPath);
             if (processId <= 0) throw new ArgumentOutOfRangeException(nameof(processId));
+            if (processStartTimeUtcTicks <= 0) throw new ArgumentOutOfRangeException(nameof(processStartTimeUtcTicks));
 
             CancellationTokenSource stop;
             CancellationToken stopToken;
@@ -67,7 +69,7 @@ namespace Vesper
             var start = new ProcessStartInfo
             {
                 FileName = helperPath,
-                Arguments = "--pipe " + pipeName + " --pid " + processId + " --include-tree " + (includeTree ? "true" : "false"),
+                Arguments = "--pipe " + pipeName + " --pid " + processId + " --start-time-ticks " + processStartTimeUtcTicks + " --include-tree " + (includeTree ? "true" : "false"),
                 UseShellExecute = false,
                 CreateNoWindow = true,
                 WorkingDirectory = Path.GetDirectoryName(helperPath)
@@ -121,7 +123,7 @@ namespace Vesper
                 {
                     if (_disposed || !ReferenceEquals(_host, host) || !ReferenceEquals(_stop, stop) || stopToken.IsCancellationRequested)
                         throw new OperationCanceledException("Process capture was stopped while the helper was connecting.", stopToken);
-                    _reader = Task.Run(() => ReadFramesAsync(pipe, stopToken, processId, includeTree), stopToken);
+                    _reader = Task.Run(() => ReadFramesAsync(pipe, stopToken, processId, processStartTimeUtcTicks, includeTree), stopToken);
                 }
             }
             catch
@@ -146,7 +148,7 @@ namespace Vesper
             }
         }
 
-        private async Task ReadFramesAsync(NamedPipeClientStream pipe, CancellationToken cancellationToken, int expectedProcessId, bool expectedIncludeTree)
+        private async Task ReadFramesAsync(NamedPipeClientStream pipe, CancellationToken cancellationToken, int expectedProcessId, long expectedProcessStartTimeUtcTicks, bool expectedIncludeTree)
         {
             bool terminalStatusReported = false;
             bool metadataReceived = false;
@@ -185,7 +187,7 @@ namespace Vesper
                             throw new InvalidDataException("Process-capture helper sent invalid stream metadata.", ex);
                         }
                         if (streamMetadata == null || streamMetadata.Protocol != 1 ||
-                            streamMetadata.ProcessId != expectedProcessId || streamMetadata.IncludeProcessTree != expectedIncludeTree ||
+                            streamMetadata.ProcessId != expectedProcessId || streamMetadata.ProcessStartTimeUtcTicks != expectedProcessStartTimeUtcTicks || streamMetadata.IncludeProcessTree != expectedIncludeTree ||
                             streamMetadata.SampleRate != 44100 || streamMetadata.Channels != 1 ||
                             !string.Equals(streamMetadata.SampleFormat, "pcm_s16le", StringComparison.Ordinal))
                             throw new InvalidDataException("Process-capture helper stream format or protocol version is unsupported.");
