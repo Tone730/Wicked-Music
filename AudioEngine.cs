@@ -537,7 +537,10 @@ namespace Vesper
                 {
                     string safeId = track.Id;
                     foreach (char ch in Path.GetInvalidFileNameChars()) safeId = safeId.Replace(ch, '_');
-                    string p = Directory.GetFiles(CacheDir, "src_" + safeId + ".*").FirstOrDefault(x => !x.EndsWith(".part", StringComparison.OrdinalIgnoreCase));
+                    string p = Directory.GetFiles(CacheDir, "src_" + safeId + ".*").FirstOrDefault(x =>
+                        !x.EndsWith(".part", StringComparison.OrdinalIgnoreCase) &&
+                        !x.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase) &&
+                        x.IndexOf(".download.", StringComparison.OrdinalIgnoreCase) < 0);
                     if (!string.IsNullOrEmpty(p) && new FileInfo(p).Length > 4096) return p;
                 }
                 catch { }
@@ -1098,6 +1101,7 @@ namespace Vesper
                 string cached = Directory.GetFiles(CacheDir, "src_" + safeId + ".*")
                     .FirstOrDefault(p => !p.EndsWith(".part", StringComparison.OrdinalIgnoreCase) &&
                                          !p.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase) &&
+                                         p.IndexOf(".download.", StringComparison.OrdinalIgnoreCase) < 0 &&
                                          new FileInfo(p).Length > 4096);
                 if (!string.IsNullOrEmpty(cached))
                 {
