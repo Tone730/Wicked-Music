@@ -1183,6 +1183,8 @@ namespace Vesper
 
         public static string DownloadTrackToCache(Track track, Action<int> onProgress = null)
         {
+            if (track == null || string.IsNullOrWhiteSpace(track.Id) || string.IsNullOrWhiteSpace(track.PreviewUrl))
+                throw new InvalidOperationException("Preview track information is incomplete.");
             if (!Directory.Exists(CacheDir)) Directory.CreateDirectory(CacheDir);
 
             string ext = ".mp3";
@@ -1194,10 +1196,18 @@ namespace Vesper
             catch { }
 
             string targetPath = Path.Combine(CacheDir, track.Id + ext);
-            if (File.Exists(targetPath) && new FileInfo(targetPath).Length > 4096)
+            string downloadKey = "preview_" + track.Id;
+            lock (ActiveDownloads)
             {
-                try { File.SetLastWriteTimeUtc(targetPath, DateTime.UtcNow); } catch { }
-                return targetPath;
+                while (ActiveDownloads.Contains(downloadKey))
+                    Monitor.Wait(ActiveDownloads, 250);
+
+                if (File.Exists(targetPath) && new FileInfo(targetPath).Length > 4096)
+                {
+                    try { File.SetLastWriteTimeUtc(targetPath, DateTime.UtcNow); } catch { }
+                    return targetPath;
+                }
+                ActiveDownloads.Add(downloadKey);
             }
 
             // Use a unique temporary file so concurrent/interrupted downloads cannot truncate a staged cache entry.
@@ -1240,7 +1250,12 @@ namespace Vesper
             }
             finally
             {
-                if (File.Exists(tmpPath)) File.Delete(tmpPath);
+                if (File.Exists(tmpPath)) { try { File.Delete(tmpPath); } catch { } }
+                lock (ActiveDownloads)
+                {
+                    ActiveDownloads.Remove(downloadKey);
+                    Monitor.PulseAll(ActiveDownloads);
+                }
             }
         }
     }
