@@ -744,7 +744,9 @@ namespace Vesper
                 if (!Directory.Exists(CacheDir)) return;
                 long limitBytes = (long)Math.Max(64, MaxCacheMb) * 1024L * 1024L;
                 var files = new DirectoryInfo(CacheDir).GetFiles()
-                    .Where(f => !f.Name.EndsWith(".part", StringComparison.OrdinalIgnoreCase) && !f.Name.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase))
+                    .Where(f => !f.Name.EndsWith(".part", StringComparison.OrdinalIgnoreCase) &&
+                                !f.Name.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase) &&
+                                f.Name.IndexOf(".download.", StringComparison.OrdinalIgnoreCase) < 0)
                     .OrderByDescending(f => f.LastWriteTimeUtc)
                     .ToList();
 
@@ -797,7 +799,7 @@ namespace Vesper
                 }
 
                 // Download to a unique yt-dlp template; never let a failed process write over the valid cache entry.
-                string tempBase = targetPath + "." + Guid.NewGuid().ToString("N");
+                string tempBase = targetPath + ".download." + Guid.NewGuid().ToString("N");
                 string outputTemplate = tempBase + ".%(ext)s";
                 try
                 {
