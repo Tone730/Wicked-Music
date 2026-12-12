@@ -1129,15 +1129,31 @@ namespace Vesper
                 using (var proc = Process.Start(psi))
                 {
                     if (proc == null) throw new InvalidOperationException("Could not start yt-dlp.");
+
+                    // Drain redirected pipes while the process runs; waiting before reading can deadlock
+                    // if yt-dlp or a provider writes enough diagnostic output to fill either pipe.
+                    var errorOutput = new System.Text.StringBuilder();
+                    proc.ErrorDataReceived += (sender, args) =>
+                    {
+                        if (!string.IsNullOrEmpty(args.Data))
+                        {
+                            lock (errorOutput) errorOutput.AppendLine(args.Data);
+                        }
+                    };
+                    proc.BeginOutputReadLine();
+                    proc.BeginErrorReadLine();
+
                     if (!proc.WaitForExit(45000))
                     {
                         try { proc.Kill(); } catch { }
                         try { proc.WaitForExit(5000); } catch { }
                         throw new TimeoutException("External audio download timed out.");
                     }
+                    // Ensure asynchronous output events have completed before reading diagnostics.
+                    proc.WaitForExit();
 
-                    string error = proc.StandardError.ReadToEnd();
-                    proc.StandardOutput.ReadToEnd();
+                    string error;
+                    lock (errorOutput) error = errorOutput.ToString();
                     if (proc.ExitCode != 0)
                         throw new InvalidOperationException(string.IsNullOrWhiteSpace(error) ? "The source could not provide a downloadable audio stream." : error.Trim());
                 }
