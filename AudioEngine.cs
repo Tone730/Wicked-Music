@@ -551,7 +551,8 @@ namespace Vesper
         {
             if (track == null) return null;
             if (!string.IsNullOrEmpty(track.FilePath) && File.Exists(track.FilePath)) return track.FilePath;
-            if (!string.IsNullOrEmpty(track.YouTubeId))
+            if (!string.IsNullOrEmpty(track.YouTubeId) &&
+                System.Text.RegularExpressions.Regex.IsMatch(track.YouTubeId, @"^[A-Za-z0-9_-]{11}$"))
             {
                 string p = Path.Combine(CacheDir, "yt_" + track.YouTubeId + ".m4a");
                 if (File.Exists(p)) return p;
@@ -766,8 +767,30 @@ namespace Vesper
                 };
                 using (var proc = Process.Start(psi))
                 {
-                    string json = proc.StandardOutput.ReadToEnd();
-                    proc.WaitForExit(2500);
+                    if (proc == null) return meta;
+
+                    // Read ffprobe output asynchronously so the timeout remains effective
+                    // even if the redirected stdout pipe fills.
+                    var output = new System.Text.StringBuilder();
+                    proc.OutputDataReceived += (sender, args) =>
+                    {
+                        if (!string.IsNullOrEmpty(args.Data))
+                        {
+                            lock (output) output.AppendLine(args.Data);
+                        }
+                    };
+                    proc.BeginOutputReadLine();
+
+                    if (!proc.WaitForExit(2500))
+                    {
+                        try { proc.Kill(); } catch { }
+                        try { proc.WaitForExit(2000); } catch { }
+                        return meta;
+                    }
+                    proc.WaitForExit();
+
+                    string json;
+                    lock (output) json = output.ToString();
                     if (string.IsNullOrWhiteSpace(json)) return meta;
 
                     var dm = System.Text.RegularExpressions.Regex.Match(json, "\"duration\"\\s*:\\s*\"([0-9\\.]+)\"", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
