@@ -358,9 +358,9 @@ namespace Vesper
             string extension = Path.GetExtension(new Uri(episode.AudioUrl).AbsolutePath).ToLowerInvariant();
             if (!new[] { ".mp3", ".m4a", ".m4b", ".aac", ".ogg", ".opus", ".wav", ".flac", ".mp4", ".m4v" }.Contains(extension))
                 extension = ".mp3";
-            // Keep already-associated downloads stable, but make new filenames unique
-            // to the actual media URL so different shows with reused GUIDs cannot collide.
-            if (!string.IsNullOrWhiteSpace(episode.LocalFilePath) && File.Exists(episode.LocalFilePath))
+            // Keep already-associated downloads stable, but reject empty or interrupted files.
+            if (!string.IsNullOrWhiteSpace(episode.LocalFilePath) && File.Exists(episode.LocalFilePath) &&
+                new FileInfo(episode.LocalFilePath).Length > 0)
             {
                 episode.IsDownloaded = true;
                 return episode.LocalFilePath;
@@ -372,25 +372,26 @@ namespace Vesper
                 urlHash = BitConverter.ToString(sha.ComputeHash(Encoding.UTF8.GetBytes(episode.AudioUrl)))
                     .Replace("-", "").Substring(0, 16).ToLowerInvariant();
             string target = Path.Combine(Root, "Downloads", safeId + "_" + urlHash + extension);
-            if (File.Exists(target))
+            if (File.Exists(target) && new FileInfo(target).Length > 0)
             {
                 episode.LocalFilePath = target;
                 episode.IsDownloaded = true;
                 return target;
             }
 
-            var request = (HttpWebRequest)WebRequest.Create(episode.AudioUrl);
-            request.UserAgent = "WickedMusic/1.0";
-            request.Timeout = 15000;
-            request.ReadWriteTimeout = 15000;
-            using (var response = (HttpWebResponse)request.GetResponse())
+            string temporary = target + "." + Guid.NewGuid().ToString("N") + ".download";
+            try
             {
-                if (response.ContentLength > 0 && response.ContentLength > 1024L * 1024L * 1024L)
-                    throw new InvalidDataException("Episode is larger than the 1 GB download limit.");
-                try
+                var request = (HttpWebRequest)WebRequest.Create(episode.AudioUrl);
+                request.UserAgent = "WickedMusic/1.0";
+                request.Timeout = 15000;
+                request.ReadWriteTimeout = 15000;
+                using (var response = (HttpWebResponse)request.GetResponse())
                 {
+                    if (response.ContentLength > 0 && response.ContentLength > 1024L * 1024L * 1024L)
+                        throw new InvalidDataException("Episode is larger than the 1 GB download limit.");
                     using (var input = response.GetResponseStream())
-                    using (var output = new FileStream(target, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                    using (var output = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
                     {
                         byte[] buffer = new byte[65536];
                         long total = 0;
@@ -402,17 +403,47 @@ namespace Vesper
                                 throw new InvalidDataException("Episode exceeded the 1 GB download limit.");
                             output.Write(buffer, 0, read);
                         }
+                        output.Flush(true);
+                        if (total <= 0)
+                            throw new InvalidDataException("The podcast server returned an empty episode.");
                     }
                 }
-                catch
+
+                // Publish only a complete download. A crash during transfer leaves
+                // an isolated .download file, never a false completed episode.
+                try
                 {
-                    try { if (File.Exists(target)) File.Delete(target); } catch { }
-                    throw;
+                    if (File.Exists(target))
+                    {
+                        if (new FileInfo(target).Length > 0)
+                        {
+                            File.Delete(temporary);
+                        }
+                        else
+                        {
+                            File.Delete(target);
+                            File.Move(temporary, target);
+                        }
+                    }
+                    else
+                    {
+                        File.Move(temporary, target);
+                    }
                 }
+                catch (IOException)
+                {
+                    // Another concurrent download may have won the atomic rename.
+                    if (!File.Exists(target) || new FileInfo(target).Length <= 0) throw;
+                    try { if (File.Exists(temporary)) File.Delete(temporary); } catch { }
+                }
+                episode.LocalFilePath = target;
+                episode.IsDownloaded = true;
+                return target;
             }
-            episode.LocalFilePath = target;
-            episode.IsDownloaded = true;
-            return target;
+            finally
+            {
+                try { if (File.Exists(temporary)) File.Delete(temporary); } catch { }
+            }
         }
 
         public static void DeleteEpisodeDownload(PodcastEpisode episode)
