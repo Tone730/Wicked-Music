@@ -876,7 +876,13 @@ namespace Vesper
                              f.Name.StartsWith(key.Substring("preview_".Length) + ".", StringComparison.OrdinalIgnoreCase)));
                         if (running > limitBytes && !activeTarget)
                         {
-                            try { f.Delete(); } catch { }
+                            try
+                            {
+                                f.Delete();
+                                if (!File.Exists(f.FullName))
+                                    running = Math.Max(0, running - f.Length);
+                            }
+                            catch { }
                         }
                     }
                 }
