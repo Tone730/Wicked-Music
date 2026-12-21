@@ -158,8 +158,14 @@ namespace Vesper
             _preloadingTrackId = nextTrack.Id;
             ThreadPool.QueueUserWorkItem(_ =>
             {
+                bool enteredGate = false;
                 try
                 {
+                    // Share the same gate as bulk preloading so both paths cannot
+                    // launch competing provider downloads at the same time.
+                    if (!Monitor.TryEnter(PreloadGate)) return;
+                    enteredGate = true;
+
                     if (!string.IsNullOrEmpty(nextTrack.SourceUrl)) StreamCache.DownloadExternalAudio(nextTrack);
                     else if (!string.IsNullOrEmpty(nextTrack.YouTubeId)) StreamCache.DownloadYouTubeAudio(nextTrack.YouTubeId);
                     else if (!string.IsNullOrEmpty(nextTrack.PreviewUrl)) StreamCache.DownloadTrackToCache(nextTrack);
@@ -176,6 +182,7 @@ namespace Vesper
                 catch { }
                 finally
                 {
+                    if (enteredGate) Monitor.Exit(PreloadGate);
                     if (string.Equals(_preloadingTrackId, nextTrack.Id, StringComparison.Ordinal))
                         _preloadingTrackId = null;
                 }
