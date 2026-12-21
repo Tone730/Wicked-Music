@@ -596,8 +596,7 @@ namespace Vesper
 
             if (!Directory.Exists(StemsDir)) Directory.CreateDirectory(StemsDir);
 
-            string safeKey = string.IsNullOrEmpty(trackKey) ? "trk" : trackKey;
-            foreach (char ch in Path.GetInvalidFileNameChars()) safeKey = safeKey.Replace(ch, '_');
+            string safeKey = GetSafeCacheTrackId(trackKey);
             string suffix = mode == StemMode.VocalsFocus ? "_vocals.m4a" : "_inst.m4a";
             string targetPath = Path.Combine(StemsDir, safeKey + suffix);
             if (File.Exists(targetPath) && new FileInfo(targetPath).Length > 4096) return targetPath;
@@ -635,14 +634,32 @@ namespace Vesper
 
                 using (var proc = Process.Start(psi))
                 {
+                    if (proc == null) throw new InvalidOperationException("Could not start FFmpeg.");
+
+                    // Consume FFmpeg diagnostics while it runs; reading stderr only
+                    // after WaitForExit can deadlock when the redirected pipe fills.
+                    var errorOutput = new System.Text.StringBuilder();
+                    proc.ErrorDataReceived += (sender, args) =>
+                    {
+                        if (!string.IsNullOrEmpty(args.Data))
+                        {
+                            lock (errorOutput) errorOutput.AppendLine(args.Data);
+                        }
+                    };
+                    proc.BeginErrorReadLine();
+
                     if (!proc.WaitForExit(35000))
                     {
                         try { proc.Kill(); } catch { }
+                        try { proc.WaitForExit(5000); } catch { }
                         throw new TimeoutException("Vocal separation timed out");
                     }
+                    proc.WaitForExit();
+
                     if (proc.ExitCode != 0 || !File.Exists(tmpPath) || new FileInfo(tmpPath).Length < 2048)
                     {
-                        string err = proc.StandardError.ReadToEnd();
+                        string err;
+                        lock (errorOutput) err = errorOutput.ToString();
                         throw new InvalidOperationException(string.IsNullOrEmpty(err) ? "Stem processing failed" : err.Trim());
                     }
                 }
@@ -787,20 +804,32 @@ namespace Vesper
             {
                 if (!Directory.Exists(CacheDir)) return;
                 long limitBytes = (long)Math.Max(64, MaxCacheMb) * 1024L * 1024L;
-                var files = new DirectoryInfo(CacheDir).GetFiles()
-                    .Where(f => !f.Name.EndsWith(".part", StringComparison.OrdinalIgnoreCase) &&
-                                !f.Name.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase) &&
-                                f.Name.IndexOf(".download.", StringComparison.OrdinalIgnoreCase) < 0)
-                    .OrderByDescending(f => f.LastWriteTimeUtc)
-                    .ToList();
-
-                long running = 0;
-                foreach (var f in files)
+                // Keep the active-download registry locked through selection and deletion.
+                // Otherwise trimming can race a completed rename or remove a file
+                // another playback/preload operation is still producing.
+                lock (ActiveDownloads)
                 {
-                    running += f.Length;
-                    if (running > limitBytes)
+                    var files = new DirectoryInfo(CacheDir).GetFiles()
+                        .Where(f => !f.Name.EndsWith(".part", StringComparison.OrdinalIgnoreCase) &&
+                                    !f.Name.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase) &&
+                                    f.Name.IndexOf(".download.", StringComparison.OrdinalIgnoreCase) < 0)
+                        .OrderByDescending(f => f.LastWriteTimeUtc)
+                        .ToList();
+
+                    long running = 0;
+                    foreach (var f in files)
                     {
-                        try { f.Delete(); } catch { }
+                        running += f.Length;
+                        bool activeTarget = ActiveDownloads.Any(key =>
+                            (key.Length == 11 && f.Name.StartsWith("yt_" + key + ".", StringComparison.OrdinalIgnoreCase)) ||
+                            (key.StartsWith("external_", StringComparison.OrdinalIgnoreCase) &&
+                             f.Name.StartsWith("src_" + key.Substring("external_".Length) + ".", StringComparison.OrdinalIgnoreCase)) ||
+                            (key.StartsWith("preview_", StringComparison.OrdinalIgnoreCase) &&
+                             f.Name.StartsWith(key.Substring("preview_".Length) + ".", StringComparison.OrdinalIgnoreCase)));
+                        if (running > limitBytes && !activeTarget)
+                        {
+                            try { f.Delete(); } catch { }
+                        }
                     }
                 }
             }
