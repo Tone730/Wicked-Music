@@ -836,15 +836,33 @@ namespace Vesper
 
                     using (var proc = Process.Start(psi))
                     {
+                        if (proc == null) throw new InvalidOperationException("Could not start yt-dlp.");
+
+                        // Drain stderr while yt-dlp runs; waiting before reading can deadlock
+                        // when provider diagnostics fill the redirected pipe.
+                        var errorOutput = new System.Text.StringBuilder();
+                        proc.ErrorDataReceived += (sender, args) =>
+                        {
+                            if (!string.IsNullOrEmpty(args.Data))
+                            {
+                                lock (errorOutput) errorOutput.AppendLine(args.Data);
+                            }
+                        };
+                        proc.BeginErrorReadLine();
+
                         if (!proc.WaitForExit(30000))
                         {
                             try { proc.Kill(); } catch { }
+                            try { proc.WaitForExit(5000); } catch { }
                             throw new TimeoutException("Audio stream request timed out");
                         }
+                        // Flush asynchronous output events before inspecting the exit code.
+                        proc.WaitForExit();
 
                         if (proc.ExitCode != 0)
                         {
-                            string err = proc.StandardError.ReadToEnd();
+                            string err;
+                            lock (errorOutput) err = errorOutput.ToString();
                             throw new InvalidOperationException(string.IsNullOrEmpty(err) ? "Audio stream fetch failed" : err.Trim());
                         }
                     }
@@ -928,8 +946,40 @@ namespace Vesper
                 string directUrl = null;
                 using (var proc = Process.Start(psi))
                 {
-                    string outTxt = proc.StandardOutput.ReadToEnd();
-                    if (!proc.WaitForExit(12000)) { try { proc.Kill(); } catch { } return false; }
+                    if (proc == null) return false;
+
+                    // Drain both redirected pipes asynchronously. ReadToEnd on stdout
+                    // can otherwise block forever, making the timeout ineffective.
+                    var standardOutput = new System.Text.StringBuilder();
+                    var standardError = new System.Text.StringBuilder();
+                    proc.OutputDataReceived += (sender, args) =>
+                    {
+                        if (!string.IsNullOrEmpty(args.Data))
+                        {
+                            lock (standardOutput) standardOutput.AppendLine(args.Data);
+                        }
+                    };
+                    proc.ErrorDataReceived += (sender, args) =>
+                    {
+                        if (!string.IsNullOrEmpty(args.Data))
+                        {
+                            lock (standardError) standardError.AppendLine(args.Data);
+                        }
+                    };
+                    proc.BeginOutputReadLine();
+                    proc.BeginErrorReadLine();
+
+                    if (!proc.WaitForExit(12000))
+                    {
+                        try { proc.Kill(); } catch { }
+                        try { proc.WaitForExit(5000); } catch { }
+                        return false;
+                    }
+                    proc.WaitForExit();
+
+                    string outTxt;
+                    lock (standardOutput) outTxt = standardOutput.ToString();
+                    if (proc.ExitCode != 0) return false;
                     if (!string.IsNullOrWhiteSpace(outTxt))
                     {
                         directUrl = outTxt.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
