@@ -535,6 +535,18 @@ namespace Vesper
             }
         }
 
+        private static string GetSafeCacheTrackId(string trackId)
+        {
+            string safeId = string.IsNullOrWhiteSpace(trackId) ? "track" : trackId.Trim();
+            foreach (char ch in Path.GetInvalidFileNameChars()) safeId = safeId.Replace(ch, '_');
+            safeId = safeId.Replace('/', '_').Replace('\\', '_');
+            if (safeId == "." || safeId == "..") safeId = "track";
+            if (safeId.Length > 120) safeId = safeId.Substring(0, 120);
+            if (System.Text.RegularExpressions.Regex.IsMatch(safeId, @"^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])$", System.Text.RegularExpressions.RegexOptions.IgnoreCase))
+                safeId = "_" + safeId;
+            return safeId;
+        }
+
         public static string GetCachedFilePathIfPresent(Track track)
         {
             if (track == null) return null;
@@ -544,10 +556,21 @@ namespace Vesper
                 string p = Path.Combine(CacheDir, "yt_" + track.YouTubeId + ".m4a");
                 if (File.Exists(p)) return p;
             }
-            if (!string.IsNullOrEmpty(track.PreviewUrl))
+            if (!string.IsNullOrEmpty(track.PreviewUrl) && !string.IsNullOrWhiteSpace(track.Id))
             {
-                string p = Path.Combine(CacheDir, track.Id + ".mp3");
-                if (File.Exists(p)) return p;
+                try
+                {
+                    string safeId = GetSafeCacheTrackId(track.Id);
+                    string p = Directory.GetFiles(CacheDir, safeId + ".*")
+                        .Where(x => !x.EndsWith(".part", StringComparison.OrdinalIgnoreCase) &&
+                                    !x.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase) &&
+                                    x.IndexOf(".download.", StringComparison.OrdinalIgnoreCase) < 0)
+                        .Where(x => new FileInfo(x).Length > 4096)
+                        .OrderByDescending(x => new FileInfo(x).LastWriteTimeUtc)
+                        .FirstOrDefault();
+                    if (!string.IsNullOrEmpty(p)) return p;
+                }
+                catch { }
             }
             if (!string.IsNullOrEmpty(track.SourceUrl) && !string.IsNullOrEmpty(track.Id))
             {
@@ -786,6 +809,12 @@ namespace Vesper
 
         public static string DownloadYouTubeAudio(string videoId)
         {
+            // YouTube IDs are exactly 11 URL-safe characters. Validate before using
+            // the value in cache paths or command-line arguments.
+            if (string.IsNullOrWhiteSpace(videoId) ||
+                !System.Text.RegularExpressions.Regex.IsMatch(videoId, @"^[A-Za-z0-9_-]{11}$"))
+                throw new InvalidOperationException("The YouTube video ID is invalid.");
+
             if (!Directory.Exists(CacheDir)) Directory.CreateDirectory(CacheDir);
             string targetPath = Path.Combine(CacheDir, "yt_" + videoId + ".m4a");
             if (File.Exists(targetPath) && new FileInfo(targetPath).Length > 4096)
@@ -1279,8 +1308,10 @@ namespace Vesper
             }
             catch { }
 
-            string targetPath = Path.Combine(CacheDir, track.Id + ext);
-            string downloadKey = "preview_" + track.Id;
+            // Track IDs can come from imported library data. Keep them inside CacheDir.
+            string safeId = GetSafeCacheTrackId(track.Id);
+            string targetPath = Path.Combine(CacheDir, safeId + ext);
+            string downloadKey = "preview_" + safeId;
             lock (ActiveDownloads)
             {
                 while (ActiveDownloads.Contains(downloadKey))
