@@ -7902,11 +7902,11 @@ namespace Vesper
             });
             var clrBtn = CreateActionPill("Clear Audio & Stem Cache", false, (s, e) =>
             {
-                StreamCache.ClearCache();
+                bool cleared = StreamCache.ClearCache();
                 CompactMemory(8);
                 double nextWs = Math.Round(Process.GetCurrentProcess().WorkingSet64 / (1024.0 * 1024.0), 1);
-                ramLabel.Text = string.Format("Live Working Set RAM: {0:F1} MB   \u2022   Disk Cache: 0.00 MB", nextWs);
-                ShowToast("Audio & stem cache cleared");
+                ramLabel.Text = string.Format("Live Working Set RAM: {0:F1} MB   \u2022   Disk Cache: {1:F2} MB", nextWs, StreamCache.GetCacheSizeBytes() / (1024.0 * 1024.0));
+                ShowToast(cleared ? "Audio & stem cache cleared" : "Cache is busy or some files are in use; try again shortly");
             });
             clrBtn.Margin = new Thickness(8, 0, 0, 0);
             memBtns.Children.Add(trimBtn);
