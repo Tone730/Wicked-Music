@@ -495,26 +495,37 @@ namespace Vesper
             catch { return 0; }
         }
 
-        public static void ClearCache()
+        public static bool ClearCache()
         {
-            try
+            // Keep the cache intact while a provider download is active. Holding this
+            // lock prevents a new download from registering between the check and cleanup.
+            lock (ActiveDownloads)
             {
-                if (Directory.Exists(CacheDir))
+                if (ActiveDownloads.Count > 0) return false;
+
+                bool complete = true;
+                try
                 {
-                    foreach (var f in Directory.GetFiles(CacheDir))
+                    if (Directory.Exists(CacheDir))
                     {
-                        try { File.Delete(f); } catch { }
+                        foreach (var f in Directory.GetFiles(CacheDir))
+                        {
+                            try { File.Delete(f); }
+                            catch { complete = false; }
+                        }
+                    }
+                    if (Directory.Exists(StemsDir))
+                    {
+                        foreach (var f in Directory.GetFiles(StemsDir))
+                        {
+                            try { File.Delete(f); }
+                            catch { complete = false; }
+                        }
                     }
                 }
-                if (Directory.Exists(StemsDir))
-                {
-                    foreach (var f in Directory.GetFiles(StemsDir))
-                    {
-                        try { File.Delete(f); } catch { }
-                    }
-                }
+                catch { complete = false; }
+                return complete;
             }
-            catch { }
         }
 
         public static string GetCachedFilePathIfPresent(Track track)
