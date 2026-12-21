@@ -687,13 +687,38 @@ namespace Vesper
             try
             {
                 if (!Directory.Exists(StemsDir)) return;
-                var files = new DirectoryInfo(StemsDir).GetFiles("*.m4a")
-                    .OrderByDescending(f => f.LastWriteTimeUtc)
-                    .Skip(keepNewest)
-                    .ToList();
-                foreach (var f in files)
+
+                // Keep the active-stem registry locked while choosing and deleting
+                // old renders, so another render cannot race cleanup.
+                lock (ActiveDownloads)
                 {
-                    try { f.Delete(); } catch { }
+                    var activeStemFiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                    foreach (string key in ActiveDownloads)
+                    {
+                        if (key.EndsWith("_" + (int)StemMode.VocalsFocus, StringComparison.Ordinal))
+                            activeStemFiles.Add(key.Substring(0, key.Length - 2) + "_vocals.m4a");
+                        else if (key.EndsWith("_" + (int)StemMode.Instrumental, StringComparison.Ordinal))
+                            activeStemFiles.Add(key.Substring(0, key.Length - 2) + "_inst.m4a");
+                    }
+
+                    var files = new DirectoryInfo(StemsDir).GetFiles("*.m4a")
+                        .OrderByDescending(f => f.LastWriteTimeUtc)
+                        .ToList();
+                    int retained = 0;
+                    foreach (var file in files)
+                    {
+                        if (activeStemFiles.Contains(file.Name))
+                        {
+                            retained++;
+                            continue;
+                        }
+                        if (retained < keepNewest)
+                        {
+                            retained++;
+                            continue;
+                        }
+                        try { file.Delete(); } catch { }
+                    }
                 }
             }
             catch { }
