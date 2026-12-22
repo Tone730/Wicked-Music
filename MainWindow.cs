@@ -8533,7 +8533,6 @@ namespace Vesper
             track.TimesPlayed = Math.Max(0, track.TimesPlayed) + 1;
             track.LastPlayedUtc = DateTime.UtcNow.ToString("o");
             LibraryStore.RecordRecent(_library, track);
-            LibraryStore.Save(_library);
             _settings.TotalTracksPlayed++;
             SettingsStore.Save(_settings);
 
