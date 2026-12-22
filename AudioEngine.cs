@@ -20,7 +20,7 @@ namespace Vesper
     // Online provider cache downloads are isolated from the primary local playback path.
     public class AudioEngine : IDisposable
     {
-        private readonly MediaPlayer _player;
+        private MediaPlayer _player;
         private readonly Dispatcher _dispatcher;
         private bool _isPlaying;
         private int _volume = 80;
@@ -70,11 +70,20 @@ namespace Vesper
         public AudioEngine(Dispatcher uiDispatcher)
         {
             _dispatcher = uiDispatcher;
-            _player = new MediaPlayer();
-            _player.Volume = _volume / 100.0;
+            CreatePlayer();
+        }
 
-            _player.MediaOpened += (s, e) =>
+        private void CreatePlayer()
+        {
+            var player = new MediaPlayer();
+            _player = player;
+            player.Volume = _volume / 100.0;
+
+            // Each load owns a distinct MediaPlayer. Events queued by a closed,
+            // previous player must never mutate the state of the current load.
+            player.MediaOpened += (s, e) =>
             {
+                if (!ReferenceEquals(s, _player)) return;
                 _isLoading = false;
                 _loadingTrackId = null;
                 try
@@ -83,16 +92,17 @@ namespace Vesper
                     {
                         _seekHoldTargetSeconds = _pendingSeekSeconds;
                         _seekHoldUntilUtc = DateTime.UtcNow.AddMilliseconds(1500);
-                        _player.Position = TimeSpan.FromSeconds(_pendingSeekSeconds);
+                        player.Position = TimeSpan.FromSeconds(_pendingSeekSeconds);
                     }
                     _pendingSeekSeconds = 0;
-                    _player.SpeedRatio = _speedRatio;
+                    player.SpeedRatio = _speedRatio;
                 }
                 catch { }
                 if (StreamOpened != null) StreamOpened(this, EventArgs.Empty);
             };
-            _player.MediaFailed += (s, e) =>
+            player.MediaFailed += (s, e) =>
             {
+                if (!ReferenceEquals(s, _player)) return;
                 _isPlaying = false;
                 _isLoading = false;
                 _loadingTrackId = null;
@@ -100,8 +110,9 @@ namespace Vesper
                 string msg = (e.ErrorException != null) ? e.ErrorException.Message : "Playback failed";
                 if (StreamFailed != null) StreamFailed(this, msg);
             };
-            _player.MediaEnded += (s, e) =>
+            player.MediaEnded += (s, e) =>
             {
+                if (!ReferenceEquals(s, _player)) return;
                 _isPlaying = false;
                 _pendingSeekSeconds = 0;
                 _seekHoldUntilUtc = DateTime.MinValue;
@@ -192,6 +203,7 @@ namespace Vesper
         public void LoadAndPlayAsync(Track track, StemMode stemMode = StemMode.Original, double resumeSeconds = 0)
         {
             StopAndClose();
+            CreatePlayer();
             int gen = Interlocked.Increment(ref _loadGeneration);
             _activeStemMode = stemMode;
             _pendingSeekSeconds = Math.Max(0, resumeSeconds);
