@@ -556,6 +556,17 @@ namespace Vesper
             return safeId;
         }
 
+        private static string GetExternalAudioCacheKey(Track track, Uri sourceUri)
+        {
+            string safeId = GetSafeCacheTrackId(track == null ? null : track.Id);
+            using (var sha = System.Security.Cryptography.SHA256.Create())
+            {
+                byte[] hash = sha.ComputeHash(System.Text.Encoding.UTF8.GetBytes(sourceUri.AbsoluteUri));
+                string suffix = BitConverter.ToString(hash, 0, 12).Replace("-", "").ToLowerInvariant();
+                return safeId + "_" + suffix;
+            }
+        }
+
         public static string GetCachedFilePathIfPresent(Track track)
         {
             if (track == null) return null;
@@ -586,13 +597,17 @@ namespace Vesper
             {
                 try
                 {
-                    string safeId = track.Id;
-                    foreach (char ch in Path.GetInvalidFileNameChars()) safeId = safeId.Replace(ch, '_');
-                    string p = Directory.GetFiles(CacheDir, "src_" + safeId + ".*").FirstOrDefault(x =>
-                        !x.EndsWith(".part", StringComparison.OrdinalIgnoreCase) &&
-                        !x.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase) &&
-                        x.IndexOf(".download.", StringComparison.OrdinalIgnoreCase) < 0);
-                    if (!string.IsNullOrEmpty(p) && new FileInfo(p).Length > 4096) return p;
+                    Uri sourceUri;
+                    if (Uri.TryCreate(track.SourceUrl, UriKind.Absolute, out sourceUri) &&
+                        (sourceUri.Scheme == Uri.UriSchemeHttp || sourceUri.Scheme == Uri.UriSchemeHttps))
+                    {
+                        string cacheKey = GetExternalAudioCacheKey(track, sourceUri);
+                        string p = Directory.GetFiles(CacheDir, "src_" + cacheKey + ".*").FirstOrDefault(x =>
+                            !x.EndsWith(".part", StringComparison.OrdinalIgnoreCase) &&
+                            !x.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase) &&
+                            x.IndexOf(".download.", StringComparison.OrdinalIgnoreCase) < 0);
+                        if (!string.IsNullOrEmpty(p) && new FileInfo(p).Length > 4096) return p;
+                    }
                 }
                 catch { }
             }
@@ -1277,8 +1292,7 @@ namespace Vesper
             string ytDlp = ResolveYtDlp();
             if (string.IsNullOrEmpty(ytDlp)) throw new InvalidOperationException("Install yt-dlp to play SoundCloud and Bandcamp results.");
             if (!Directory.Exists(CacheDir)) Directory.CreateDirectory(CacheDir);
-            string safeId = string.IsNullOrWhiteSpace(track.Id) ? Guid.NewGuid().ToString("N") : track.Id;
-            foreach (char ch in Path.GetInvalidFileNameChars()) safeId = safeId.Replace(ch, '_');
+            string safeId = GetExternalAudioCacheKey(track, uri);
             string prefix = Path.Combine(CacheDir, "src_" + safeId);
             string downloadKey = "external_" + safeId;
 
