@@ -7279,8 +7279,10 @@ namespace Vesper
             {
                 if (episode == null) continue;
                 var prior = currentEpisodes.FirstOrDefault(x => x != null &&
-                    (string.Equals(x.Id, episode.Id, StringComparison.Ordinal) ||
-                     string.Equals(x.AudioUrl, episode.AudioUrl, StringComparison.OrdinalIgnoreCase)));
+                    ((!string.IsNullOrWhiteSpace(x.Id) && !string.IsNullOrWhiteSpace(episode.Id) &&
+                      string.Equals(x.Id, episode.Id, StringComparison.Ordinal)) ||
+                     (!string.IsNullOrWhiteSpace(x.AudioUrl) && !string.IsNullOrWhiteSpace(episode.AudioUrl) &&
+                      string.Equals(x.AudioUrl, episode.AudioUrl, StringComparison.OrdinalIgnoreCase))));
                 if (prior == null) continue;
                 episode.IsPlayed = prior.IsPlayed;
                 if (!string.IsNullOrWhiteSpace(prior.LocalFilePath) && File.Exists(prior.LocalFilePath))
@@ -7317,13 +7319,21 @@ namespace Vesper
                     }
                     Dispatcher.BeginInvoke(new Action(() =>
                     {
-                        // Merge again on the UI thread so downloads/listen-state changes
-                        // made while the network refresh was running are not overwritten.
-                        PreservePodcastEpisodeState(fresh, selected);
-                        int index = _podcastSubscriptions.IndexOf(selected);
-                        if (index >= 0) _podcastSubscriptions[index] = fresh;
-                        else _podcastSubscriptions.Insert(0, fresh);
-                        _selectedPodcast = fresh;
+                        // Do not resurrect a subscription removed while its feed was refreshing.
+                        int index = _podcastSubscriptions.FindIndex(x => x != null &&
+                            string.Equals(x.FeedUrl, selected.FeedUrl, StringComparison.OrdinalIgnoreCase));
+                        if (index < 0)
+                        {
+                            SetPodcastStatus("Refresh finished, but that subscription was removed.");
+                            return;
+                        }
+
+                        var current = _podcastSubscriptions[index];
+                        PreservePodcastEpisodeState(fresh, current);
+                        _podcastSubscriptions[index] = fresh;
+                        if (_selectedPodcast != null &&
+                            string.Equals(_selectedPodcast.FeedUrl, selected.FeedUrl, StringComparison.OrdinalIgnoreCase))
+                            _selectedPodcast = fresh;
                         PodcastFeedService.Save(_podcastSubscriptions);
                         RenderStage(false);
                         ShowToast("Updated " + fresh.Episodes.Count + " episodes");
@@ -7376,19 +7386,33 @@ namespace Vesper
 
                 Dispatcher.BeginInvoke(new Action(() =>
                 {
-                    // Refresh ran off-thread; merge against the latest UI-owned objects
-                    // before replacing the subscription collection.
-                    foreach (var item in refreshed)
+                    // Reconcile into the current collection: retain subscriptions added
+                    // during refresh, and never restore subscriptions removed by the user.
+                    var currentSubscriptions = _podcastSubscriptions.ToList();
+                    var mergedSubscriptions = new List<PodcastSubscription>();
+                    foreach (var current in currentSubscriptions)
                     {
-                        var current = _podcastSubscriptions.FirstOrDefault(x => x != null &&
-                            string.Equals(x.FeedUrl, item.FeedUrl, StringComparison.OrdinalIgnoreCase));
-                        PreservePodcastEpisodeState(item, current);
+                        if (current == null) continue;
+                        bool refreshFailed = failures.Any(message =>
+                            message.StartsWith((current.Title ?? "") + ": ", StringComparison.Ordinal));
+                        var fresh = refreshed.FirstOrDefault(x => x != null &&
+                            string.Equals(x.FeedUrl, current.FeedUrl, StringComparison.OrdinalIgnoreCase));
+                        if (refreshFailed || fresh == null)
+                        {
+                            mergedSubscriptions.Add(current);
+                            continue;
+                        }
+
+                        PreservePodcastEpisodeState(fresh, current);
+                        mergedSubscriptions.Add(fresh);
                     }
+
                     _podcastSubscriptions.Clear();
-                    foreach (var item in refreshed) _podcastSubscriptions.Add(item);
-                    _selectedPodcast = refreshed.FirstOrDefault(x =>
-                        string.Equals(x.FeedUrl, selectedUrl, StringComparison.OrdinalIgnoreCase)) ??
-                        refreshed.FirstOrDefault();
+                    foreach (var item in mergedSubscriptions) _podcastSubscriptions.Add(item);
+                    string currentSelectedUrl = _selectedPodcast == null ? null : _selectedPodcast.FeedUrl;
+                    _selectedPodcast = mergedSubscriptions.FirstOrDefault(x =>
+                        string.Equals(x.FeedUrl, currentSelectedUrl, StringComparison.OrdinalIgnoreCase)) ??
+                        mergedSubscriptions.FirstOrDefault();
                     PodcastFeedService.Save(_podcastSubscriptions);
                     RenderStage(false);
                     int succeeded = refreshed.Count - failures.Count;
@@ -7458,7 +7482,9 @@ namespace Vesper
                     string path = PodcastFeedService.DownloadEpisode(episode);
                     Dispatcher.BeginInvoke(new Action(() =>
                     {
-                        if (_selectedPodcast != null) PodcastFeedService.Save(_podcastSubscriptions);
+                        // Persist against the live subscription collection, even if
+                        // the user switched shows while the download was running.
+                        PodcastFeedService.Save(_podcastSubscriptions);
                         RefreshPodcastEpisodes();
                         ShowToast("Saved episode for offline listening");
                     }));
@@ -7494,20 +7520,22 @@ namespace Vesper
                             " processed (" + completed + " saved, " + failed + " failed)...")));
                 }
 
-                try { PodcastFeedService.Save(_podcastSubscriptions); }
-                catch (Exception ex)
+                Dispatcher.BeginInvoke(new Action(() =>
                 {
-                    Dispatcher.BeginInvoke(new Action(() =>
+                    try
+                    {
+                        // Save on the UI thread so subscription collection changes
+                        // cannot race the serializer's enumeration.
+                        PodcastFeedService.Save(_podcastSubscriptions);
+                    }
+                    catch (Exception ex)
                     {
                         _isDownloadingPodcastBatch = false;
                         RefreshPodcastEpisodes();
                         SetPodcastStatus("Downloads finished, but podcast library could not be saved: " + ex.Message);
-                    }));
-                    return;
-                }
+                        return;
+                    }
 
-                Dispatcher.BeginInvoke(new Action(() =>
-                {
                     _isDownloadingPodcastBatch = false;
                     RefreshPodcastEpisodes();
                     SetPodcastStatus("Finished " + subscription.Title + ": " + completed + " saved, " + failed + " failed.");
