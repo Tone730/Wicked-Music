@@ -351,6 +351,11 @@ namespace Vesper
         {
             if (string.IsNullOrEmpty(filePath) || !File.Exists(filePath))
             {
+                _isPlaying = false;
+                _isLoading = false;
+                _loadingTrackId = null;
+                _pendingSeekSeconds = 0;
+                _seekHoldUntilUtc = DateTime.MinValue;
                 if (StreamFailed != null) StreamFailed(this, "Audio file unavailable");
                 return;
             }
@@ -368,6 +373,10 @@ namespace Vesper
             catch (Exception ex)
             {
                 _isPlaying = false;
+                _isLoading = false;
+                _loadingTrackId = null;
+                _pendingSeekSeconds = 0;
+                _seekHoldUntilUtc = DateTime.MinValue;
                 if (StreamFailed != null) StreamFailed(this, ex.Message);
             }
         }
