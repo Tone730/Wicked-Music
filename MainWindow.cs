@@ -7353,6 +7353,7 @@ namespace Vesper
             {
                 var refreshed = new List<PodcastSubscription>();
                 var failures = new List<string>();
+                var failedFeedUrls = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                 foreach (var oldSubscription in snapshot)
                 {
                     try
@@ -7379,6 +7380,7 @@ namespace Vesper
                     }
                     catch (Exception ex)
                     {
+                        failedFeedUrls.Add(oldSubscription.FeedUrl);
                         failures.Add(oldSubscription.Title + ": " + ex.Message);
                         refreshed.Add(oldSubscription);
                     }
@@ -7393,8 +7395,7 @@ namespace Vesper
                     foreach (var current in currentSubscriptions)
                     {
                         if (current == null) continue;
-                        bool refreshFailed = failures.Any(message =>
-                            message.StartsWith((current.Title ?? "") + ": ", StringComparison.Ordinal));
+                        bool refreshFailed = failedFeedUrls.Contains(current.FeedUrl);
                         var fresh = refreshed.FirstOrDefault(x => x != null &&
                             string.Equals(x.FeedUrl, current.FeedUrl, StringComparison.OrdinalIgnoreCase));
                         if (refreshFailed || fresh == null)
