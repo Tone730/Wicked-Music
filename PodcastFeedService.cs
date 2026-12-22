@@ -406,6 +406,8 @@ namespace Vesper
                         output.Flush(true);
                         if (total <= 0)
                             throw new InvalidDataException("The podcast server returned an empty episode.");
+                        if (response.ContentLength >= 0 && total != response.ContentLength)
+                            throw new InvalidDataException("The podcast server returned an incomplete episode download.");
                     }
                 }
 
