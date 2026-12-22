@@ -71,15 +71,31 @@ namespace Vesper
             }
         }
 
+        private static bool IsExpectedReleaseAssetUrl(string value, string tagName, string assetName)
+        {
+            Uri uri;
+            if (string.IsNullOrWhiteSpace(value) || string.IsNullOrWhiteSpace(tagName) ||
+                !Uri.TryCreate(value, UriKind.Absolute, out uri)) return false;
+
+            if (!string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase) ||
+                !string.Equals(uri.Host, "github.com", StringComparison.OrdinalIgnoreCase) ||
+                !uri.IsDefaultPort || !string.IsNullOrEmpty(uri.UserInfo) ||
+                !string.IsNullOrEmpty(uri.Query) || !string.IsNullOrEmpty(uri.Fragment)) return false;
+
+            string expectedPath = "/Tone730/Wicked-Music/releases/download/" +
+                Uri.EscapeDataString(tagName) + "/" + assetName;
+            return string.Equals(uri.AbsolutePath, expectedPath, StringComparison.Ordinal);
+        }
+
         public static async Task<string> DownloadAndStageAsync(WickedUpdateInfo update, string installDirectory, int parentProcessId)
         {
             if (update == null) throw new ArgumentNullException("update");
             if (string.IsNullOrWhiteSpace(installDirectory) || !Directory.Exists(installDirectory))
                 throw new InvalidOperationException("The application install folder could not be located.");
-            if (string.IsNullOrWhiteSpace(update.ZipUrl) || !update.ZipUrl.StartsWith("https://github.com/", StringComparison.OrdinalIgnoreCase))
-                throw new InvalidOperationException("The update package URL is not trusted.");
-            if (string.IsNullOrWhiteSpace(update.ChecksumUrl) || !update.ChecksumUrl.StartsWith("https://github.com/", StringComparison.OrdinalIgnoreCase))
-                throw new InvalidOperationException("The update checksum URL is not trusted.");
+            if (update.Version == null || !IsExpectedReleaseAssetUrl(update.ZipUrl, update.TagName, PackageName))
+                throw new InvalidOperationException("The update package URL does not match the official Wicked Music release asset.");
+            if (!IsExpectedReleaseAssetUrl(update.ChecksumUrl, update.TagName, ChecksumName))
+                throw new InvalidOperationException("The update checksum URL does not match the official Wicked Music release asset.");
 
             bool requiresElevation = false;
             string writeProbe = Path.Combine(installDirectory, ".wicked-update-write-test");
