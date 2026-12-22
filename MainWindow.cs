@@ -7271,6 +7271,26 @@ namespace Vesper
             });
         }
 
+        private static void PreservePodcastEpisodeState(PodcastSubscription refreshed, PodcastSubscription current)
+        {
+            if (refreshed == null || current == null) return;
+            var currentEpisodes = current.Episodes ?? new List<PodcastEpisode>();
+            foreach (var episode in refreshed.Episodes ?? new List<PodcastEpisode>())
+            {
+                if (episode == null) continue;
+                var prior = currentEpisodes.FirstOrDefault(x => x != null &&
+                    (string.Equals(x.Id, episode.Id, StringComparison.Ordinal) ||
+                     string.Equals(x.AudioUrl, episode.AudioUrl, StringComparison.OrdinalIgnoreCase)));
+                if (prior == null) continue;
+                episode.IsPlayed = prior.IsPlayed;
+                if (!string.IsNullOrWhiteSpace(prior.LocalFilePath) && File.Exists(prior.LocalFilePath))
+                {
+                    episode.LocalFilePath = prior.LocalFilePath;
+                    episode.IsDownloaded = true;
+                }
+            }
+        }
+
         private void RefreshSelectedPodcast()
         {
             if (_selectedPodcast == null) { ShowToast("Choose a podcast first"); return; }
@@ -7297,6 +7317,9 @@ namespace Vesper
                     }
                     Dispatcher.BeginInvoke(new Action(() =>
                     {
+                        // Merge again on the UI thread so downloads/listen-state changes
+                        // made while the network refresh was running are not overwritten.
+                        PreservePodcastEpisodeState(fresh, selected);
                         int index = _podcastSubscriptions.IndexOf(selected);
                         if (index >= 0) _podcastSubscriptions[index] = fresh;
                         else _podcastSubscriptions.Insert(0, fresh);
@@ -7353,6 +7376,14 @@ namespace Vesper
 
                 Dispatcher.BeginInvoke(new Action(() =>
                 {
+                    // Refresh ran off-thread; merge against the latest UI-owned objects
+                    // before replacing the subscription collection.
+                    foreach (var item in refreshed)
+                    {
+                        var current = _podcastSubscriptions.FirstOrDefault(x => x != null &&
+                            string.Equals(x.FeedUrl, item.FeedUrl, StringComparison.OrdinalIgnoreCase));
+                        PreservePodcastEpisodeState(item, current);
+                    }
                     _podcastSubscriptions.Clear();
                     foreach (var item in refreshed) _podcastSubscriptions.Add(item);
                     _selectedPodcast = refreshed.FirstOrDefault(x =>
