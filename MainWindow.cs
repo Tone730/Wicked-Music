@@ -7795,23 +7795,25 @@ namespace Vesper
             foreach (var subscription in _podcastSubscriptions.ToList())
             {
                 foreach (var episode in (subscription.Episodes ?? new List<PodcastEpisode>())
-                    .Where(x => x != null && x.IsDownloaded &&
-                        !string.IsNullOrWhiteSpace(x.LocalFilePath) && File.Exists(x.LocalFilePath)))
+                    .Where(x => x != null &&
+                        (!string.IsNullOrWhiteSpace(x.AudioUrl) ||
+                         (!string.IsNullOrWhiteSpace(x.LocalFilePath) && File.Exists(x.LocalFilePath)))))
                 {
-                    queue.Add(GetOrAddPodcastTrack(episode, subscription));
+                    Track track = GetOrAddPodcastTrack(episode, subscription);
+                    if (track != null) queue.Add(track);
                 }
             }
 
             if (queue.Count == 0)
             {
-                ShowToast("No downloaded podcast episodes were found");
+                ShowToast("No playable podcast episodes were found across your shows");
                 return;
             }
 
             _playQueue = queue;
             _queueIndex = 0;
             PlayTrackAt(0);
-            ShowToast("Playing " + queue.Count + " downloaded episodes across all shows");
+            ShowToast("Playing " + queue.Count + " episodes across all shows (streaming when needed)");
         }
 
         private void BuildSettingsStage()
