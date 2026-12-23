@@ -41,6 +41,7 @@ namespace Vesper
         [DataMember] public string ArtworkUrl { get; set; }
         [DataMember] public bool IsOnline { get; set; }
         [DataMember] public bool IsLiveStream { get; set; }
+        [DataMember] public bool IsDirectStream { get; set; }
         [DataMember] public bool IsLiked { get; set; }
         [DataMember] public int TimesPlayed { get; set; }
         [DataMember] public int UserRating { get; set; }
@@ -1174,11 +1175,10 @@ namespace Vesper
                     ? new List<JamendoTrackItem>() : parsed.Results)
                 {
                     if (item == null || string.IsNullOrWhiteSpace(item.Name) ||
-                        string.IsNullOrWhiteSpace(item.Id) || !item.DownloadAllowed ||
-                        string.IsNullOrWhiteSpace(item.AudioDownload)) continue;
+                        string.IsNullOrWhiteSpace(item.Id) || string.IsNullOrWhiteSpace(item.Audio)) continue;
                     Uri audioUri;
-                    if (!Uri.TryCreate(item.AudioDownload, UriKind.Absolute, out audioUri) ||
-                        (audioUri.Scheme != Uri.UriSchemeHttp && audioUri.Scheme != Uri.UriSchemeHttps)) continue;
+                    if (!Uri.TryCreate(item.Audio, UriKind.Absolute, out audioUri) ||
+                        audioUri.Scheme != Uri.UriSchemeHttps) continue;
                     if (!IsJamendoCreativeCommonsLicense(item.LicenseUrl)) continue;
                     tracks.Add(new Track
                     {
@@ -1188,6 +1188,7 @@ namespace Vesper
                         Album = string.IsNullOrWhiteSpace(item.AlbumName) ? "Jamendo" : item.AlbumName,
                         DurationSeconds = Math.Max(0, item.Duration),
                         SourceUrl = audioUri.AbsoluteUri,
+                        IsDirectStream = true,
                         SourceProvider = "Jamendo • Creative Commons",
                         LicenseUrl = item.LicenseUrl,
                         AttributionUrl = "https://www.jamendo.com/track/" + Uri.EscapeDataString(item.Id),
@@ -1228,6 +1229,7 @@ namespace Vesper
             [DataMember(Name = "artist_name")] public string ArtistName { get; set; }
             [DataMember(Name = "album_name")] public string AlbumName { get; set; }
             [DataMember(Name = "duration")] public int Duration { get; set; }
+            [DataMember(Name = "audio")] public string Audio { get; set; }
             [DataMember(Name = "audiodownload")] public string AudioDownload { get; set; }
             [DataMember(Name = "audiodownload_allowed")] public bool DownloadAllowed { get; set; }
             [DataMember(Name = "album_image")] public string AlbumImage { get; set; }
