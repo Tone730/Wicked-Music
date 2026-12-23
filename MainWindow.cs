@@ -5047,10 +5047,48 @@ namespace Vesper
             }
         }
 
+        private bool TryOpenSpotifyLink(string value)
+        {
+            Uri uri;
+            if (!Uri.TryCreate((value ?? string.Empty).Trim(), UriKind.Absolute, out uri)
+                || !string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
+                return false;
+
+            string host = (uri.Host ?? string.Empty).TrimEnd('.').ToLowerInvariant();
+            if (host != "open.spotify.com" && host != "spotify.com" && host != "www.spotify.com")
+                return false;
+
+            string[] segments = (uri.AbsolutePath ?? string.Empty)
+                .Split(new[] { '/' }, StringSplitOptions.RemoveEmptyEntries);
+            int typeIndex = 0;
+            if (segments.Length > 0 && segments[0].StartsWith("intl-", StringComparison.OrdinalIgnoreCase))
+                typeIndex = 1;
+
+            if (segments.Length <= typeIndex + 1)
+                return false;
+
+            string itemType = segments[typeIndex].ToLowerInvariant();
+            if (itemType != "track" && itemType != "album" && itemType != "playlist"
+                && itemType != "artist" && itemType != "show" && itemType != "episode")
+                return false;
+
+            try
+            {
+                Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true });
+                ShowToast("Opening Spotify link in your browser");
+            }
+            catch
+            {
+                ShowToast("Could not open the Spotify link");
+            }
+            return true;
+        }
+
         private void LaunchSearchQuery(string query)
         {
             if (string.IsNullOrWhiteSpace(query)) return;
             string clean = query.Trim();
+            if (TryOpenSpotifyLink(clean)) return;
             _searchFilterTab = "all";
             _suppressSearchChange = true;
             _searchBox.Text = clean;
