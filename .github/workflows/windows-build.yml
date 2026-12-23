@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: wicked-music-${{ github.ref }}
+  group: wicked-music-release-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
