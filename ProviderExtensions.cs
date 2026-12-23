@@ -69,8 +69,28 @@ namespace Vesper
             lock (Gate)
             {
                 if (Providers.ContainsKey(id)) return false;
-                Providers.Add(id, provider);
+                Providers.Add(id, new RegisteredSearchProvider(provider, id, displayName));
                 return true;
+            }
+        }
+
+        private sealed class RegisteredSearchProvider : IWickedMusicSearchProvider
+        {
+            private readonly IWickedMusicSearchProvider _inner;
+
+            public RegisteredSearchProvider(IWickedMusicSearchProvider inner, string id, string displayName)
+            {
+                _inner = inner;
+                Id = id;
+                DisplayName = displayName;
+            }
+
+            public string Id { get; private set; }
+            public string DisplayName { get; private set; }
+
+            public IList<Track> Search(string query, CancellationToken cancellationToken)
+            {
+                return _inner.Search(query, cancellationToken);
             }
         }
 
