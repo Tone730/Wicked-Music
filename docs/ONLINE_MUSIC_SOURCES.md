@@ -14,7 +14,7 @@ Wicked Music keeps its local library first. Search providers are independent bes
 | Audius | Public search/trending API | Uses Audius track stream endpoint for streamable tracks. |
 | YouTube via yt-dlp | Optional local yt-dlp search | Requires yt-dlp installed and an extractable public result. |
 | SoundCloud via yt-dlp | Added provider using yt-dlp's `scsearch` prefix | Requires yt-dlp installed; selected public track is resolved/downloaded through yt-dlp. |
-| Jamendo | Optional public catalog search using a user-supplied developer Client ID | Only tracks whose API response allows downloads and supplies a Creative Commons license URL are offered; audio is cached through the existing external-source path. |
+| Jamendo | Optional public catalog search using a user-supplied developer Client ID | Uses the API audio stream directly (no offline download/cache); stores the exact Creative Commons license URL and opens the artist/track attribution page from the source column. API use is non-commercial unless Jamendo separately approves/licences commercial use. |
 | Radio Browser | Public directory station search | Live station URL is opened directly by WPF MediaPlayer; not cached as a finite file. Live stations do not support seek or offline stem separation. |
 | Internet Archive audio | Advanced Search + per-item metadata lookup | Only audio files with Public Domain, CC0, CC BY, CC BY-SA, or CC BY-ND metadata are surfaced. Stream/download remains subject to item terms and metadata accuracy. |
 
@@ -111,3 +111,16 @@ Nuclear is the strongest architectural reference for a source-provider plugin sy
 7. Add provider-level tests for URL validation, metadata normalization, timeouts, cancellation, preview limits, attribution, and queue fallback. Keep credentials out of source control and logs.
 
 No code from the projects listed above has been copied into Wicked Music by this research update.
+
+
+### Jamendo API compliance
+
+Jamendo API content is published under individual Creative Commons licenses. Wicked Music validates that the returned license URL is on the Creative Commons domain and matches a recognized CC or public-domain URL before showing the result. The exact license URL and a Jamendo track backlink are retained on the Track model; the source-column text opens that attribution page.
+
+Jamendo API terms require crediting the artist, crediting Jamendo as provider, and providing a direct backlink to each track. The API is free for non-commercial use; commercial use requires contacting Jamendo for a separate quote/approval. The terms also prohibit designing an app around offline caching or offline access. For that reason, Jamendo now uses its API audio stream directly and is explicitly excluded from the normal download/cache and offline stem-separation path. Do not add Jamendo offline downloads or route these tracks through StreamCache.
+
+References:
+- https://devportal.jamendo.com/api_terms_of_use
+- https://developer.jamendo.com/v3.0/tracks
+- https://developer.jamendo.com/v3.0/tracks/file
+
