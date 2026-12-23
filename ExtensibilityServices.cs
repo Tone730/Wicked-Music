@@ -318,6 +318,68 @@ namespace Vesper
     }
 
     /// <summary>
+    /// Optional provider contract for trusted extensions. Search runs on a worker thread;
+    /// implementations must honor cancellation and return only playable or clearly
+    /// preview-limited Track records with accurate source and attribution metadata.
+    /// </summary>
+    public interface IWickedMusicSearchProvider
+    {
+        string Id { get; }
+        string DisplayName { get; }
+        IList<Track> Search(string query, CancellationToken cancellationToken);
+    }
+
+    /// <summary>
+    /// Optional host capability. Existing feature-only hosts remain source-compatible;
+    /// a host implementing this interface can accept provider registrations.
+    /// </summary>
+    public interface IWickedMusicSearchProviderHost : IWickedMusicPluginHost
+    {
+        void RegisterSearchProvider(IWickedMusicSearchProvider provider);
+        void UnregisterSearchProvider(string providerId);
+    }
+
+    /// <summary>
+    /// Thread-safe in-process registry. Registration does not load assemblies or
+    /// sandbox provider code; callers must only register extensions they trust.
+    /// </summary>
+    public static class WickedMusicProviderRegistry
+    {
+        private static readonly object Gate = new object();
+        private static readonly Dictionary<string, IWickedMusicSearchProvider> Providers =
+            new Dictionary<string, IWickedMusicSearchProvider>(StringComparer.OrdinalIgnoreCase);
+
+        public static bool Register(IWickedMusicSearchProvider provider)
+        {
+            if (provider == null || string.IsNullOrWhiteSpace(provider.Id) ||
+                provider.Id.Length > 128 || string.IsNullOrWhiteSpace(provider.DisplayName) ||
+                provider.DisplayName.Length > 128) return false;
+
+            string id = provider.Id.Trim();
+            lock (Gate)
+            {
+                if (Providers.ContainsKey(id)) return false;
+                Providers.Add(id, provider);
+                return true;
+            }
+        }
+
+        public static bool Unregister(string providerId)
+        {
+            if (string.IsNullOrWhiteSpace(providerId)) return false;
+            lock (Gate) return Providers.Remove(providerId.Trim());
+        }
+
+        public static IList<IWickedMusicSearchProvider> GetSearchProviders()
+        {
+            lock (Gate)
+                return Providers.Values
+                    .OrderBy(p => p.DisplayName, StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+        }
+    }
+
+    /// <summary>
     /// Discovers plugin DLLs without executing them. Loading is explicit so users can
     /// review and trust a plugin before its code is run.
     /// </summary>
