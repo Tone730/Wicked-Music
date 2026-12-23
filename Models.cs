@@ -35,6 +35,8 @@ namespace Vesper
         [DataMember] public string PreviewUrl { get; set; }
         [DataMember] public string SourceUrl { get; set; }
         [DataMember] public string SourceProvider { get; set; }
+        [DataMember] public string LicenseUrl { get; set; }
+        [DataMember] public string AttributionUrl { get; set; }
         [DataMember] public string YouTubeId { get; set; }
         [DataMember] public string ArtworkUrl { get; set; }
         [DataMember] public bool IsOnline { get; set; }
@@ -1177,8 +1179,7 @@ namespace Vesper
                     Uri audioUri;
                     if (!Uri.TryCreate(item.AudioDownload, UriKind.Absolute, out audioUri) ||
                         (audioUri.Scheme != Uri.UriSchemeHttp && audioUri.Scheme != Uri.UriSchemeHttps)) continue;
-                    if (string.IsNullOrWhiteSpace(item.LicenseUrl) ||
-                        !item.LicenseUrl.StartsWith("http", StringComparison.OrdinalIgnoreCase)) continue;
+                    if (!IsJamendoCreativeCommonsLicense(item.LicenseUrl)) continue;
                     tracks.Add(new Track
                     {
                         Id = "jam_" + item.Id,
@@ -1188,12 +1189,30 @@ namespace Vesper
                         DurationSeconds = Math.Max(0, item.Duration),
                         SourceUrl = audioUri.AbsoluteUri,
                         SourceProvider = "Jamendo • Creative Commons",
+                        LicenseUrl = item.LicenseUrl,
+                        AttributionUrl = "https://www.jamendo.com/track/" + Uri.EscapeDataString(item.Id),
                         ArtworkUrl = item.AlbumImage ?? item.Image,
                         IsOnline = true
                     });
                 }
             }
             return tracks;
+        }
+
+        private static bool IsJamendoCreativeCommonsLicense(string licenseUrl)
+        {
+            Uri uri;
+            if (!Uri.TryCreate(licenseUrl, UriKind.Absolute, out uri) ||
+                (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps) ||
+                !(string.Equals(uri.Host, "creativecommons.org", StringComparison.OrdinalIgnoreCase) ||
+                  string.Equals(uri.Host, "www.creativecommons.org", StringComparison.OrdinalIgnoreCase)))
+                return false;
+
+            string path = (uri.AbsolutePath ?? string.Empty).TrimEnd('/').ToLowerInvariant();
+            if (path == "/publicdomain/zero/1.0" || path == "/publicdomain/mark/1.0") return true;
+            return Regex.IsMatch(path,
+                @"^/licenses/(by|by-sa|by-nd|by-nc|by-nc-sa|by-nc-nd)/[0-9]+\.[0-9]+$",
+                RegexOptions.CultureInvariant);
         }
 
         [DataContract]
