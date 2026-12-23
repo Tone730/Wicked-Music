@@ -53,3 +53,61 @@ The SoundCloud and external-source download path validates HTTP/HTTPS URLs, uses
 - [Lokal](https://github.com/lokal-music/desktop) — reference for multi-source search, user-provided links, and local library integration.
 
 No source code from these projects is copied into Wicked Music by this research document. Check each project's current license and the relevant service terms before any reuse.
+
+
+## Provider access review — December 22, 2026
+
+This section distinguishes catalog discovery, metadata import, preview playback, and full-track streaming. A provider appearing in search does not mean Wicked Music can legally play its full catalog.
+
+### SoundCloud
+
+- Existing implementation: yt-dlp search using the scsearch20: prefix. This is extractor-backed, not official SoundCloud API integration; it depends on installed yt-dlp and public track availability.
+- Official API: current documentation describes OAuth 2.1 and app credentials. App registration currently requires SoundCloud Artist Pro. Public API access is subject to review; API rules generally prohibit commercial use and downloading/storing SoundCloud content.
+- Direction: retain public-link/search only where permitted. Do not add a downloader, offline cache, or private-content workaround for SoundCloud. If official API access becomes available, implement it separately with attribution and no provider-audio persistence.
+
+References: https://developers.soundcloud.com/docs/api/guide.html ; https://developers.soundcloud.com/docs/api/register-app.html ; https://help.soundcloud.com/hc/en-us/articles/115003446727-SoundCloud-Public-APIs
+
+### Spotify
+
+- Existing implementation: no native Spotify catalog or audio provider is currently registered in OnlineSearchService.
+- Spotify Development Mode is intended for personal, non-commercial projects. The app owner needs Premium, a Development Mode app is limited to five authorized users, and Spotify says its platform cannot be used for commercial streaming integrations without approval.
+- The Web Playback SDK requires Spotify Premium. It streams Spotify content inside a browser player; it is not a free full-track source for Wicked Music.
+- Direction: support Spotify links as external service links and investigate authorized playlist/metadata import only after the user supplies approved Spotify app credentials. Do not extract Spotify audio, bypass Premium, scrape private endpoints, or represent metadata as playable audio. For a commercial/public release, obtain Spotify Business access and written approval before shipping Spotify integration.
+
+References: https://developer.spotify.com/personal/documentation/web-api/concepts/access-tiers ; https://developer.spotify.com/personal/documentation/web-playback-sdk/tutorials/getting-started ; https://developer.spotify.com/blog/2026-02-06-update-on-developer-access-and-platform-security
+
+### Deezer
+
+- Existing implementation: public Deezer catalog search and 30-second preview URLs only; no full-track playback.
+- Important upcoming change: Deezer's community team announced on December 19, 2026 that developers.deezer.com will close and unauthenticated public API access will be discontinued in January 2027. This threatens the current search integration; the normal Deezer listener service is not shutting down.
+- Direction: treat current Deezer search as temporary/at-risk. Keep provider errors isolated, and disable the endpoint when shutdown takes effect unless Deezer provides a supported partner route. Do not replace it with undocumented endpoints or scrape private APIs.
+
+Reference: https://en.deezercommunity.com/features-feedback-44/permission-to-use-deezer-30-second-previews-in-a-music-quiz-game-app-not-video-83699
+
+### Open-source music apps worth studying
+
+These are reference implementations, not automatic code donors. Their UI and architecture can inform Wicked Music; copied code must pass license, attribution, dependency, and compatibility review.
+
+| Project | Repository license reported by GitHub | Useful ideas | Reuse caution |
+|---|---|---|---|
+| Nuclear — https://github.com/nukeop/nuclear | AGPL-3.0 | Provider/plugin SDK, source-specific search, unified queue, playlists, lyrics, themes, plugin store, MCP control | AGPL obligations can affect distribution of derivative/combined work. Prefer architecture study unless we deliberately accept compliance. |
+| Riff — https://github.com/rootscripts/riff | AGPL-3.0 | SoundCloud + YouTube Music + local library, source fallback, lyrics, audio effects, playlist import, visualizers | AGPL; inspect code and service terms before reuse. |
+| Soranix — https://github.com/mixooo/Soranix | MIT | Unified multi-service queue, classic desktop UX, Spotify/SoundCloud/YouTube Music/Plex/Navidrome/radio, lyrics, Discord and scrobbling | Preserve notices and separately review every provider integration. |
+| OpenWave — https://github.com/bebeyat/openwave | Apache-2.0 | Audio pipeline, playlist import, effects, remote control, portable packaging | Validate maturity and per-file notices before reuse. |
+| Harmonoid — https://github.com/harmonoid/harmonoid | NOASSERTION reported by GitHub API | Local library performance, tag handling, gapless playback, ReplayGain, lyrics, media keys | No clear repository SPDX license detected; do not copy code until license is confirmed. |
+| SpotyCloud — https://github.com/sqweeet/SpotyCloud | MIT | SoundCloud playback UI, queue controls, media keys, radio-like discovery | Small project; verify API usage and maintenance before relying on it. |
+| Muffon — https://github.com/Russ76/muffon_music | AGPL-3.0 | Multi-source discovery across Deezer, SoundCloud, Spotify, Bandcamp, YouTube Music, metadata and recommendation UX | Older repository activity and AGPL obligations; research only until reviewed. |
+
+Nuclear is the strongest architectural reference for a source-provider plugin system. Soranix is the strongest reference for a unified desktop queue across services. Harmonoid is useful for local-library/audio-engine ideas, but its license must be clarified before code reuse.
+
+### Implementation sequence
+
+1. Keep the current local library and queue as the canonical app model. Each provider should return a normalized Track with explicit SourceProvider, source URL, preview/full-track status, attribution URL, and playback capability.
+2. Separate capabilities: Search, Metadata, PlaylistImport, PreviewPlayback, FullPlayback, and ExternalOpen. Never infer full playback from a search result.
+3. Add Spotify URL recognition and external-open behavior first; implement authorized metadata/playlist import only after credentials and account tier are configured. Do not promise Spotify free in-app playback.
+4. Keep SoundCloud search visibly labeled as yt-dlp/extractor-based, separate from official OAuth API. Enforce provider-specific download/cache rules rather than routing every source through the same downloader.
+5. Mark Deezer preview-only and sunset-sensitive. Build provider health/availability state so a retired endpoint does not stall unified search.
+6. Prioritize genuinely playable and rights-clear catalogs: Audius, Jamendo tracks with explicit download permission and license metadata, Internet Archive items with explicit public-domain/CC license metadata, user-owned Subsonic/Navidrome libraries, and publisher podcast/radio streams.
+7. Add provider-level tests for URL validation, metadata normalization, timeouts, cancellation, preview limits, attribution, and queue fallback. Keep credentials out of source control and logs.
+
+No code from the projects listed above has been copied into Wicked Music by this research update.
