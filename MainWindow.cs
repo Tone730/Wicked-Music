@@ -8302,15 +8302,39 @@ namespace Vesper
                         discovered.Count, discovered.Count == 1 ? "" : "s");
                 foreach (string pluginPath in discovered)
                 {
-                    pluginList.Children.Add(new TextBlock
+                    var pluginRow = new DockPanel { LastChildFill = true, Margin = new Thickness(0, 2, 0, 2) };
+                    var removePlugin = CreateActionPill("Remove", false, (s, e) =>
+                    {
+                        string fileName = System.IO.Path.GetFileName(pluginPath);
+                        var answer = MessageBox.Show(this,
+                            "Remove " + fileName + " from the plugin folder? This deletes only that DLL. It has not been loaded by Wicked Music.",
+                            "Remove plugin file", MessageBoxButton.YesNo, MessageBoxImage.Warning);
+                        if (answer != MessageBoxResult.Yes) return;
+                        try
+                        {
+                            if (File.Exists(pluginPath)) File.Delete(pluginPath);
+                            refreshPluginList();
+                            ShowToast("Plugin file removed");
+                        }
+                        catch (Exception ex)
+                        {
+                            ShowToast("Could not remove plugin file: " + ex.Message);
+                        }
+                    });
+                    removePlugin.Padding = new Thickness(9, 4, 9, 4);
+                    removePlugin.Margin = new Thickness(7, 0, 0, 0);
+                    DockPanel.SetDock(removePlugin, Dock.Right);
+                    pluginRow.Children.Add(removePlugin);
+                    pluginRow.Children.Add(new TextBlock
                     {
                         Text = "•  " + System.IO.Path.GetFileName(pluginPath),
                         FontFamily = WpfTheme.MonoFont,
                         FontSize = 10.5,
                         Foreground = WpfTheme.TextPrimaryBrush,
                         TextWrapping = TextWrapping.Wrap,
-                        Margin = new Thickness(0, 2, 0, 2)
+                        VerticalAlignment = VerticalAlignment.Center
                     });
+                    pluginList.Children.Add(pluginRow);
                 }
             };
             refreshPluginList();
