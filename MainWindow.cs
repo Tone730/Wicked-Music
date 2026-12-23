@@ -9079,6 +9079,9 @@ namespace Vesper
             _audio.TogglePlayPause();
             bool playing = _audio.IsPlaying;
             SyncPlayPauseVisuals(playing);
+            // Keep Discord Rich Presence synchronized for manual pause/resume,
+            // not only when a stream first opens or a track changes.
+            DiscordRichPresenceService.Update(_currentTrack, playing);
             if (CanAnimate)
             {
                 var ease = new BackEase { Amplitude = 0.55, EasingMode = EasingMode.EaseOut };
