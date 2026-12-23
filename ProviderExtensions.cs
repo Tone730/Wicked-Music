@@ -49,6 +49,7 @@ namespace Vesper
     /// </summary>
     public static class WickedMusicProviderRegistry
     {
+        private const int MaxSearchProviders = 32;
         private static readonly object Gate = new object();
         private static readonly Dictionary<string, IWickedMusicSearchProvider> Providers =
             new Dictionary<string, IWickedMusicSearchProvider>(StringComparer.OrdinalIgnoreCase);
@@ -71,7 +72,7 @@ namespace Vesper
                 string.IsNullOrWhiteSpace(displayName) || displayName.Length > 128) return false;
             lock (Gate)
             {
-                if (Providers.ContainsKey(id)) return false;
+                if (Providers.ContainsKey(id) || Providers.Count >= MaxSearchProviders) return false;
                 Providers.Add(id, new RegisteredSearchProvider(provider, id, displayName));
                 return true;
             }
