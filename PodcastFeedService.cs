@@ -247,7 +247,9 @@ namespace Vesper
                         WebPageUrl = SafeUrl(Value(item, "link")),
                         PublishedUtc = Value(item, "pubDate"),
                         FileSizeBytes = ParseLong((string)enclosure.Attribute("length")),
-                        DurationSeconds = ParseDuration(Value(item, "duration")),
+                        DurationSeconds = ParseDuration(Value(item, "duration") ??
+                            (item.Elements().FirstOrDefault(x =>
+                                x.Name.LocalName.Equals("duration", StringComparison.OrdinalIgnoreCase))?.Value)),
                         ArtworkUrl = FindEpisodeArtwork(item)
                     });
                 }
