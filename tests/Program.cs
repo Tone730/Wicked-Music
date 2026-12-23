@@ -25,6 +25,7 @@ namespace WickedMusic.PodcastTests
             Run("Provider registry snapshots are isolated", TestProviderSnapshot);
             Run("Provider metadata is read once and remains stable", TestProviderMetadataStability);
             Run("Provider adapter delegates search and cancellation", TestProviderSearchDelegation);
+            Run("Provider registry enforces a bounded provider count", TestProviderCapacity);
             Run("Provider registry supports concurrent registration", TestProviderConcurrency);
 
             Console.WriteLine();
@@ -256,6 +257,26 @@ namespace WickedMusic.PodcastTests
                 LastToken = token;
                 return new System.Collections.Generic.List<Track> { new Track() };
             }
+        }
+
+        private static void TestProviderCapacity()
+        {
+            for (int i = 0; i < 32; i++)
+            {
+                Assert(WickedMusicProviderRegistry.Register(
+                    new TestSearchProvider("capacity." + i, "Capacity " + i)),
+                    "Provider registration failed before the documented capacity.");
+            }
+            Assert(WickedMusicProviderRegistry.GetSearchProviders().Count == 32,
+                "Registry did not retain all providers up to its capacity.");
+            Assert(!WickedMusicProviderRegistry.Register(
+                new TestSearchProvider("capacity.overflow", "Overflow")),
+                "Registry accepted a provider beyond its capacity.");
+            for (int i = 0; i < 32; i++) WickedMusicProviderRegistry.Unregister("capacity." + i);
+            Assert(WickedMusicProviderRegistry.Register(
+                new TestSearchProvider("capacity.recovered", "Recovered")),
+                "Registry did not accept a provider after capacity was freed.");
+            WickedMusicProviderRegistry.Unregister("capacity.recovered");
         }
 
         private static void TestProviderConcurrency()
