@@ -226,7 +226,7 @@ namespace Vesper
             if (channel != null)
             {
                 result.Title = Value(channel, "title");
-                result.Description = Value(channel, "description");
+                result.Description = Clean(Value(channel, "description"), 12000);
                 result.WebsiteUrl = SafeUrl(Value(channel, "link"));
                 var image = channel.Element("image");
                 result.ImageUrl = FindEpisodeArtwork(channel) ??
