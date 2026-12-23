@@ -7040,7 +7040,7 @@ namespace Vesper
             var playUnlistened = CreateActionPill("▶ Play Unlistened", false, (sender, args) => PlayUnlistenedPodcastEpisodes());
             playUnlistened.Margin = new Thickness(8, 0, 0, 0);
             actionRow.Children.Add(playUnlistened);
-            var playAllShows = CreateActionPill("▶ Play All Shows", false, (sender, args) => PlayAllDownloadedPodcastEpisodes());
+            var playAllShows = CreateActionPill("▶ Play All Shows", false, (sender, args) => PlayAllAvailablePodcastEpisodes());
             playAllShows.Margin = new Thickness(8, 0, 0, 0);
             actionRow.Children.Add(playAllShows);
             var download = CreateActionPill("↓ Download", false, (sender, args) => DownloadSelectedPodcastEpisode());
@@ -7789,7 +7789,7 @@ namespace Vesper
             ShowToast("Playing " + queue.Count + " unlistened episodes (streaming when needed)");
         }
 
-        private void PlayAllDownloadedPodcastEpisodes()
+        private void PlayAllAvailablePodcastEpisodes()
         {
             var queue = new List<Track>();
             foreach (var subscription in _podcastSubscriptions.ToList())
