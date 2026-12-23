@@ -23,13 +23,13 @@ The SoundCloud and external-source download path validates HTTP/HTTPS URLs, uses
 ## Candidate additions
 
 - **Internet Archive audio:** integrated using advanced search and per-item metadata. Results are limited to files carrying Public Domain, CC0, CC BY, CC BY-SA, or CC BY-ND signals; this conservative metadata filter is not a legal review.
-- **Jamendo:** integrated optional search using a user-supplied Client ID stored locally at `%AppData%\\Vesper\\jamendo-client-id.txt`; results are gated by Jamendo's `audiodownload_allowed` response and returned license URL.
+- **Jamendo:** integrated optional search using a user-supplied Client ID stored locally at `%AppData%\\Vesper\\jamendo-client-id.txt`; playback uses the API-provided HTTPS audio stream directly, validates and stores the returned Creative Commons license URL, and exposes the Jamendo attribution backlink. No Jamendo download or offline cache is offered.
 - **Radio Browser:** integrated station search and direct live stream playback. Directory metadata and individual station uptime are not guaranteed; stations can disappear or reject playback.
 - **Podcast directory:** integrated Apple public podcast catalog search to discover RSS feed URLs and subscribe. RSS/Atom remains the playback/download source; catalog entries are discovery metadata, not a proprietary paid podcast stream.
 - **Podcast RSS/Atom:** publisher-provided enclosures, offline downloads, listened state and OPML import/export are integrated.
 - **Subsonic-compatible servers:** optional user-configured Navidrome, Airsonic, or Gonic server connections; user supplies server URL and credentials locally.
 - **Jellyfin:** separate user-authorized server integration; do not conflate it with the Subsonic API.
-- **Jamendo:** possible catalog integration subject to a registered client ID and the provider's applicable usage terms.
+- **Jamendo:** implemented optional catalog and direct streaming, subject to a registered client ID and the provider's applicable usage terms.
 - **ListenBrainz / MusicBrainz:** discovery, scrobbling, and metadata enrichment—not a full music-streaming catalog.
 - **Bandcamp / Mixcloud / Audiomack and other yt-dlp extractors:** users can paste a public media URL into the Wicked Music search field; the app asks the installed yt-dlp to resolve metadata, then uses the same external-source cache/playback path. This is URL-based, not catalog search, and support varies by extractor/version.
 - **Spotify, Apple Music full playback, TIDAL, Qobuz:** require provider-approved authorization and applicable subscriptions/terms. No credentials, premium entitlements, or DRM circumvention are included.
@@ -107,7 +107,7 @@ Nuclear is the strongest architectural reference for a source-provider plugin sy
 3. Add Spotify URL recognition and external-open behavior first; implement authorized metadata/playlist import only after credentials and account tier are configured. Do not promise Spotify free in-app playback.
 4. Keep SoundCloud search visibly labeled as yt-dlp/extractor-based, separate from official OAuth API. Enforce provider-specific download/cache rules rather than routing every source through the same downloader.
 5. Mark Deezer preview-only and sunset-sensitive. Build provider health/availability state so a retired endpoint does not stall unified search.
-6. Prioritize genuinely playable and rights-clear catalogs: Audius, Jamendo tracks with explicit download permission and license metadata, Internet Archive items with explicit public-domain/CC license metadata, user-owned Subsonic/Navidrome libraries, and publisher podcast/radio streams.
+6. Prioritize genuinely playable and rights-clear catalogs: Audius, Jamendo tracks with validated Creative Commons license metadata and direct-stream-only handling, Internet Archive items with explicit public-domain/CC license metadata, user-owned Subsonic/Navidrome libraries, and publisher podcast/radio streams.
 7. Add provider-level tests for URL validation, metadata normalization, timeouts, cancellation, preview limits, attribution, and queue fallback. Keep credentials out of source control and logs.
 
 No code from the projects listed above has been copied into Wicked Music by this research update.
