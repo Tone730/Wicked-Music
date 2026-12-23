@@ -301,22 +301,6 @@ namespace Vesper
         }
     }
 
-    /// <summary>Stable extension contracts for future optional Wicked Music plugins.</summary>
-    public interface IWickedMusicPlugin
-    {
-        string Id { get; }
-        string Name { get; }
-        string Version { get; }
-        void Initialize(IWickedMusicPluginHost host);
-        void Shutdown();
-    }
-
-    public interface IWickedMusicPluginHost
-    {
-        string DataDirectory { get; }
-        void RegisterFeature(string id, string displayName, Action openAction);
-    }
-
     /// <summary>
     /// Discovers plugin DLLs without executing them. Loading is explicit so users can
     /// review and trust a plugin before its code is run.
