@@ -8355,7 +8355,7 @@ namespace Vesper
                 try
                 {
                     Directory.CreateDirectory(PluginCatalog.PluginDirectory);
-                    string destination = Path.Combine(PluginCatalog.PluginDirectory, Path.GetFileName(picker.FileName));
+                    string destination = System.IO.Path.Combine(PluginCatalog.PluginDirectory, System.IO.Path.GetFileName(picker.FileName));
                     if (File.Exists(destination))
                     {
                         ShowToast("A plugin with that filename already exists");
