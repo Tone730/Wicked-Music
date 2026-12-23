@@ -7700,10 +7700,17 @@ namespace Vesper
                     if (episode == null || episode.IsPlayed) continue;
                     bool matchesUrl = !string.IsNullOrWhiteSpace(_currentTrack.SourceUrl) &&
                         string.Equals(episode.AudioUrl, _currentTrack.SourceUrl, StringComparison.OrdinalIgnoreCase);
-                    bool matchesPath = !string.IsNullOrWhiteSpace(_currentTrack.FilePath) &&
-                        !string.IsNullOrWhiteSpace(episode.LocalFilePath) &&
-                        string.Equals(System.IO.Path.GetFullPath(episode.LocalFilePath),
-                            System.IO.Path.GetFullPath(_currentTrack.FilePath), StringComparison.OrdinalIgnoreCase);
+                    bool matchesPath = false;
+                    if (!string.IsNullOrWhiteSpace(_currentTrack.FilePath) &&
+                        !string.IsNullOrWhiteSpace(episode.LocalFilePath))
+                    {
+                        try
+                        {
+                            matchesPath = string.Equals(System.IO.Path.GetFullPath(episode.LocalFilePath),
+                                System.IO.Path.GetFullPath(_currentTrack.FilePath), StringComparison.OrdinalIgnoreCase);
+                        }
+                        catch { }
+                    }
                     if (matchesUrl || matchesPath)
                     {
                         episode.IsPlayed = true;
