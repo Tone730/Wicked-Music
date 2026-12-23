@@ -1104,6 +1104,7 @@ namespace Vesper
             };
             _audio.TrackEnded += (s, e) =>
             {
+                MarkCurrentPodcastEpisodePlayed();
                 if (_settings.AutoPlayNext) PlayNext(false);
                 else
                 {
@@ -6873,7 +6874,7 @@ namespace Vesper
             _stageStack.Children.Add(heading);
             _stageStack.Children.Add(new TextBlock
             {
-                Text = "Subscribe to RSS or Atom feeds, refresh episodes, and save audio for offline listening.",
+                Text = "Stream podcast episodes instantly, subscribe to RSS or Atom feeds, and save audio for offline listening.",
                 Foreground = WpfTheme.TextMutedBrush,
                 FontSize = 12.5,
                 Margin = new Thickness(0, 0, 0, 16)
@@ -7629,32 +7630,56 @@ namespace Vesper
 
         private Track CreatePodcastTrack(PodcastEpisode episode, PodcastSubscription subscription)
         {
+            bool hasLocalFile = episode != null && !string.IsNullOrWhiteSpace(episode.LocalFilePath) &&
+                File.Exists(episode.LocalFilePath);
             return new Track
             {
                 Id = "podcast_" + Guid.NewGuid().ToString("N"),
-                Title = string.IsNullOrWhiteSpace(episode.Title) ? "Podcast Episode" : episode.Title,
+                Title = episode == null || string.IsNullOrWhiteSpace(episode.Title) ? "Podcast Episode" : episode.Title,
                 Artist = subscription == null || string.IsNullOrWhiteSpace(subscription.Title) ? "Podcast" : subscription.Title,
                 Album = "Podcast",
-                ArtworkUrl = !string.IsNullOrWhiteSpace(episode.ArtworkUrl) ? episode.ArtworkUrl : (subscription == null ? null : subscription.ImageUrl),
-                FilePath = episode.LocalFilePath,
-                IsOnline = false,
-                DurationSeconds = (int)Math.Min(int.MaxValue, Math.Max(0, episode.DurationSeconds))
+                ArtworkUrl = episode != null && !string.IsNullOrWhiteSpace(episode.ArtworkUrl)
+                    ? episode.ArtworkUrl : (subscription == null ? null : subscription.ImageUrl),
+                FilePath = hasLocalFile ? episode.LocalFilePath : null,
+                SourceUrl = episode == null ? null : episode.AudioUrl,
+                SourceProvider = "Podcast",
+                IsOnline = !hasLocalFile,
+                IsDirectStream = !hasLocalFile,
+                DurationSeconds = episode == null ? 0 :
+                    (int)Math.Min(int.MaxValue, Math.Max(0, episode.DurationSeconds))
             };
         }
 
         private Track GetOrAddPodcastTrack(PodcastEpisode episode, PodcastSubscription subscription)
         {
-            string fullPath = System.IO.Path.GetFullPath(episode.LocalFilePath);
+            if (episode == null) return null;
+            bool hasLocalFile = !string.IsNullOrWhiteSpace(episode.LocalFilePath) && File.Exists(episode.LocalFilePath);
+            string fullPath = hasLocalFile ? System.IO.Path.GetFullPath(episode.LocalFilePath) : null;
             var existing = _library.Tracks.FirstOrDefault(x =>
             {
-                if (x == null || string.IsNullOrWhiteSpace(x.FilePath)) return false;
-                try { return string.Equals(System.IO.Path.GetFullPath(x.FilePath), fullPath, StringComparison.OrdinalIgnoreCase); }
-                catch { return false; }
+                if (x == null) return false;
+                if (hasLocalFile && !string.IsNullOrWhiteSpace(x.FilePath))
+                {
+                    try
+                    {
+                        if (string.Equals(System.IO.Path.GetFullPath(x.FilePath), fullPath, StringComparison.OrdinalIgnoreCase))
+                            return true;
+                    }
+                    catch { }
+                }
+                return !string.IsNullOrWhiteSpace(episode.AudioUrl) &&
+                    string.Equals(x.SourceUrl, episode.AudioUrl, StringComparison.OrdinalIgnoreCase);
             });
             if (existing != null)
             {
                 if (string.IsNullOrWhiteSpace(existing.ArtworkUrl))
-                    existing.ArtworkUrl = !string.IsNullOrWhiteSpace(episode.ArtworkUrl) ? episode.ArtworkUrl : (subscription == null ? null : subscription.ImageUrl);
+                    existing.ArtworkUrl = !string.IsNullOrWhiteSpace(episode.ArtworkUrl)
+                        ? episode.ArtworkUrl : (subscription == null ? null : subscription.ImageUrl);
+                existing.SourceProvider = "Podcast";
+                existing.SourceUrl = episode.AudioUrl;
+                existing.FilePath = hasLocalFile ? episode.LocalFilePath : null;
+                existing.IsOnline = !hasLocalFile;
+                existing.IsDirectStream = !hasLocalFile;
                 return existing;
             }
             var track = CreatePodcastTrack(episode, subscription);
@@ -7662,20 +7687,52 @@ namespace Vesper
             return track;
         }
 
+        private void MarkCurrentPodcastEpisodePlayed()
+        {
+            if (_currentTrack == null ||
+                !string.Equals(_currentTrack.SourceProvider, "Podcast", StringComparison.OrdinalIgnoreCase))
+                return;
+            bool changed = false;
+            foreach (var subscription in _podcastSubscriptions)
+            {
+                foreach (var episode in subscription.Episodes ?? new List<PodcastEpisode>())
+                {
+                    if (episode == null || episode.IsPlayed) continue;
+                    bool matchesUrl = !string.IsNullOrWhiteSpace(_currentTrack.SourceUrl) &&
+                        string.Equals(episode.AudioUrl, _currentTrack.SourceUrl, StringComparison.OrdinalIgnoreCase);
+                    bool matchesPath = !string.IsNullOrWhiteSpace(_currentTrack.FilePath) &&
+                        !string.IsNullOrWhiteSpace(episode.LocalFilePath) &&
+                        string.Equals(System.IO.Path.GetFullPath(episode.LocalFilePath),
+                            System.IO.Path.GetFullPath(_currentTrack.FilePath), StringComparison.OrdinalIgnoreCase);
+                    if (matchesUrl || matchesPath)
+                    {
+                        episode.IsPlayed = true;
+                        changed = true;
+                    }
+                }
+            }
+            if (changed)
+            {
+                PodcastFeedService.Save(_podcastSubscriptions);
+                RefreshPodcastEpisodes();
+            }
+        }
+
         private void PlaySelectedPodcastEpisode()
         {
             var episode = _podcastEpisodeList == null ? null : _podcastEpisodeList.SelectedItem as PodcastEpisode;
             if (episode == null) { ShowToast("Select an episode first"); return; }
-            if (string.IsNullOrWhiteSpace(episode.LocalFilePath) || !File.Exists(episode.LocalFilePath))
+            if (string.IsNullOrWhiteSpace(episode.AudioUrl) &&
+                (string.IsNullOrWhiteSpace(episode.LocalFilePath) || !File.Exists(episode.LocalFilePath)))
             {
-                ShowToast("Download this episode first to play it in Wicked Music");
+                ShowToast("This episode has no playable audio URL or downloaded file.");
                 return;
             }
             var track = GetOrAddPodcastTrack(episode, _selectedPodcast);
             _playQueue = new List<Track> { track };
             _queueIndex = 0;
             PlayTrackAt(0);
-            ShowToast("Playing downloaded podcast episode");
+            ShowToast(track.IsDirectStream ? "Streaming podcast episode" : "Playing downloaded podcast episode");
         }
 
         private void PlayDownloadedPodcastEpisodes()
@@ -7709,19 +7766,20 @@ namespace Vesper
                 return;
             }
             var episodes = (_selectedPodcast.Episodes ?? new List<PodcastEpisode>())
-                .Where(x => x != null && !x.IsPlayed && x.IsDownloaded &&
-                    !string.IsNullOrWhiteSpace(x.LocalFilePath) && File.Exists(x.LocalFilePath))
+                .Where(x => x != null && !x.IsPlayed &&
+                    (!string.IsNullOrWhiteSpace(x.AudioUrl) ||
+                     (!string.IsNullOrWhiteSpace(x.LocalFilePath) && File.Exists(x.LocalFilePath))))
                 .ToList();
             if (episodes.Count == 0)
             {
-                ShowToast("No unlistened downloaded episodes are available for this show");
+                ShowToast("No playable unlistened episodes are available for this show");
                 return;
             }
             var queue = episodes.Select(x => GetOrAddPodcastTrack(x, _selectedPodcast)).ToList();
             _playQueue = queue;
             _queueIndex = 0;
             PlayTrackAt(0);
-            ShowToast("Playing " + queue.Count + " unlistened episodes");
+            ShowToast("Playing " + queue.Count + " unlistened episodes (streaming when needed)");
         }
 
         private void PlayAllDownloadedPodcastEpisodes()
@@ -8579,7 +8637,9 @@ namespace Vesper
             }
             _hasUserStartedPlayback = true;
             SetCurrentTrackDisplay(track, queueIndex, true);
-            _audio.LoadAndPlayAsync(track, (StemMode)_settings.StemMode, 0);
+            StemMode playbackStemMode = (track.IsLiveStream || track.IsDirectStream)
+                ? StemMode.Original : (StemMode)_settings.StemMode;
+            _audio.LoadAndPlayAsync(track, playbackStemMode, 0);
             if (_videoWindow != null && _videoWindow.IsVisible) _videoWindow.SetTrack(track);
             track.TimesPlayed = Math.Max(0, track.TimesPlayed) + 1;
             track.LastPlayedUtc = DateTime.UtcNow.ToString("o");
