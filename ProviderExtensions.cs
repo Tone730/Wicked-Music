@@ -60,8 +60,11 @@ namespace Vesper
             string displayName;
             try
             {
-                id = provider.Id == null ? string.Empty : provider.Id.Trim();
-                displayName = provider.DisplayName == null ? string.Empty : provider.DisplayName.Trim();
+                // Read extension metadata once: getters may be stateful or expensive.
+                string rawId = provider.Id;
+                string rawDisplayName = provider.DisplayName;
+                id = rawId == null ? string.Empty : rawId.Trim();
+                displayName = rawDisplayName == null ? string.Empty : rawDisplayName.Trim();
             }
             catch { return false; }
             if (string.IsNullOrWhiteSpace(id) || id.Length > 128 ||
