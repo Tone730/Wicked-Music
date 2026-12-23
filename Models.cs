@@ -702,9 +702,12 @@ namespace Vesper
                 var rawPool = new List<Track>();
                 var errs = new List<string>();
                 object poolLock = new object();
+                var extensionProviders = WickedMusicProviderRegistry.GetSearchProviders();
+                var providerCancellation = new CancellationTokenSource();
 
-                // Independent providers run in parallel; failures are isolated per source.
-                var done = new CountdownEvent(11);
+                // Independent built-in and trusted extension providers run in parallel.
+                // Each extension receives cancellation when the shared search window closes.
+                var done = new CountdownEvent(11 + extensionProviders.Count);
                 ThreadPool.QueueUserWorkItem(__ =>
                 {
                     try
@@ -829,7 +832,41 @@ namespace Vesper
                     finally { SafeSignal(done); }
                 });
 
+                foreach (var provider in extensionProviders)
+                {
+                    var selectedProvider = provider;
+                    ThreadPool.QueueUserWorkItem(__ =>
+                    {
+                        try
+                        {
+                            string providerId = selectedProvider.Id;
+                            var hits = selectedProvider.Search(q, providerCancellation.Token);
+                            if (hits != null)
+                            {
+                                lock (poolLock)
+                                {
+                                    foreach (var hit in hits.Take(50))
+                                    {
+                                        if (hit == null) continue;
+                                        hit.SourceProvider = providerId;
+                                        rawPool.Add(hit);
+                                    }
+                                }
+                            }
+                        }
+                        catch (Exception ex)
+                        {
+                            lock (poolLock)
+                            {
+                                errs.Add("Extension provider: " + ex.Message);
+                            }
+                        }
+                        finally { SafeSignal(done); }
+                    });
+                }
+
                 done.Wait(13000);
+                try { providerCancellation.Cancel(); } catch { }
 
                 List<Track> ranked;
                 lock (poolLock)
