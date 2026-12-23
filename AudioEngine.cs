@@ -212,13 +212,15 @@ namespace Vesper
             _isLoading = true;
             _loadingTrackId = track.Id;
 
-            if (track.IsLiveStream)
+            if (track.IsLiveStream || track.IsDirectStream)
             {
                 if (stemMode != StemMode.Original)
                 {
                     _isLoading = false;
                     _loadingTrackId = null;
-                    if (StreamFailed != null) StreamFailed(this, "Live radio cannot use offline stem separation.");
+                    if (StreamFailed != null) StreamFailed(this,
+                        track.IsLiveStream ? "Live radio cannot use offline stem separation." :
+                        "This provider streams directly and does not support offline stem separation.");
                     return;
                 }
                 _dispatcher.BeginInvoke((Action)(() => OpenAndPlayStreamUrl(track.SourceUrl, gen)));
@@ -338,7 +340,7 @@ namespace Vesper
             {
                 _isLoading = false;
                 _loadingTrackId = null;
-                if (StreamFailed != null) StreamFailed(this, "The live radio stream URL is invalid.");
+                if (StreamFailed != null) StreamFailed(this, "The online stream URL is invalid.");
                 return;
             }
             try
