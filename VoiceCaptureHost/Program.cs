@@ -31,7 +31,7 @@ internal static class Program
             return 3;
         }
 
-        if (Environment.OSVersion.Version.Build < 20348)
+        if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 20348))
         {
             Console.Error.WriteLine("This helper requires Windows 10 build 20348 or later for the documented process-loopback activation path.");
             return 4;
