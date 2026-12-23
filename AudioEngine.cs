@@ -127,7 +127,7 @@ namespace Vesper
             var list = new List<Track>();
             foreach (var t in upcomingTracks)
             {
-                if (t != null && !t.IsLiveStream && StreamCache.GetCachedFilePathIfPresent(t) == null) list.Add(t);
+                if (t != null && !t.IsLiveStream && !t.IsDirectStream && StreamCache.GetCachedFilePathIfPresent(t) == null) list.Add(t);
             }
             if (list.Count == 0) return;
 
@@ -164,7 +164,8 @@ namespace Vesper
 
         public void PreloadTrackAsync(Track nextTrack)
         {
-            if (nextTrack == null || string.Equals(_preloadingTrackId, nextTrack.Id, StringComparison.Ordinal)) return;
+            if (nextTrack == null || nextTrack.IsLiveStream || nextTrack.IsDirectStream ||
+                string.Equals(_preloadingTrackId, nextTrack.Id, StringComparison.Ordinal)) return;
             if (StreamCache.GetCachedFilePathIfPresent(nextTrack) != null) return;
 
             _preloadingTrackId = nextTrack.Id;
