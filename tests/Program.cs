@@ -1,0 +1,127 @@
+using System;
+using System.Linq;
+using System.Xml.Linq;
+using Vesper;
+
+namespace WickedMusic.PodcastTests
+{
+    internal static class Program
+    {
+        private static int _passed;
+        private static int _failed;
+
+        private static int Main()
+        {
+            Run("RSS metadata, enclosure, duration and artwork", TestRssFeed);
+            Run("Atom enclosure and media thumbnail", TestAtomFeed);
+            Run("Reject non-HTTP audio enclosures", TestUnsafeEnclosure);
+            Run("Cap parsed feed at 500 episodes", TestEpisodeLimit);
+            Run("Reject unsupported feed roots", TestUnsupportedRoot);
+            Run("Fallback to feed host when title is absent", TestTitleFallback);
+
+            Console.WriteLine();
+            Console.WriteLine("Podcast parser tests: {0} passed, {1} failed.", _passed, _failed);
+            return _failed == 0 ? 0 : 1;
+        }
+
+        private static void Run(string name, Action test)
+        {
+            try
+            {
+                test();
+                _passed++;
+                Console.WriteLine("PASS " + name);
+            }
+            catch (Exception ex)
+            {
+                _failed++;
+                Console.Error.WriteLine("FAIL " + name + ": " + ex.Message);
+            }
+        }
+
+        private static void TestRssFeed()
+        {
+            var doc = XDocument.Parse(
+                "<rss version='2.0' xmlns:itunes='http://www.itunes.com/dtds/podcast-1.0.dtd'>" +
+                "<channel><title>Bench Radio</title><description><![CDATA[<p>Fresh <b>episodes</b></p>]]></description>" +
+                "<itunes:image href='https://cdn.example/show.jpg'/>" +
+                "<item><title>Episode One</title><description>Test episode</description>" +
+                "<enclosure url='https://cdn.example/one.mp3' length='12345' type='audio/mpeg'/>" +
+                "<itunes:duration>00:12:34</itunes:duration></item></channel></rss>");
+
+            var result = PodcastFeedService.ParseFeed(doc, "https://feeds.example/show.xml");
+            Assert(result.Title == "Bench Radio", "RSS title was not parsed.");
+            Assert(result.Episodes.Count == 1, "RSS episode count was incorrect.");
+            Assert(result.Episodes[0].AudioUrl == "https://cdn.example/one.mp3", "RSS enclosure was not parsed.");
+            Assert(result.Episodes[0].DurationSeconds == 754, "RSS duration was not parsed.");
+            Assert(result.Episodes[0].FileSizeBytes == 12345, "RSS enclosure length was not parsed.");
+            Assert(result.Episodes[0].ArtworkUrl == "https://cdn.example/show.jpg", "Show artwork fallback failed.");
+            Assert(result.Description.Contains("Fresh episodes"), "RSS description cleanup failed.");
+        }
+
+        private static void TestAtomFeed()
+        {
+            var doc = XDocument.Parse(
+                "<feed xmlns='http://www.w3.org/2005/Atom' xmlns:media='http://search.yahoo.com/mrss/'>" +
+                "<title>Atom Cast</title><subtitle>Atom description</subtitle>" +
+                "<entry><id>episode-1</id><title>Atom Episode</title>" +
+                "<link rel='enclosure' type='audio/mpeg' href='https://cdn.example/atom.mp3'/>" +
+                "<media:thumbnail url='https://cdn.example/atom.jpg'/></entry></feed>");
+
+            var result = PodcastFeedService.ParseFeed(doc, "https://feeds.example/atom.xml");
+            Assert(result.Title == "Atom Cast", "Atom title was not parsed.");
+            Assert(result.Episodes.Count == 1, "Atom episode was not parsed.");
+            Assert(result.Episodes[0].AudioUrl == "https://cdn.example/atom.mp3", "Atom enclosure was not parsed.");
+            Assert(result.Episodes[0].ArtworkUrl == "https://cdn.example/atom.jpg", "Atom episode artwork was not parsed.");
+        }
+
+        private static void TestUnsafeEnclosure()
+        {
+            var doc = XDocument.Parse(
+                "<rss><channel><title>Unsafe Test</title><item><title>Bad</title>" +
+                "<enclosure url='file:///C:/secret.mp3' type='audio/mpeg'/></item></channel></rss>");
+            var result = PodcastFeedService.ParseFeed(doc, "https://feeds.example/unsafe.xml");
+            Assert(result.Episodes.Count == 0, "A non-HTTP enclosure was accepted.");
+        }
+
+        private static void TestEpisodeLimit()
+        {
+            var channel = new XElement("channel", new XElement("title", "Large Feed"));
+            for (int i = 0; i < 503; i++)
+            {
+                channel.Add(new XElement("item",
+                    new XElement("title", "Episode " + i),
+                    new XElement("enclosure", new XAttribute("url", "https://cdn.example/" + i + ".mp3"))));
+            }
+
+            var result = PodcastFeedService.ParseFeed(new XDocument(new XElement("rss", channel)),
+                "https://feeds.example/large.xml");
+            Assert(result.Episodes.Count == 500, "Feed episode limit was not enforced.");
+        }
+
+        private static void TestUnsupportedRoot()
+        {
+            bool threw = false;
+            try
+            {
+                PodcastFeedService.ParseFeed(XDocument.Parse("<html><body>Not a feed</body></html>"),
+                    "https://feeds.example/not-a-feed.xml");
+            }
+            catch (System.IO.InvalidDataException) { threw = true; }
+            Assert(threw, "Unsupported feed root did not throw InvalidDataException.");
+        }
+
+        private static void TestTitleFallback()
+        {
+            var doc = XDocument.Parse("<rss><channel><item><title>Episode</title>" +
+                "<enclosure url='https://cdn.example/a.mp3'/></item></channel></rss>");
+            var result = PodcastFeedService.ParseFeed(doc, "https://feeds.example/path/feed.xml");
+            Assert(result.Title == "feeds.example", "Feed host fallback was not applied.");
+        }
+
+        private static void Assert(bool condition, string message)
+        {
+            if (!condition) throw new InvalidOperationException(message);
+        }
+    }
+}
