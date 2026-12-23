@@ -23,6 +23,8 @@ namespace WickedMusic.PodcastTests
             Run("Provider registry accepts and normalizes trusted providers", TestProviderRegistration);
             Run("Provider registry rejects invalid provider metadata", TestProviderValidation);
             Run("Provider registry snapshots are isolated", TestProviderSnapshot);
+            Run("Provider metadata is read once and remains stable", TestProviderMetadataStability);
+            Run("Provider adapter delegates search and cancellation", TestProviderSearchDelegation);
             Run("Provider registry supports concurrent registration", TestProviderConcurrency);
 
             Console.WriteLine();
@@ -199,6 +201,61 @@ namespace WickedMusic.PodcastTests
             Assert(WickedMusicProviderRegistry.GetSearchProviders().Any(p => p.Id == "snapshot.test"),
                 "Mutating a provider snapshot changed the registry.");
             WickedMusicProviderRegistry.Unregister("snapshot.test");
+        }
+
+        private static void TestProviderMetadataStability()
+        {
+            var provider = new ChangingMetadataSearchProvider();
+            Assert(WickedMusicProviderRegistry.Register(provider), "Provider with valid initial metadata was rejected.");
+            var registered = WickedMusicProviderRegistry.GetSearchProviders()
+                .SingleOrDefault(p => p.Id == "stable.metadata");
+            Assert(registered != null, "Provider was not registered with its initial ID.");
+            Assert(registered.DisplayName == "Stable Name", "Provider display name was not captured at registration.");
+            Assert(provider.IdReads == 1, "Provider ID getter was read more than once.");
+            Assert(provider.NameReads == 1, "Provider display-name getter was read more than once.");
+            Assert(WickedMusicProviderRegistry.Unregister("stable.metadata"), "Stable provider could not be removed.");
+        }
+
+        private static void TestProviderSearchDelegation()
+        {
+            var provider = new RecordingSearchProvider();
+            Assert(WickedMusicProviderRegistry.Register(provider), "Recording provider registration failed.");
+            var registered = WickedMusicProviderRegistry.GetSearchProviders()
+                .SingleOrDefault(p => p.Id == "recording.search");
+            Assert(registered != null, "Recording provider was missing from the registry.");
+            var cancellation = new System.Threading.CancellationTokenSource();
+            cancellation.Cancel();
+            var results = registered.Search("  test query  ", cancellation.Token);
+            Assert(provider.LastQuery == "  test query  ", "Provider adapter changed the search query.");
+            Assert(provider.LastToken == cancellation.Token, "Provider adapter did not forward cancellation.");
+            Assert(results != null && results.Count == 1, "Provider adapter did not return provider results.");
+            WickedMusicProviderRegistry.Unregister("recording.search");
+        }
+
+        private sealed class ChangingMetadataSearchProvider : IWickedMusicSearchProvider
+        {
+            public int IdReads { get; private set; }
+            public int NameReads { get; private set; }
+            public string Id { get { IdReads++; return IdReads == 1 ? " stable.metadata " : "changed.metadata"; } }
+            public string DisplayName { get { NameReads++; return NameReads == 1 ? " Stable Name " : "Changed Name"; } }
+            public System.Collections.Generic.IList<Track> Search(string query, System.Threading.CancellationToken token)
+            {
+                return new System.Collections.Generic.List<Track>();
+            }
+        }
+
+        private sealed class RecordingSearchProvider : IWickedMusicSearchProvider
+        {
+            public string Id { get { return "recording.search"; } }
+            public string DisplayName { get { return "Recording Search"; } }
+            public string LastQuery { get; private set; }
+            public System.Threading.CancellationToken LastToken { get; private set; }
+            public System.Collections.Generic.IList<Track> Search(string query, System.Threading.CancellationToken token)
+            {
+                LastQuery = query;
+                LastToken = token;
+                return new System.Collections.Generic.List<Track> { new Track() };
+            }
         }
 
         private static void TestProviderConcurrency()
