@@ -8292,7 +8292,8 @@ namespace Vesper
             pluginsStack.Children.Add(pluginStatus);
             var pluginList = new StackPanel { Margin = new Thickness(0, 0, 0, 10) };
             pluginsStack.Children.Add(pluginList);
-            Action refreshPluginList = () =>
+            Action refreshPluginList = null;
+            refreshPluginList = () =>
             {
                 pluginList.Children.Clear();
                 List<string> discovered = PluginCatalog.Discover();
