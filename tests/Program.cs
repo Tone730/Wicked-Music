@@ -169,8 +169,10 @@ namespace WickedMusic.PodcastTests
             Assert(WickedMusicProviderRegistry.Register(provider), "Valid provider was not registered.");
             Assert(!WickedMusicProviderRegistry.Register(new TestSearchProvider("TEST.REGISTRY", "Duplicate")),
                 "Provider IDs were not treated as case-insensitive.");
-            Assert(WickedMusicProviderRegistry.GetSearchProviders().Any(p => p.Id == "  test.registry  "),
-                "Registered provider was not retained.");
+            var registered = WickedMusicProviderRegistry.GetSearchProviders()
+                .SingleOrDefault(p => p.Id == "test.registry");
+            Assert(registered != null, "Registered provider ID was not normalized.");
+            Assert(registered.DisplayName == "Test Provider", "Registered provider display name was not normalized.");
             Assert(WickedMusicProviderRegistry.Unregister(" TEST.REGISTRY "), "Provider could not be unregistered.");
             Assert(!WickedMusicProviderRegistry.Unregister("test.registry"), "Unregister succeeded twice.");
         }
