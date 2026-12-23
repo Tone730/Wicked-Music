@@ -895,7 +895,14 @@ namespace Vesper
                     }
                 }
 
-                string errOut = ranked.Count > 0 ? null : (errs.Count > 0 ? errs[0] : null);
+                string errOut = null;
+                if (ranked.Count == 0)
+                {
+                    lock (poolLock)
+                    {
+                        if (errs.Count > 0) errOut = errs[0];
+                    }
+                }
                 onComplete(ranked, errOut);
             });
         }
