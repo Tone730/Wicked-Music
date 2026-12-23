@@ -30,6 +30,18 @@ namespace Vesper
             foreach (int year in years)
                 AddIfMissing(library, "smart-year-" + year, year + " Collection", "Tracks released in " + year, "year", year.ToString());
 
+            // AeroTunes-inspired era browsing: group a decade of releases into
+            // one live smart collection, without duplicating or moving any tracks.
+            var decades = sourceTracks.Where(t => t.Year > 0)
+                .Select(t => (t.Year / 10) * 10)
+                .Distinct()
+                .OrderByDescending(d => d);
+            foreach (int decade in decades)
+                AddIfMissing(library, "smart-decade-" + decade,
+                    decade + "s Collection",
+                    "Tracks released from " + decade + " through " + (decade + 9),
+                    "decade", decade.ToString());
+
             var albumArtists = sourceTracks
                 .Select(t => string.IsNullOrWhiteSpace(t.AlbumArtist) ? t.Artist : t.AlbumArtist)
                 .Where(a => !string.IsNullOrWhiteSpace(a))
@@ -136,6 +148,12 @@ namespace Vesper
                     int year = ParseInt(playlist.SmartRuleValue, 0);
                     return tracks.Where(t => t.Year == year && year > 0)
                         .OrderBy(t => t.AlbumArtist ?? t.Artist).ThenBy(t => t.Album).ThenBy(t => t.TrackNumber).ToList();
+                case "decade":
+                    int decade = ParseInt(playlist.SmartRuleValue, -1);
+                    return tracks.Where(t => decade >= 0 && decade <= 9990 &&
+                        t.Year >= decade && t.Year <= decade + 9)
+                        .OrderBy(t => t.Year).ThenBy(t => t.AlbumArtist ?? t.Artist)
+                        .ThenBy(t => t.Album).ThenBy(t => t.TrackNumber).ToList();
                 case "albumartist":
                     return tracks.Where(t => string.Equals(
                         (string.IsNullOrWhiteSpace(t.AlbumArtist) ? t.Artist : t.AlbumArtist) ?? string.Empty,
