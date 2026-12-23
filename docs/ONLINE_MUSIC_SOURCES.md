@@ -69,10 +69,10 @@ References: https://developers.soundcloud.com/docs/api/guide.html ; https://deve
 
 ### Spotify
 
-- Existing implementation: no native Spotify catalog or audio provider is currently registered in OnlineSearchService.
+- Existing implementation: no native Spotify catalog or audio provider is registered. Search recognizes HTTPS Spotify track, album, playlist, artist, show, and episode links and opens them in the user's browser.
 - Spotify Development Mode is intended for personal, non-commercial projects. The app owner needs Premium, a Development Mode app is limited to five authorized users, and Spotify says its platform cannot be used for commercial streaming integrations without approval.
 - The Web Playback SDK requires Spotify Premium. It streams Spotify content inside a browser player; it is not a free full-track source for Wicked Music.
-- Direction: support Spotify links as external service links and investigate authorized playlist/metadata import only after the user supplies approved Spotify app credentials. Do not extract Spotify audio, bypass Premium, scrape private endpoints, or represent metadata as playable audio. For a commercial/public release, obtain Spotify Business access and written approval before shipping Spotify integration.
+- Direction: external Spotify link opening is implemented. Investigate authorized metadata/playlist import only after the user supplies approved Spotify app credentials. Do not extract Spotify audio, bypass Premium, scrape private endpoints, or represent metadata as playable audio. For a commercial/public release, obtain Spotify Business access and written approval before shipping Spotify integration.
 
 References: https://developer.spotify.com/personal/documentation/web-api/concepts/access-tiers ; https://developer.spotify.com/personal/documentation/web-playback-sdk/tutorials/getting-started ; https://developer.spotify.com/blog/2026-02-06-update-on-developer-access-and-platform-security
 
