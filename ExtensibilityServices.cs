@@ -351,11 +351,17 @@ namespace Vesper
 
         public static bool Register(IWickedMusicSearchProvider provider)
         {
-            if (provider == null || string.IsNullOrWhiteSpace(provider.Id) ||
-                provider.Id.Length > 128 || string.IsNullOrWhiteSpace(provider.DisplayName) ||
-                provider.DisplayName.Length > 128) return false;
-
-            string id = provider.Id.Trim();
+            if (provider == null) return false;
+            string id;
+            string displayName;
+            try
+            {
+                id = provider.Id == null ? string.Empty : provider.Id.Trim();
+                displayName = provider.DisplayName == null ? string.Empty : provider.DisplayName.Trim();
+            }
+            catch { return false; }
+            if (string.IsNullOrWhiteSpace(id) || id.Length > 128 ||
+                string.IsNullOrWhiteSpace(displayName) || displayName.Length > 128) return false;
             lock (Gate)
             {
                 if (Providers.ContainsKey(id)) return false;
@@ -372,10 +378,7 @@ namespace Vesper
 
         public static IList<IWickedMusicSearchProvider> GetSearchProviders()
         {
-            lock (Gate)
-                return Providers.Values
-                    .OrderBy(p => p.DisplayName, StringComparer.OrdinalIgnoreCase)
-                    .ToList();
+            lock (Gate) return Providers.Values.ToList();
         }
     }
 
