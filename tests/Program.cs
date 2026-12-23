@@ -18,6 +18,8 @@ namespace WickedMusic.PodcastTests
             Run("Cap parsed feed at 500 episodes", TestEpisodeLimit);
             Run("Reject unsupported feed roots", TestUnsupportedRoot);
             Run("Fallback to feed host when title is absent", TestTitleFallback);
+            Run("Import only HTTP OPML feeds and deduplicate", TestOpmlImport);
+            Run("Reject DTD and external entity OPML", TestOpmlDtdRejection);
 
             Console.WriteLine();
             Console.WriteLine("Podcast parser tests: {0} passed, {1} failed.", _passed, _failed);
@@ -117,6 +119,43 @@ namespace WickedMusic.PodcastTests
                 "<enclosure url='https://cdn.example/a.mp3'/></item></channel></rss>");
             var result = PodcastFeedService.ParseFeed(doc, "https://feeds.example/path/feed.xml");
             Assert(result.Title == "feeds.example", "Feed host fallback was not applied.");
+        }
+
+
+        private static void TestOpmlImport()
+        {
+            string path = System.IO.Path.GetTempFileName();
+            try
+            {
+                System.IO.File.WriteAllText(path,
+                    "<opml version='2.0'><body>" +
+                    "<outline text='Good' xmlUrl='https://feeds.example/good.xml'/>" +
+                    "<outline title='Duplicate' xmlUrl='https://feeds.example/good.xml'/>" +
+                    "<outline text='Unsafe' xmlUrl='file:///C:/secret.xml'/>" +
+                    "<outline text='Missing' xmlUrl='javascript:alert(1)'/>" +
+                    "</body></opml>");
+                var feeds = PodcastFeedService.ImportOpml(path);
+                Assert(feeds.Count == 1, "OPML did not filter unsafe or duplicate feeds.");
+                Assert(feeds[0].FeedUrl == "https://feeds.example/good.xml", "OPML imported the wrong feed.");
+            }
+            finally { try { System.IO.File.Delete(path); } catch { } }
+        }
+
+        private static void TestOpmlDtdRejection()
+        {
+            string path = System.IO.Path.GetTempFileName();
+            try
+            {
+                System.IO.File.WriteAllText(path,
+                    "<!DOCTYPE opml [<!ENTITY x SYSTEM 'file:///C:/Windows/win.ini'>]>" +
+                    "<opml version='2.0'><body><outline text='&x;' xmlUrl='https://feeds.example/a.xml'/>" +
+                    "</body></opml>");
+                bool rejected = false;
+                try { PodcastFeedService.ImportOpml(path); }
+                catch (System.Xml.XmlException) { rejected = true; }
+                Assert(rejected, "OPML DTD/entity declaration was not rejected.");
+            }
+            finally { try { System.IO.File.Delete(path); } catch { } }
         }
 
         private static void Assert(bool condition, string message)
