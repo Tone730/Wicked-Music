@@ -100,7 +100,7 @@ internal static class Program
                 }
             };
 
-            string captureError = null;
+            string captureError = null!;
             int stopping = 0;
             recorder.RecordingStopped += (_, stopped) =>
             {
