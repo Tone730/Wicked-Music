@@ -9181,7 +9181,6 @@ namespace Vesper
 
         private void SyncSeekProgress(double ratio, int posSec, int durSec)
         {
-            {
                 double clamped = Math.Max(0, Math.Min(1, ratio));
                 if (_seekSlider != null) _seekSlider.Value = clamped;
                 if (_miniSeekSlider != null) _miniSeekSlider.Value = clamped;
@@ -9195,7 +9194,6 @@ namespace Vesper
                 {
                     TaskbarItemInfo.ProgressValue = clamped;
                 }
-            }
         }
 
         private void EnsureActiveTimers(bool active)
