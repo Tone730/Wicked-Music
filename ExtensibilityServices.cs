@@ -4,6 +4,8 @@ using System.IO;
 using System.Linq;
 using System.Net;
 using System.Reflection;
+using System.Security.Cryptography;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Web.Script.Serialization;
@@ -54,7 +56,38 @@ namespace Vesper
 
         private static void AddIfMissing(LibraryData library, string id, string name, string description, string rule, string value)
         {
-            if (library.Playlists.Any(p => p != null && string.Equals(p.Id, id, StringComparison.OrdinalIgnoreCase))) return;
+            var existing = library.Playlists.FirstOrDefault(p => p != null &&
+                string.Equals(p.Id, id, StringComparison.OrdinalIgnoreCase));
+            if (existing != null)
+            {
+                if (string.Equals(existing.SmartRule, rule, StringComparison.OrdinalIgnoreCase) &&
+                    string.Equals(existing.SmartRuleValue ?? string.Empty, value ?? string.Empty, StringComparison.OrdinalIgnoreCase))
+                    return;
+
+                // Different genres or artists can collapse to the same display slug
+                // (for example, "R&B" and "RB"). Preserve existing IDs and disambiguate
+                // only the newly generated system collection.
+                string identity = (rule ?? string.Empty) + "\0" + (value ?? string.Empty);
+                string suffix;
+                using (var sha = SHA256.Create())
+                {
+                    byte[] hash = sha.ComputeHash(Encoding.UTF8.GetBytes(identity));
+                    suffix = BitConverter.ToString(hash, 0, 5).Replace("-", string.Empty).ToLowerInvariant();
+                }
+
+                string baseId = id + "-" + suffix;
+                id = baseId;
+                int collision = 2;
+                while ((existing = library.Playlists.FirstOrDefault(p => p != null &&
+                    string.Equals(p.Id, id, StringComparison.OrdinalIgnoreCase))) != null)
+                {
+                    if (string.Equals(existing.SmartRule, rule, StringComparison.OrdinalIgnoreCase) &&
+                        string.Equals(existing.SmartRuleValue ?? string.Empty, value ?? string.Empty, StringComparison.OrdinalIgnoreCase))
+                        return;
+                    id = baseId + "-" + collision++;
+                }
+            }
+
             library.Playlists.Add(new Playlist
             {
                 Id = id,
