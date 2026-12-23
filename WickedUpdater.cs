@@ -98,11 +98,11 @@ namespace Vesper
                 throw new InvalidOperationException("The update checksum URL does not match the official Wicked Music release asset.");
 
             bool requiresElevation = false;
-            string writeProbe = Path.Combine(installDirectory, ".wicked-update-write-test");
+            // Use a unique CreateNew probe so an existing user file can never be truncated.
+            string writeProbe = Path.Combine(installDirectory, ".wicked-update-write-test-" + Guid.NewGuid().ToString("N"));
             try
             {
-                using (File.Create(writeProbe)) { }
-                File.Delete(writeProbe);
+                using (new FileStream(writeProbe, FileMode.CreateNew, FileAccess.Write, FileShare.None)) { }
             }
             catch (UnauthorizedAccessException)
             {
@@ -111,6 +111,10 @@ namespace Vesper
             catch (System.Security.SecurityException)
             {
                 requiresElevation = true;
+            }
+            finally
+            {
+                try { if (File.Exists(writeProbe)) File.Delete(writeProbe); } catch { }
             }
             string updateRoot = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WickedMusic", "Updates");
             Directory.CreateDirectory(updateRoot);
