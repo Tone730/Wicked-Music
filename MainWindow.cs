@@ -8342,6 +8342,37 @@ namespace Vesper
             openPluginFolder.Padding = new Thickness(10, 5, 10, 5);
             openPluginFolder.Margin = new Thickness(0, 0, 7, 6);
             pluginButtons.Children.Add(openPluginFolder);
+            var addPluginDll = CreateActionPill("Add Plugin DLL", false, (s, e) =>
+            {
+                var picker = new OpenFileDialog
+                {
+                    Title = "Add a Wicked Music plugin DLL",
+                    Filter = "Plugin assemblies (*.dll)|*.dll",
+                    CheckFileExists = true,
+                    Multiselect = false
+                };
+                if (picker.ShowDialog() != true) return;
+                try
+                {
+                    Directory.CreateDirectory(PluginCatalog.PluginDirectory);
+                    string destination = Path.Combine(PluginCatalog.PluginDirectory, Path.GetFileName(picker.FileName));
+                    if (File.Exists(destination))
+                    {
+                        ShowToast("A plugin with that filename already exists");
+                        return;
+                    }
+                    File.Copy(picker.FileName, destination, false);
+                    refreshPluginList();
+                    ShowToast("Plugin DLL added — not activated");
+                }
+                catch (Exception ex)
+                {
+                    ShowToast("Could not add plugin DLL: " + ex.Message);
+                }
+            });
+            addPluginDll.Padding = new Thickness(10, 5, 10, 5);
+            addPluginDll.Margin = new Thickness(0, 0, 7, 6);
+            pluginButtons.Children.Add(addPluginDll);
             pluginsStack.Children.Add(pluginButtons);
             pluginsStack.Children.Add(new TextBlock
             {
