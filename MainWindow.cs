@@ -103,7 +103,6 @@ namespace Vesper
         private RepeatMode _repeat = RepeatMode.Off;
         private int _lastVolumeBeforeMute = 80;
         private bool _isDraggingSeek;
-        private bool _isSyncingSeekUi;
         private bool _isSyncingVolumeUi;
         private bool _hasUserStartedPlayback;
         private int _listeningTickCount;
@@ -9182,8 +9181,6 @@ namespace Vesper
 
         private void SyncSeekProgress(double ratio, int posSec, int durSec)
         {
-            _isSyncingSeekUi = true;
-            try
             {
                 double clamped = Math.Max(0, Math.Min(1, ratio));
                 if (_seekSlider != null) _seekSlider.Value = clamped;
@@ -9198,10 +9195,6 @@ namespace Vesper
                 {
                     TaskbarItemInfo.ProgressValue = clamped;
                 }
-            }
-            finally
-            {
-                _isSyncingSeekUi = false;
             }
         }
 
