@@ -8260,6 +8260,99 @@ namespace Vesper
             });
             rightCol.Children.Add(discordCard);
 
+            // Plugin manager v1: discover installed extensions without executing
+            // arbitrary assemblies. Loading remains disabled until a reviewed,
+            // user-consented lifecycle and permission model is implemented.
+            var pluginsCard = CreateSettingsCard("Plugin Library & Extensions");
+            var pluginsStack = (StackPanel)pluginsCard.Child;
+            pluginsStack.Children.Add(new TextBlock
+            {
+                Text = "Manage the local extension folder. Wicked Music can safely list plugin DLLs here, but discovery never executes them. Treat third-party DLLs as full-trust Windows code.",
+                FontSize = 11.5,
+                Foreground = WpfTheme.TextSecondaryBrush,
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(0, 0, 0, 10)
+            });
+            var pluginFolderLabel = new TextBlock
+            {
+                Text = PluginCatalog.PluginDirectory,
+                FontFamily = WpfTheme.MonoFont,
+                FontSize = 10,
+                Foreground = WpfTheme.TextMutedBrush,
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(0, 0, 0, 8)
+            };
+            pluginsStack.Children.Add(pluginFolderLabel);
+            var pluginStatus = new TextBlock
+            {
+                FontSize = 10.5,
+                Foreground = WpfTheme.TextSecondaryBrush,
+                Margin = new Thickness(0, 0, 0, 6)
+            };
+            pluginsStack.Children.Add(pluginStatus);
+            var pluginList = new StackPanel { Margin = new Thickness(0, 0, 0, 10) };
+            pluginsStack.Children.Add(pluginList);
+            Action refreshPluginList = () =>
+            {
+                pluginList.Children.Clear();
+                List<string> discovered = PluginCatalog.Discover();
+                pluginStatus.Text = discovered.Count == 0
+                    ? "No plugin DLLs found. The folder is ready for reviewed extensions."
+                    : string.Format("{0} plugin DLL{1} discovered — not loaded.",
+                        discovered.Count, discovered.Count == 1 ? "" : "s");
+                foreach (string pluginPath in discovered)
+                {
+                    pluginList.Children.Add(new TextBlock
+                    {
+                        Text = "•  " + Path.GetFileName(pluginPath),
+                        FontFamily = WpfTheme.MonoFont,
+                        FontSize = 10.5,
+                        Foreground = WpfTheme.TextPrimaryBrush,
+                        TextWrapping = TextWrapping.Wrap,
+                        Margin = new Thickness(0, 2, 0, 2)
+                    });
+                }
+            };
+            refreshPluginList();
+            var pluginButtons = new WrapPanel { Margin = new Thickness(0, 0, 0, 4) };
+            var refreshPlugins = CreateActionPill("Refresh Library", true, (s, e) =>
+            {
+                refreshPluginList();
+                ShowToast("Plugin library refreshed");
+            });
+            refreshPlugins.Padding = new Thickness(10, 5, 10, 5);
+            refreshPlugins.Margin = new Thickness(0, 0, 7, 6);
+            pluginButtons.Children.Add(refreshPlugins);
+            var openPluginFolder = CreateActionPill("Open Plugin Folder", false, (s, e) =>
+            {
+                try
+                {
+                    Directory.CreateDirectory(PluginCatalog.PluginDirectory);
+                    Process.Start(new ProcessStartInfo
+                    {
+                        FileName = PluginCatalog.PluginDirectory,
+                        UseShellExecute = true
+                    });
+                }
+                catch (Exception ex)
+                {
+                    ShowToast("Could not open plugin folder: " + ex.Message);
+                }
+            });
+            openPluginFolder.Padding = new Thickness(10, 5, 10, 5);
+            openPluginFolder.Margin = new Thickness(0, 0, 7, 6);
+            pluginButtons.Children.Add(openPluginFolder);
+            pluginsStack.Children.Add(pluginButtons);
+            pluginsStack.Children.Add(new TextBlock
+            {
+                Text = "Safe mode: DLLs are listed only. Installing a file does not activate it, and untrusted extensions should never be loaded.",
+                FontSize = 10.5,
+                Foreground = WpfTheme.TextMutedBrush,
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(0, 3, 0, 0)
+            });
+            rightCol.Children.Add(pluginsCard);
+
             var creditsCard = CreateSettingsCard("Credits & Support");
             var creditsStack = (StackPanel)creditsCard.Child;
             creditsStack.Children.Add(new TextBlock
