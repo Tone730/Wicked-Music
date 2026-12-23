@@ -4588,6 +4588,18 @@ namespace Vesper
                     MaxWidth = 118,
                     TextTrimming = TextTrimming.CharacterEllipsis
                 };
+                if (!string.IsNullOrWhiteSpace(track.AttributionUrl))
+                {
+                    sourceTxt.Cursor = Cursors.Hand;
+                    sourceTxt.ToolTip = string.Format("{0} — {1} — Provided by Jamendo. Click to view the track and its license.",
+                        track.Artist, track.Title);
+                    sourceTxt.MouseLeftButtonUp += (sender, args) =>
+                    {
+                        try { Process.Start(new ProcessStartInfo(track.AttributionUrl) { UseShellExecute = true }); }
+                        catch { ShowToast("Could not open the Jamendo attribution page"); }
+                        args.Handled = true;
+                    };
+                }
                 Grid.SetColumn(sourceTxt, 2);
                 g.Children.Add(sourceTxt);
 
