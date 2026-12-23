@@ -20,6 +20,8 @@ namespace WickedMusic.PodcastTests
             Run("Fallback to feed host when title is absent", TestTitleFallback);
             Run("Import only HTTP OPML feeds and deduplicate", TestOpmlImport);
             Run("Reject DTD and external entity OPML", TestOpmlDtdRejection);
+            Run("Import nested OPML folders", TestNestedOpmlImport);
+            Run("Export OPML safely and round-trip subscriptions", TestOpmlExportRoundTrip);
             Run("Provider registry accepts and normalizes trusted providers", TestProviderRegistration);
             Run("Provider registry rejects invalid provider metadata", TestProviderValidation);
             Run("Provider registry snapshots are isolated", TestProviderSnapshot);
@@ -144,6 +146,41 @@ namespace WickedMusic.PodcastTests
                 var feeds = PodcastFeedService.ImportOpml(path);
                 Assert(feeds.Count == 1, "OPML did not filter unsafe or duplicate feeds.");
                 Assert(feeds[0].FeedUrl == "https://feeds.example/good.xml", "OPML imported the wrong feed.");
+            }
+            finally { try { System.IO.File.Delete(path); } catch { } }
+        }
+
+        private static void TestNestedOpmlImport()
+        {
+            string path = System.IO.Path.GetTempFileName();
+            try
+            {
+                System.IO.File.WriteAllText(path,
+                    "<opml version='2.0'><body><outline text='Network Shows'>" +
+                    "<outline text='Nested Show' xmlUrl='https://feeds.example/nested.xml'/>" +
+                    "</outline></body></opml>");
+                var feeds = PodcastFeedService.ImportOpml(path);
+                Assert(feeds.Count == 1, "A feed nested inside an OPML folder was not imported.");
+                Assert(feeds[0].Title == "Nested Show", "The nested feed title was not retained.");
+                Assert(feeds[0].FeedUrl == "https://feeds.example/nested.xml", "The nested feed URL was not retained.");
+            }
+            finally { try { System.IO.File.Delete(path); } catch { } }
+        }
+
+        private static void TestOpmlExportRoundTrip()
+        {
+            string path = System.IO.Path.GetTempFileName();
+            try
+            {
+                PodcastFeedService.ExportOpml(path, new[]
+                {
+                    new PodcastSubscription { Title = "News & Notes", FeedUrl = "https://feeds.example/news.xml" },
+                    new PodcastSubscription { Title = "Unsafe", FeedUrl = "file:///C:/secret.xml" }
+                });
+                var feeds = PodcastFeedService.ImportOpml(path);
+                Assert(feeds.Count == 1, "OPML export included an unsafe feed or lost the valid feed.");
+                Assert(feeds[0].Title == "News & Notes", "OPML export did not preserve XML-escaped title text.");
+                Assert(feeds[0].FeedUrl == "https://feeds.example/news.xml", "OPML export changed the feed URL.");
             }
             finally { try { System.IO.File.Delete(path); } catch { } }
         }
