@@ -91,6 +91,7 @@ namespace Vesper
         private static readonly string Root = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Vesper", "Podcasts");
         private static readonly string LibraryPath = Path.Combine(Root, "podcasts.json");
+        private static readonly object LibrarySaveLock = new object();
         private const int MaxFeedBytes = 5 * 1024 * 1024;
         private const int MaxEpisodesPerFeed = 500;
 
@@ -149,17 +150,32 @@ namespace Vesper
 
         public static void Save(IEnumerable<PodcastSubscription> subscriptions)
         {
-            Directory.CreateDirectory(Root);
-            string temp = LibraryPath + ".tmp";
-            var data = new PodcastLibraryData
+            lock (LibrarySaveLock)
             {
-                Subscriptions = (subscriptions ?? Enumerable.Empty<PodcastSubscription>())
-                    .Where(x => x != null && IsHttpUrl(x.FeedUrl)).ToList()
-            };
-            using (var stream = File.Create(temp))
-                new DataContractJsonSerializer(typeof(PodcastLibraryData)).WriteObject(stream, data);
-            if (File.Exists(LibraryPath)) File.Replace(temp, LibraryPath, null);
-            else File.Move(temp, LibraryPath);
+                Directory.CreateDirectory(Root);
+                string temp = LibraryPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
+                var data = new PodcastLibraryData
+                {
+                    Subscriptions = (subscriptions ?? Enumerable.Empty<PodcastSubscription>())
+                        .Where(x => x != null && IsHttpUrl(x.FeedUrl)).ToList()
+                };
+
+                try
+                {
+                    using (var stream = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                    {
+                        new DataContractJsonSerializer(typeof(PodcastLibraryData)).WriteObject(stream, data);
+                        stream.Flush(true);
+                    }
+
+                    if (File.Exists(LibraryPath)) File.Replace(temp, LibraryPath, null);
+                    else File.Move(temp, LibraryPath);
+                }
+                finally
+                {
+                    try { if (File.Exists(temp)) File.Delete(temp); } catch { }
+                }
+            }
         }
 
         public static PodcastSubscription Refresh(string feedUrl)
