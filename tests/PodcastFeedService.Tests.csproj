@@ -21,6 +21,10 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="Program.cs" />
+    <Compile Include="ProviderExtensionTestTrack.cs" />
+    <Compile Include="..\\ProviderExtensions.cs">
+      <Link>ProviderExtensions.cs</Link>
+    </Compile>
     <Compile Include="..\PodcastFeedService.cs">
       <Link>PodcastFeedService.cs</Link>
     </Compile>
