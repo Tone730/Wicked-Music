@@ -20,6 +20,10 @@ namespace WickedMusic.PodcastTests
             Run("Fallback to feed host when title is absent", TestTitleFallback);
             Run("Import only HTTP OPML feeds and deduplicate", TestOpmlImport);
             Run("Reject DTD and external entity OPML", TestOpmlDtdRejection);
+            Run("Provider registry accepts and normalizes trusted providers", TestProviderRegistration);
+            Run("Provider registry rejects invalid provider metadata", TestProviderValidation);
+            Run("Provider registry snapshots are isolated", TestProviderSnapshot);
+            Run("Provider registry supports concurrent registration", TestProviderConcurrency);
 
             Console.WriteLine();
             Console.WriteLine("Podcast parser tests: {0} passed, {1} failed.", _passed, _failed);
@@ -156,6 +160,80 @@ namespace WickedMusic.PodcastTests
                 Assert(rejected, "OPML DTD/entity declaration was not rejected.");
             }
             finally { try { System.IO.File.Delete(path); } catch { } }
+        }
+
+
+        private static void TestProviderRegistration()
+        {
+            var provider = new TestSearchProvider("  test.registry  ", " Test Provider ");
+            Assert(WickedMusicProviderRegistry.Register(provider), "Valid provider was not registered.");
+            Assert(!WickedMusicProviderRegistry.Register(new TestSearchProvider("TEST.REGISTRY", "Duplicate")),
+                "Provider IDs were not treated as case-insensitive.");
+            Assert(WickedMusicProviderRegistry.GetSearchProviders().Any(p => p.Id == "  test.registry  "),
+                "Registered provider was not retained.");
+            Assert(WickedMusicProviderRegistry.Unregister(" TEST.REGISTRY "), "Provider could not be unregistered.");
+            Assert(!WickedMusicProviderRegistry.Unregister("test.registry"), "Unregister succeeded twice.");
+        }
+
+        private static void TestProviderValidation()
+        {
+            Assert(!WickedMusicProviderRegistry.Register(null), "Null provider was accepted.");
+            Assert(!WickedMusicProviderRegistry.Register(new TestSearchProvider(" ", "Name")),
+                "Blank provider ID was accepted.");
+            Assert(!WickedMusicProviderRegistry.Register(new TestSearchProvider("id", " ")),
+                "Blank display name was accepted.");
+            Assert(!WickedMusicProviderRegistry.Register(new TestSearchProvider(new string('x', 129), "Name")),
+                "Overlong provider ID was accepted.");
+            Assert(!WickedMusicProviderRegistry.Register(new ThrowingSearchProvider()),
+                "Provider with throwing metadata getters was accepted.");
+        }
+
+        private static void TestProviderSnapshot()
+        {
+            var provider = new TestSearchProvider("snapshot.test", "Snapshot");
+            Assert(WickedMusicProviderRegistry.Register(provider), "Snapshot provider registration failed.");
+            var snapshot = WickedMusicProviderRegistry.GetSearchProviders();
+            snapshot.Clear();
+            Assert(WickedMusicProviderRegistry.GetSearchProviders().Any(p => p.Id == "snapshot.test"),
+                "Mutating a provider snapshot changed the registry.");
+            WickedMusicProviderRegistry.Unregister("snapshot.test");
+        }
+
+        private static void TestProviderConcurrency()
+        {
+            var accepted = 0;
+            System.Threading.Tasks.Parallel.For(0, 32, i =>
+            {
+                if (WickedMusicProviderRegistry.Register(
+                    new TestSearchProvider("parallel." + i, "Parallel " + i)))
+                    System.Threading.Interlocked.Increment(ref accepted);
+            });
+            Assert(accepted == 32, "Concurrent registrations were lost.");
+            var snapshot = WickedMusicProviderRegistry.GetSearchProviders();
+            Assert(snapshot.Count(p => p.Id.StartsWith("parallel.", StringComparison.Ordinal)) == 32,
+                "Concurrent registry snapshot was incomplete.");
+            for (int i = 0; i < 32; i++) WickedMusicProviderRegistry.Unregister("parallel." + i);
+        }
+
+        private sealed class TestSearchProvider : IWickedMusicSearchProvider
+        {
+            public TestSearchProvider(string id, string name) { Id = id; DisplayName = name; }
+            public string Id { get; private set; }
+            public string DisplayName { get; private set; }
+            public System.Collections.Generic.IList<Track> Search(string query, System.Threading.CancellationToken token)
+            {
+                return new System.Collections.Generic.List<Track>();
+            }
+        }
+
+        private sealed class ThrowingSearchProvider : IWickedMusicSearchProvider
+        {
+            public string Id { get { throw new InvalidOperationException("bad ID"); } }
+            public string DisplayName { get { return "Throwing"; } }
+            public System.Collections.Generic.IList<Track> Search(string query, System.Threading.CancellationToken token)
+            {
+                return new System.Collections.Generic.List<Track>();
+            }
         }
 
         private static void Assert(bool condition, string message)
