@@ -53,7 +53,8 @@ namespace Vesper
             {
                 _volume = Math.Max(0, Math.Min(100, value));
                 double norm = _volume / 100.0;
-                _player.Volume = norm <= 0.001 ? 0.0 : Math.Min(1.0, Math.Pow(norm, 1.35));
+                if (_player != null)
+                    _player.Volume = norm <= 0.001 ? 0.0 : Math.Min(1.0, Math.Pow(norm, 1.35));
             }
         }
 
@@ -472,12 +473,16 @@ namespace Vesper
             _isPlaying = false;
             _isLoading = false;
             _loadingTrackId = null;
-            try
+            // Detach the old player before stopping it. MediaPlayer can raise
+            // MediaEnded/MediaFailed synchronously while Stop/Close is running;
+            // those events must not advance or fail the newly selected queue item.
+            MediaPlayer closingPlayer = _player;
+            _player = null;
+            if (closingPlayer != null)
             {
-                _player.Stop();
-                _player.Close();
+                try { closingPlayer.Stop(); } catch { }
+                try { closingPlayer.Close(); } catch { }
             }
-            catch { }
         }
 
         public void Dispose()
