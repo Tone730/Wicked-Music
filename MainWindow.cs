@@ -8304,7 +8304,7 @@ namespace Vesper
                 {
                     pluginList.Children.Add(new TextBlock
                     {
-                        Text = "•  " + Path.GetFileName(pluginPath),
+                        Text = "•  " + System.IO.Path.GetFileName(pluginPath),
                         FontFamily = WpfTheme.MonoFont,
                         FontSize = 10.5,
                         Foreground = WpfTheme.TextPrimaryBrush,
