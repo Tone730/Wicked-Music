@@ -5,6 +5,22 @@ using System.Threading;
 
 namespace Vesper
 {
+    /// <summary>Stable extension contracts for future optional Wicked Music plugins.</summary>
+    public interface IWickedMusicPlugin
+    {
+        string Id { get; }
+        string Name { get; }
+        string Version { get; }
+        void Initialize(IWickedMusicPluginHost host);
+        void Shutdown();
+    }
+
+    public interface IWickedMusicPluginHost
+    {
+        string DataDirectory { get; }
+        void RegisterFeature(string id, string displayName, Action openAction);
+    }
+
     /// <summary>
     /// Optional provider contract for trusted extensions. Search runs on a worker thread;
     /// implementations must honor cancellation and return only playable or clearly
