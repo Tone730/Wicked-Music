@@ -37,6 +37,12 @@ jobs:
       - name: Build Wicked Music
         shell: pwsh
         run: msbuild WickedMusic.csproj /m /p:Configuration=Release /p:Platform=x64
+      - name: Build podcast parser regression tests
+        shell: pwsh
+        run: msbuild tests/PodcastFeedService.Tests.csproj /p:Configuration=Release /p:Platform=AnyCPU
+      - name: Run podcast parser regression tests
+        shell: pwsh
+        run: '& "tests/bin/Release/PodcastFeedService.Tests.exe"'
       - name: Publish per-process capture helper (self-contained)
         shell: pwsh
         run: dotnet publish VoiceCaptureHost/VoiceCaptureHost.csproj -c Release -r win-x64 --self-contained true -o bin/Release/VoiceCaptureHost
