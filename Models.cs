@@ -1295,7 +1295,14 @@ namespace Vesper
                 {
                     foreach (var item in parsed.Data)
                     {
-                        if (string.IsNullOrEmpty(item.Title) || item.Duration <= 0) continue;
+                        // Deezer is preview-only here. Do not surface catalog-only entries
+                        // as playable tracks when the provider omits its preview URL.
+                        Uri previewUri;
+                        if (string.IsNullOrWhiteSpace(item.Title) || item.Duration <= 0 ||
+                            !Uri.TryCreate(item.Preview, UriKind.Absolute, out previewUri) ||
+                            (previewUri.Scheme != Uri.UriSchemeHttp && previewUri.Scheme != Uri.UriSchemeHttps))
+                            continue;
+
                         string artist = item.Artist != null && !string.IsNullOrEmpty(item.Artist.Name) ? item.Artist.Name : "Artist";
                         string art = item.Album != null ? (item.Album.CoverXl ?? item.Album.CoverBig ?? "") : "";
                         tracks.Add(new Track
@@ -1304,8 +1311,8 @@ namespace Vesper
                             Title = item.Title,
                             Artist = artist,
                             Album = item.Album != null && !string.IsNullOrEmpty(item.Album.Title) ? item.Album.Title : "Wicked Music",
-                            DurationSeconds = !string.IsNullOrEmpty(item.Preview) ? Math.Min(30, item.Duration) : item.Duration,
-                            PreviewUrl = item.Preview,
+                            DurationSeconds = Math.Min(30, item.Duration),
+                            PreviewUrl = previewUri.AbsoluteUri,
                             SourceProvider = "Deezer",
                             PlayCount = item.Rank > 0 ? item.Rank * 100 : 10000,
                             ArtworkUrl = art,
