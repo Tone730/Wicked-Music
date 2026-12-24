@@ -94,6 +94,8 @@ namespace Vesper
         private static readonly object LibrarySaveLock = new object();
         private const int MaxFeedBytes = 5 * 1024 * 1024;
         private const int MaxEpisodesPerFeed = 500;
+        private const int MaxOpmlOutlines = 10000;
+        private const int MaxOpmlSubscriptions = 5000;
 
 
         public static List<PodcastDiscoveryResult> SearchDirectory(string query)
@@ -340,14 +342,15 @@ namespace Vesper
             XDocument doc;
             using (var reader = XmlReader.Create(path, settings)) doc = XDocument.Load(reader);
             var imported = new List<PodcastSubscription>();
-            foreach (var outline in doc.Descendants().Where(x => x.Name.LocalName == "outline"))
+            foreach (var outline in doc.Descendants().Where(x => x.Name.LocalName == "outline").Take(MaxOpmlOutlines))
             {
                 string url = SafeUrl((string)outline.Attribute("xmlUrl"));
                 if (url == null) continue;
                 string title = Clean((string)outline.Attribute("title") ?? (string)outline.Attribute("text"), 300);
                 imported.Add(new PodcastSubscription { FeedUrl = url, Title = string.IsNullOrWhiteSpace(title) ? new Uri(url).Host : title });
             }
-            return imported.GroupBy(x => x.FeedUrl, StringComparer.OrdinalIgnoreCase).Select(x => x.First()).ToList();
+            return imported.GroupBy(x => x.FeedUrl, StringComparer.OrdinalIgnoreCase)
+                .Select(x => x.First()).Take(MaxOpmlSubscriptions).ToList();
         }
 
         public static void ExportOpml(string path, IEnumerable<PodcastSubscription> subscriptions)
