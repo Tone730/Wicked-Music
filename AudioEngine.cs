@@ -399,15 +399,28 @@ namespace Vesper
 
         public void TogglePlayPause()
         {
-            if (_isPlaying)
+            // StopAndClose deliberately detaches the player. A late UI toggle
+            // during shutdown or between tracks must not dereference that null player.
+            MediaPlayer player = _player;
+            if (player == null) return;
+
+            try
             {
-                _player.Pause();
-                _isPlaying = false;
+                if (_isPlaying)
+                {
+                    player.Pause();
+                    _isPlaying = false;
+                }
+                else
+                {
+                    player.Play();
+                    _isPlaying = true;
+                }
             }
-            else
+            catch
             {
-                _player.Play();
-                _isPlaying = true;
+                // Keep the public playback state conservative if WPF rejects the command.
+                _isPlaying = false;
             }
         }
 
