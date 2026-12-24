@@ -78,7 +78,7 @@ References: https://developer.spotify.com/personal/documentation/web-api/concept
 
 ### Deezer
 
-- Existing implementation: public Deezer catalog search and 30-second preview URLs only; no full-track playback.
+- Existing implementation: public Deezer catalog search; Wicked Music now returns only entries with a valid HTTP(S) preview URL and caps playback duration at 30 seconds. Catalog-only entries without a playable preview are omitted; no full-track playback.
 - Important upcoming change: Deezer's community team announced on December 19, 2026 that developers.deezer.com will close and unauthenticated public API access will be discontinued in January 2027. This threatens the current search integration; the normal Deezer listener service is not shutting down.
 - Direction: treat current Deezer search as temporary/at-risk. Keep provider errors isolated, and disable the endpoint when shutdown takes effect unless Deezer provides a supported partner route. Do not replace it with undocumented endpoints or scrape private APIs.
 
