@@ -1588,7 +1588,11 @@ namespace Vesper
                             Album = string.IsNullOrEmpty(item.Genre) ? "Audius" : item.Genre,
                             DurationSeconds = item.Duration,
                             PlayCount = item.PlayCount,
-                            PreviewUrl = string.Format("https://api.audius.co/v1/tracks/{0}/stream?app_name=WickedMusic", item.Id),
+                            // Audius exposes a full-track stream endpoint, not a short preview.
+                            // Keep it on the direct-stream path to avoid preview/cache semantics.
+                            SourceUrl = string.Format("https://api.audius.co/v1/tracks/{0}/stream?app_name=WickedMusic", Uri.EscapeDataString(item.Id)),
+                            SourceProvider = "Audius",
+                            IsDirectStream = true,
                             ArtworkUrl = art,
                             IsOnline = true
                         });
