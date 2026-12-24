@@ -22,6 +22,7 @@ namespace WickedMusic.PodcastTests
             Run("Reject DTD and external entity OPML", TestOpmlDtdRejection);
             Run("Import nested OPML folders", TestNestedOpmlImport);
             Run("Bound oversized OPML imports", TestOpmlImportLimits);
+            Run("Bound OPML outline scanning", TestOpmlOutlineLimit);
             Run("Export OPML safely and round-trip subscriptions", TestOpmlExportRoundTrip);
             Run("Provider registry accepts and normalizes trusted providers", TestProviderRegistration);
             Run("Provider registry rejects invalid provider metadata", TestProviderValidation);
@@ -186,6 +187,24 @@ namespace WickedMusic.PodcastTests
                 Assert(feeds.Count == 5000, "OPML import did not enforce its 5,000-subscription limit.");
                 Assert(feeds[0].FeedUrl == "https://feeds.example/0.xml", "OPML import changed the first subscription.");
                 Assert(feeds[4999].FeedUrl == "https://feeds.example/4999.xml", "OPML import did not preserve the capped final subscription.");
+            }
+            finally { try { System.IO.File.Delete(path); } catch { } }
+        }
+
+        private static void TestOpmlOutlineLimit()
+        {
+            string path = System.IO.Path.GetTempFileName();
+            try
+            {
+                var xml = new System.Text.StringBuilder();
+                xml.Append("<opml version='2.0'><body>");
+                for (int i = 0; i < 10000; i++)
+                    xml.Append("<outline text='Folder ").Append(i).Append("'/>");
+                xml.Append("<outline text='Beyond limit' xmlUrl='https://feeds.example/beyond-limit.xml'/>");
+                xml.Append("</body></opml>");
+                System.IO.File.WriteAllText(path, xml.ToString());
+                var feeds = PodcastFeedService.ImportOpml(path);
+                Assert(feeds.Count == 0, "OPML import scanned beyond its 10,000-outline limit.");
             }
             finally { try { System.IO.File.Delete(path); } catch { } }
         }
