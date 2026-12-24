@@ -63,8 +63,15 @@ namespace Vesper
             get { return _speedRatio; }
             set
             {
+                // Ignore non-finite input before clamping; NaN otherwise bypasses
+                // the bounds and can leave MediaPlayer with an invalid speed ratio.
+                if (double.IsNaN(value) || double.IsInfinity(value)) value = 1.0;
                 _speedRatio = Math.Max(0.5, Math.Min(2.0, value));
-                try { _player.SpeedRatio = _speedRatio; } catch { }
+                try
+                {
+                    if (_player != null) _player.SpeedRatio = _speedRatio;
+                }
+                catch { }
             }
         }
 
@@ -208,7 +215,8 @@ namespace Vesper
             CreatePlayer();
             int gen = Interlocked.Increment(ref _loadGeneration);
             _activeStemMode = stemMode;
-            _pendingSeekSeconds = Math.Max(0, resumeSeconds);
+            _pendingSeekSeconds = (double.IsNaN(resumeSeconds) || double.IsInfinity(resumeSeconds))
+                ? 0 : Math.Max(0, resumeSeconds);
             if (track == null) return;
             _isLoading = true;
             _loadingTrackId = track.Id;
@@ -426,6 +434,9 @@ namespace Vesper
 
         public void SeekToSeconds(double seconds)
         {
+            // A detached player has nothing to seek. Reject NaN/infinity before
+            // storing a pending seek that could otherwise poison the next load.
+            if (_player == null || double.IsNaN(seconds) || double.IsInfinity(seconds)) return;
             try
             {
                 double clamped = Math.Max(0, seconds);
@@ -450,6 +461,7 @@ namespace Vesper
 
         public double GetPositionSeconds()
         {
+            if (_player == null) return 0;
             try
             {
                 double raw = _player.Position.TotalSeconds;
@@ -469,6 +481,7 @@ namespace Vesper
 
         public double GetDurationSeconds()
         {
+            if (_player == null) return 0;
             try
             {
                 if (_player.NaturalDuration.HasTimeSpan)
