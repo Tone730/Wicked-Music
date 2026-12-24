@@ -23,6 +23,7 @@ namespace WickedMusic.PodcastTests
             Run("Import nested OPML folders", TestNestedOpmlImport);
             Run("Bound oversized OPML imports", TestOpmlImportLimits);
             Run("Bound OPML outline scanning", TestOpmlOutlineLimit);
+            Run("Reject oversized OPML documents", TestOpmlDocumentSizeLimit);
             Run("Export OPML safely and round-trip subscriptions", TestOpmlExportRoundTrip);
             Run("Provider registry accepts and normalizes trusted providers", TestProviderRegistration);
             Run("Provider registry rejects invalid provider metadata", TestProviderValidation);
@@ -205,6 +206,25 @@ namespace WickedMusic.PodcastTests
                 System.IO.File.WriteAllText(path, xml.ToString());
                 var feeds = PodcastFeedService.ImportOpml(path);
                 Assert(feeds.Count == 0, "OPML import scanned beyond its 10,000-outline limit.");
+            }
+            finally { try { System.IO.File.Delete(path); } catch { } }
+        }
+
+
+        private static void TestOpmlDocumentSizeLimit()
+        {
+            string path = System.IO.Path.GetTempFileName();
+            try
+            {
+                // ImportOpml caps XML characters before materializing the document.
+                string oversized = "<opml version='2.0'><body><outline text='" +
+                    new string('x', 5 * 1024 * 1024) +
+                    "' xmlUrl='https://feeds.example/oversized.xml'/></body></opml>";
+                System.IO.File.WriteAllText(path, oversized);
+                bool rejected = false;
+                try { PodcastFeedService.ImportOpml(path); }
+                catch (System.Xml.XmlException) { rejected = true; }
+                Assert(rejected, "OPML import accepted a document beyond its XML character limit.");
             }
             finally { try { System.IO.File.Delete(path); } catch { } }
         }
