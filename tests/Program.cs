@@ -21,6 +21,7 @@ namespace WickedMusic.PodcastTests
             Run("Import only HTTP OPML feeds and deduplicate", TestOpmlImport);
             Run("Reject DTD and external entity OPML", TestOpmlDtdRejection);
             Run("Import nested OPML folders", TestNestedOpmlImport);
+            Run("Bound oversized OPML imports", TestOpmlImportLimits);
             Run("Export OPML safely and round-trip subscriptions", TestOpmlExportRoundTrip);
             Run("Provider registry accepts and normalizes trusted providers", TestProviderRegistration);
             Run("Provider registry rejects invalid provider metadata", TestProviderValidation);
@@ -163,6 +164,28 @@ namespace WickedMusic.PodcastTests
                 Assert(feeds.Count == 1, "A feed nested inside an OPML folder was not imported.");
                 Assert(feeds[0].Title == "Nested Show", "The nested feed title was not retained.");
                 Assert(feeds[0].FeedUrl == "https://feeds.example/nested.xml", "The nested feed URL was not retained.");
+            }
+            finally { try { System.IO.File.Delete(path); } catch { } }
+        }
+
+        private static void TestOpmlImportLimits()
+        {
+            string path = System.IO.Path.GetTempFileName();
+            try
+            {
+                var xml = new System.Text.StringBuilder();
+                xml.Append("<opml version='2.0'><body>");
+                for (int i = 0; i < 5100; i++)
+                {
+                    xml.Append("<outline text='Show ").Append(i)
+                        .Append("' xmlUrl='https://feeds.example/").Append(i).Append(".xml'/>");
+                }
+                xml.Append("</body></opml>");
+                System.IO.File.WriteAllText(path, xml.ToString());
+                var feeds = PodcastFeedService.ImportOpml(path);
+                Assert(feeds.Count == 5000, "OPML import did not enforce its 5,000-subscription limit.");
+                Assert(feeds[0].FeedUrl == "https://feeds.example/0.xml", "OPML import changed the first subscription.");
+                Assert(feeds[4999].FeedUrl == "https://feeds.example/4999.xml", "OPML import did not preserve the capped final subscription.");
             }
             finally { try { System.IO.File.Delete(path); } catch { } }
         }
