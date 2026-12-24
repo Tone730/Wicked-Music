@@ -338,17 +338,39 @@ namespace Vesper
 
         public static List<PodcastSubscription> ImportOpml(string path)
         {
-            var settings = new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null, MaxCharactersInDocument = MaxFeedBytes };
-            XDocument doc;
-            using (var reader = XmlReader.Create(path, settings)) doc = XDocument.Load(reader);
-            var imported = new List<PodcastSubscription>();
-            foreach (var outline in doc.Descendants().Where(x => x.Name.LocalName == "outline").Take(MaxOpmlOutlines))
+            var settings = new XmlReaderSettings
             {
-                string url = SafeUrl((string)outline.Attribute("xmlUrl"));
-                if (url == null) continue;
-                string title = Clean((string)outline.Attribute("title") ?? (string)outline.Attribute("text"), 300);
-                imported.Add(new PodcastSubscription { FeedUrl = url, Title = string.IsNullOrWhiteSpace(title) ? new Uri(url).Host : title });
+                DtdProcessing = DtdProcessing.Prohibit,
+                XmlResolver = null,
+                MaxCharactersInDocument = MaxFeedBytes
+            };
+            var imported = new List<PodcastSubscription>();
+            int outlinesRead = 0;
+
+            // Stream OPML instead of materializing its entire XML tree. Stop reading
+            // as soon as the outline budget is exhausted, while retaining the document
+            // character limit and safe HTTP(S)-only feed validation.
+            using (var reader = XmlReader.Create(path, settings))
+            {
+                while (outlinesRead < MaxOpmlOutlines && reader.Read())
+                {
+                    if (reader.NodeType != XmlNodeType.Element ||
+                        !string.Equals(reader.LocalName, "outline", StringComparison.OrdinalIgnoreCase))
+                        continue;
+
+                    outlinesRead++;
+                    string url = SafeUrl(reader.GetAttribute("xmlUrl"));
+                    if (url == null) continue;
+
+                    string title = Clean(reader.GetAttribute("title") ?? reader.GetAttribute("text"), 300);
+                    imported.Add(new PodcastSubscription
+                    {
+                        FeedUrl = url,
+                        Title = string.IsNullOrWhiteSpace(title) ? new Uri(url).Host : title
+                    });
+                }
             }
+
             return imported.GroupBy(x => x.FeedUrl, StringComparer.OrdinalIgnoreCase)
                 .Select(x => x.First()).Take(MaxOpmlSubscriptions).ToList();
         }
