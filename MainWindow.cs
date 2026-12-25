@@ -5499,7 +5499,7 @@ namespace Vesper
 
                 var activePool = onlineAll.Concat(localFiltered)
                     .GroupBy(t => string.IsNullOrEmpty(t.Title) ? t.Id : (t.Title + "|" + t.Artist).ToLowerInvariant())
-                    .Select(g => g.FirstOrDefault(x => !string.IsNullOrEmpty(x.YouTubeId) || !string.IsNullOrEmpty(x.PreviewUrl)) ?? g.First())
+                    .Select(g => g.FirstOrDefault(x => x.IsDirectStream && !string.IsNullOrWhiteSpace(x.SourceUrl)) ?? g.FirstOrDefault(x => !string.IsNullOrEmpty(x.YouTubeId) || !string.IsNullOrEmpty(x.PreviewUrl) || !string.IsNullOrWhiteSpace(x.SourceUrl)) ?? g.First())
                     .ToList();
                 var displayResults = ApplySearchSort(activePool);
 
