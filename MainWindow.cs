@@ -1117,11 +1117,21 @@ namespace Vesper
 
         private string FormatSignalLabel()
         {
-            string baseSrc = (_currentTrack != null && !string.IsNullOrEmpty(_currentTrack.YouTubeId)) ? "YT MUSIC" : "FULL AUDIO";
+            string baseSrc = "FULL AUDIO";
+            if (_currentTrack != null)
+            {
+                if (_currentTrack.IsLiveStream) baseSrc = "LIVE RADIO";
+                else if (!string.IsNullOrWhiteSpace(_currentTrack.PreviewUrl)
+                    && string.IsNullOrWhiteSpace(_currentTrack.SourceUrl)
+                    && string.IsNullOrWhiteSpace(_currentTrack.YouTubeId)) baseSrc = "30-SEC PREVIEW";
+                else if (!string.IsNullOrWhiteSpace(_currentTrack.YouTubeId)) baseSrc = "YT MUSIC";
+                else if (string.Equals(_currentTrack.SourceProvider, "Audius", StringComparison.OrdinalIgnoreCase)) baseSrc = "AUDIUS FULL TRACK";
+                else if (string.Equals(_currentTrack.SourceProvider, "Jamendo", StringComparison.OrdinalIgnoreCase)) baseSrc = "JAMENDO FULL TRACK";
+            }
             StemMode mode = (StemMode)_settings.StemMode;
-            if (mode == StemMode.VocalsFocus) return baseSrc + "  \u2022  VOCALS ISOLATED";
-            if (mode == StemMode.Instrumental) return baseSrc + "  \u2022  INSTRUMENTAL";
-            return baseSrc + "  \u2022  FULL STREAM";
+            if (mode == StemMode.VocalsFocus) return baseSrc + "  •  VOCALS ISOLATED";
+            if (mode == StemMode.Instrumental) return baseSrc + "  •  INSTRUMENTAL";
+            return baseSrc + (baseSrc == "LIVE RADIO" ? "  •  LIVE STREAM" : "  •  FULL STREAM");
         }
 
         private void BuildRootUi()
